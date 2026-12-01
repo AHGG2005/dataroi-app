@@ -28,7 +28,7 @@ export async function GET(
 
     return NextResponse.json(payload, {
       headers: {
-        'Cache-Control': 'no-store'
+        'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600'
       }
     });
   } catch (err: any) {

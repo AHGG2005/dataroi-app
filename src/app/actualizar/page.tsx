@@ -511,7 +511,7 @@ export default function ActualizarDatosPage() {
             </strong>
             <span className="text-[10.5px] text-slate-400">
               {snap?.calidad_oit_prepa_nacional != null
-                ? `Calidad OIT Prepa: ${snap.calidad_oit_prepa_nacional}%`
+                ? `Empleo Estable Prepa: ${snap.calidad_oit_prepa_nacional}%`
                 : 'Pendiente de subir CSV'}
             </span>
           </div>
@@ -704,7 +704,7 @@ export default function ActualizarDatosPage() {
                   <GraduationCap className="w-4 h-4 text-sky-600 shrink-0" />
                   <div>
                     <h3 className="text-xs font-black text-slate-900">Satélites Preparatoria (T1)</h3>
-                    <span className="text-[10px] font-mono text-slate-400">satelites_prepa (18 celdas OIT)</span>
+                    <span className="text-[10px] font-mono text-slate-400">satelites_prepa (18 celdas)</span>
                   </div>
                 </div>
                 {archivoSatPrepa && (
@@ -1160,7 +1160,7 @@ export default function ActualizarDatosPage() {
                     </div>
                     <span className="text-[10.5px] font-bold text-sky-800 block mt-0.5">
                       {resultadoIngesta.impacto.despues.calidad_oit_prepa_nacional != null
-                        ? `OIT Prepa: ${resultadoIngesta.impacto.despues.calidad_oit_prepa_nacional}%`
+                        ? `Empleo Estable Prepa: ${resultadoIngesta.impacto.despues.calidad_oit_prepa_nacional}%`
                         : 'Sin satélites Prepa'}
                     </span>
                   </div>

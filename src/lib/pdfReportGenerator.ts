@@ -1,6 +1,8 @@
 // src/lib/pdfReportGenerator.ts
 // Motor Vectorial Nativo PDF 1.4 de Alta Fidelidad (100% Dinámico · Score DataROI Entero 0-100, Curvas de Bézier, Opacidad /ExtGState, Mosaico Bento y Rieles Divergentes)
 
+import { PILARES_DATAROI_DEF, type ClavePilarDataROI } from '@/lib/excelReportGenerator';
+
 const CP1252_EXTRA_MAP: Record<number, number> = {
   0x20ac: 0x80, 0x201a: 0x82, 0x0192: 0x83, 0x201e: 0x84, 0x2026: 0x85,
   0x2020: 0x86, 0x2021: 0x87, 0x02c6: 0x88, 0x2030: 0x89, 0x0160: 0x8a,
@@ -433,7 +435,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
 
   const xK2 = 24 + (kpiW + kpiGap);
   p1.roundedRect(xK2, 76, kpiW, 68, 8, C_WHITE, C_BORDER);
-  p1.text('EMPLEO DE CALIDAD (ESTÁNDAR OIT)', xK2 + 10, 84, 7.3, true, C_SLATE);
+  p1.text('EMPLEO ESTABLE CON PRESTACIONES', xK2 + 10, 84, 7.3, true, C_SLATE);
   p1.text(`${Math.round(d.tasaEmpleoCalidadPct)}%`, xK2 + 10, 98, 15, true, C_BLUE);
   if (d.calidadOitPrepa != null && d.diffCalidadVsPrepa != null) {
     p1.text(
@@ -708,7 +710,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
 
   const miniW = 116;
   [
-    { label: 'Empleo Calidad OIT', pct: `${d.tasaEmpleoCalidadPct}%`, count: `${d.countCalidad.toLocaleString('es-MX')} ocup.`, col: C_BLUE },
+    { label: 'Empleo Estable y Prest.', pct: `${d.tasaEmpleoCalidadPct}%`, count: `${d.countCalidad.toLocaleString('es-MX')} ocup.`, col: C_BLUE },
     { label: 'Formal Básico', pct: `${d.tasaFormalBasicoPct}%`, count: `${d.countFormalBasico.toLocaleString('es-MX')} ocup.`, col: C_SKY },
     { label: 'Sector Informal', pct: `${d.tasaInformalidadPct}%`, count: `${d.countInformal.toLocaleString('es-MX')} ocup.`, col: C_SLATE }
   ].forEach((m, idx) => {
@@ -724,7 +726,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
   if (tieneContrastePrepaPdf) {
     const partesPrepa: string[] = [];
     if (d.calidadOitPrepa != null) {
-      partesPrepa.push(`OIT ${d.calidadOitPrepa}%->${d.tasaEmpleoCalidadPct}%`);
+      partesPrepa.push(`Estable ${d.calidadOitPrepa}%->${d.tasaEmpleoCalidadPct}%`);
     }
     if (d.informalidadPrepa != null) {
       partesPrepa.push(`Informal ${d.informalidadPrepa}%->${d.tasaInformalidadPct}%`);
@@ -973,11 +975,14 @@ export interface ComparativaVersusPDFPayload {
     blindajeIA: number;
     empleoUnicoPct: number;
     sectorPrincipal: string;
-    pilaresRadar: Record<string, number>;
+    pilaresRadar: Partial<Record<ClavePilarDataROI, number>> & Record<string, number>;
     sueldosPorRegion: Record<string, number | null>;
   }[];
   nombreArchivo: string;
 }
+
+const C_MAGENTA_DALTONICO: RGB = [0.745, 0.094, 0.365];
+const C_ORANGE_DALTONICO: RGB = [0.761, 0.255, 0.047];
 
 export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
   const p = new VectorPageCanvas();
@@ -988,7 +993,7 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
   p.text('Contraste Directo de Indicadores, Calificación DataROI (0-100) y Retorno de Inversión', 36, 40, 13.5, true, C_WHITE);
   p.text('DATAROI MÉXICO', 804, 34, 9, true, [0.58, 0.77, 0.99], 'right');
 
-  const coloresRGB: RGB[] = [C_BLUE, C_PURPLE, C_ORANGE];
+  const coloresRGB: RGB[] = [C_BLUE, C_MAGENTA_DALTONICO, C_ORANGE_DALTONICO];
 
   p.roundedRect(24, 72, 430, 195, 10, C_WHITE, C_BORDER);
   p.text('SUPERPOSICIÓN DE LOS 6 PILARES ESTRUCTURALES', 36, 82, 9, true, C_DARK);
@@ -1021,23 +1026,22 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
   const cx = 334;
   const cy = 172;
   const maxR = 52;
-  const ejes = ['Salario', 'Formalidad', 'Empleabilidad', 'Meritocracia', 'Blindaje IA', 'Estabilidad'];
 
   [0.35, 0.7, 1.0].forEach(level => {
-    const pts = ejes.map((_, i) => {
+    const pts = PILARES_DATAROI_DEF.map((_, i) => {
       const ang = -Math.PI / 2 + i * (Math.PI / 3);
       return { x: cx + maxR * level * Math.cos(ang), y: cy + maxR * level * Math.sin(ang) };
     });
     p.polygon(pts, C_BORDER, 0.6, false);
   });
 
-  ejes.forEach((eje, i) => {
+  PILARES_DATAROI_DEF.forEach((pilar, i) => {
     const ang = -Math.PI / 2 + i * (Math.PI / 3);
     p.line(cx, cy, cx + maxR * Math.cos(ang), cy + maxR * Math.sin(ang), C_BORDER, 0.6);
     const lx = cx + (maxR + 10) * Math.cos(ang);
     const ly = cy + (maxR + 9) * Math.sin(ang) - 3;
     const al = Math.abs(Math.cos(ang)) < 0.2 ? 'center' : Math.cos(ang) > 0 ? 'left' : 'right';
-    p.text(eje, lx, ly, 6.7, true, C_DARK, al);
+    p.text(pilar.corto, lx, ly, 6.7, true, C_DARK, al);
   });
 
   const carrerasValidasRadar = v.carreras
@@ -1045,9 +1049,10 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
     .filter(({ c }) => !c.sinMuestraContexto);
 
   carrerasValidasRadar.forEach(({ c, idx }) => {
-    const pts = ejes.map((eje, i) => {
+    const pts = PILARES_DATAROI_DEF.map((pilar, i) => {
       const ang = -Math.PI / 2 + i * (Math.PI / 3);
-      const val = Math.max(12, Math.min(100, Number(c.pilaresRadar?.[eje] ?? 50)));
+      const rawVal = c.pilaresRadar?.[pilar.key] ?? c.pilaresRadar?.[pilar.corto] ?? c.pilaresRadar?.[pilar.label];
+      const val = Math.max(12, Math.min(100, Number(rawVal ?? 50)));
       const r = (val / 100) * maxR;
       return { x: cx + r * Math.cos(ang), y: cy + r * Math.sin(ang) };
     });
@@ -1164,7 +1169,7 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
       invalido: Infinity
     },
     {
-      label: 'Empleo de Calidad (Estándar OIT)',
+      label: 'Empleo Estable con Prestaciones',
       vals: v.carreras.map(c => Math.round(c.tasaCalidadOIT)),
       fmt: (n: number) => `${n}% de ocupados`,
       mejorAlto: true,

@@ -1,0 +1,40 @@
+import type { MetadataRoute } from 'next';
+import { getDirectorioNacionalCacheado } from '@/lib/dataroiServerData';
+import { padCve } from '@/lib/dataroiEngine';
+
+const BASE_URL = 'https://dataroi-app.vercel.app';
+
+function fechaCorteDeterministica(etiquetaCorte?: string): string {
+  const m = String(etiquetaCorte || '').match(/(\d{4})/);
+  const anio = m ? m[1] : '2026';
+  const qMatch = String(etiquetaCorte || '').match(/Q([1-4])/i);
+  const q = qMatch ? Number(qMatch[1]) : 2;
+  const finTrimestre: Record<number, string> = {
+    1: '03-31',
+    2: '06-30',
+    3: '09-30',
+    4: '12-31'
+  };
+  return `${anio}-${finTrimestre[q] || '06-30'}`;
+}
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const data = await getDirectorioNacionalCacheado();
+  const lastModified = fechaCorteDeterministica(data.etiquetaCorte);
+
+  const rutasEstaticas: MetadataRoute.Sitemap = [
+    { url: `${BASE_URL}/`, lastModified, changeFrequency: 'weekly', priority: 1 },
+    { url: `${BASE_URL}/descubrir`, lastModified, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${BASE_URL}/comparar`, lastModified, changeFrequency: 'weekly', priority: 0.85 },
+    { url: `${BASE_URL}/laboratorio`, lastModified, changeFrequency: 'weekly', priority: 0.8 }
+  ];
+
+  const rutasCarreras: MetadataRoute.Sitemap = data.directorio.map(c => ({
+    url: `${BASE_URL}/carrera/${padCve(c.cve_carrera)}`,
+    lastModified,
+    changeFrequency: 'monthly' as const,
+    priority: 0.75
+  }));
+
+  return [...rutasEstaticas, ...rutasCarreras];
+}

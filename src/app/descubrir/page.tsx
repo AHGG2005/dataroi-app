@@ -1,7 +1,17 @@
 import React, { Suspense } from 'react';
+import type { Metadata } from 'next';
 import { getDescubridorDatosCacheado } from '@/lib/dataroiServerData';
 import { Loader2 } from 'lucide-react';
 import DescubridorClient from '@/components/DescubridorClient';
+
+export const metadata: Metadata = {
+  title: 'Descubridor y Ranking Regional de Carreras',
+  description:
+    'Ordena y filtra licenciaturas en México según salario esperado, empleabilidad, empleo estable con prestaciones, meritocracia y blindaje ante IA.',
+  alternates: {
+    canonical: '/descubrir'
+  }
+};
 
 async function RankingCargador() {
   const payload = await getDescubridorDatosCacheado();

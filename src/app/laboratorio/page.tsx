@@ -56,7 +56,7 @@ interface VariableCrudaMeta {
 const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'sueldo_mensual', nombre: 'Salario Mensual Consolidado (MXN)', corto: 'Salario Mensual', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en microdatos ENOE (pesos constantes del corte activo).' },
   { id: 'prima_prepa_pct', nombre: 'Prima Salarial vs. Preparatoria (%)', corto: 'Prima vs. Prepa', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Diferencial porcentual del salario universitario sobre el sueldo base de bachillerato en la región.' },
-  { id: 'calidad_oit_pct', nombre: 'Empleo de Calidad Estándar OIT (%)', corto: 'Calidad OIT', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados con contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
+  { id: 'calidad_oit_pct', nombre: 'Empleo Estable con Prestaciones (%)', corto: 'Empleo Estable', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados con contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
   { id: 'formalidad_pct', nombre: 'Formalidad Contractual Compuesta (%)', corto: 'Formalidad Comp.', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Índice compuesto de contrato escrito, aguinaldo de ley y AFORE (distinto de la TIL1 oficial del INEGI).' },
   { id: 'tasa_desempleo', nombre: 'Tasa de Desempleo Abierto (%)', corto: 'Desempleo Abierto', unidad: '%', mejorAlto: false, pasoInterpretacion: 1, descripcion: 'Porcentaje de la PEA universitaria activa que se encuentra desocupada buscando trabajo.' },
   { id: 'saturacion_pct', nombre: 'Índice de Saturación ANUIES (%)', corto: 'Saturación ANUIES', unidad: '%', mejorAlto: false, pasoInterpretacion: 20, descripcion: 'Presión de egresados frente a las plazas laborales disponibles en el mercado.' },
@@ -84,7 +84,7 @@ const PRESETS_CORRELACION = [
   { label: '🎓 Estrato vs. Salario', x: 'indice_privilegio', y: 'sueldo_mensual' },
   { label: '🤖 IA vs. Salario', x: 'riesgo_ia_score', y: 'sueldo_mensual' },
   { label: '🏥 SGMM vs. Salario', x: 'pct_sgmm', y: 'sueldo_mensual' },
-  { label: '🤝 Nepotismo vs. OIT', x: 'pct_nepotismo', y: 'calidad_oit_pct' },
+  { label: '🤝 Nepotismo vs. Empleo Estable', x: 'pct_nepotismo', y: 'calidad_oit_pct' },
   { label: '📈 Saturación vs. Desemp.', x: 'saturacion_pct', y: 'tasa_desempleo' },
   { label: '🏠 Desde casa vs. Salario', x: 'pct_home_office', y: 'sueldo_mensual' }
 ];
@@ -240,8 +240,8 @@ function LaboratorioContenido() {
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/datos/laboratorio?region=${encodeURIComponent(regionActiva)}&sexo=${generoActivo}`,
-          { cache: 'no-store' }
+          `/api/datos/laboratorio?region=${encodeURIComponent(regionActiva)}&sexo=${generoActivo}${reloadTick > 0 ? `&v=${reloadTick}` : ''}`,
+          reloadTick > 0 ? { cache: 'no-store' } : undefined
         );
         if (!res.ok) return;
         const payload = await res.json();
@@ -550,7 +550,7 @@ function LaboratorioContenido() {
 
   const colSecundaria2 = varRankingId === 'calidad_oit_pct'
     ? { id: 'saturacion_pct', label: 'Saturación ANUIES', unidad: '%' as const }
-    : { id: 'calidad_oit_pct', label: 'Calidad OIT', unidad: '%' as const };
+    : { id: 'calidad_oit_pct', label: 'Empleo Estable', unidad: '%' as const };
 
   const corteSlug = metaPipeline.etiqueta_corte.replace(/\s+/g, '_');
 
@@ -1528,7 +1528,7 @@ function LaboratorioContenido() {
 
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-500 leading-relaxed">
         <strong className="text-slate-700 font-extrabold">Nota metodológica ({metaPipeline.etiqueta_corte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}). El consolidado salarial pondera los años <code className="text-slate-700">2025–2026</code> (con <code className="text-slate-700">2026</code> parcial <code className="text-slate-700">Q1–Q2</code>). <strong>Formalidad Contractual Compuesta</strong> combina contrato escrito, aguinaldo y AFORE (distinta de la TIL1 del INEGI); <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio y no incluye esquemas híbridos corporativos; <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo CMPE.
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: <code className="text-slate-700">{ventanas.cierreTexto}</code>. <strong>Formalidad Contractual Compuesta</strong> combina contrato escrito, aguinaldo y AFORE (distinta de la TIL1 del INEGI); <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio y no incluye esquemas híbridos corporativos; <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo CMPE.
       </footer>
 
     </div>

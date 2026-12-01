@@ -183,8 +183,12 @@ export interface VentanasTemporales {
 export const COSTOS_ROI_DEFAULT: CostosEscenarioROI = {
   publica: { colegiatura_mensual: 300, titulacion: 8500 },
   privada_media: { colegiatura_mensual: 6500, titulacion: 22000 },
-  privada_elite: { colegiatura_mensual: 16000, titulacion: 28000 }
+  privada_elite: { colegiatura_mensual: 24000, titulacion: 28000 }
 };
+
+export interface OpcionesCargaSupabase {
+  lanzarEnError?: boolean;
+}
 
 // Único fallback de red para Preparatoria (solo se usa si Supabase no responde o las tablas están vacías)
 export const PREPA_FALLBACK_EMERGENCIA: {
@@ -228,13 +232,17 @@ export function normalizarRegion(entRaw: unknown): RegionClave {
 
 export async function descargarTodoPaginado<T = any>(
   construirQuery: () => any,
-  pageSize = 1000
+  pageSize = 1000,
+  opciones?: OpcionesCargaSupabase
 ): Promise<T[]> {
   let acumulado: T[] = [];
   let desde = 0;
   while (true) {
     const { data, error } = await construirQuery().range(desde, desde + pageSize - 1);
     if (error) {
+      if (opciones?.lanzarEnError) {
+        throw new Error(`Error en descarga paginada Supabase (offset ${desde}): ${error.message}`);
+      }
       console.error('Error en descarga paginada Supabase:', error.message);
       break;
     }
@@ -249,7 +257,10 @@ export async function descargarTodoPaginado<T = any>(
 // ============================================================================
 // CARGADORES DE METADATOS Y BENCHMARKS DESDE SUPABASE
 // ============================================================================
-export async function cargarMetaPipeline(client: SupabaseClient): Promise<MetaPipelineInfo> {
+export async function cargarMetaPipeline(
+  client: SupabaseClient,
+  opciones?: OpcionesCargaSupabase
+): Promise<MetaPipelineInfo> {
   try {
     const { data, error } = await client
       .from('meta_pipeline')
@@ -257,7 +268,13 @@ export async function cargarMetaPipeline(client: SupabaseClient): Promise<MetaPi
       .eq('id', 1)
       .maybeSingle();
 
-    if (error || !data) return META_PIPELINE_FALLBACK;
+    if (error) {
+      if (opciones?.lanzarEnError) {
+        throw new Error(`Error consultando meta_pipeline: ${error.message}`);
+      }
+      return META_PIPELINE_FALLBACK;
+    }
+    if (!data) return META_PIPELINE_FALLBACK;
 
     const cRoi = data.costos_roi || {};
     return {
@@ -284,37 +301,56 @@ export async function cargarMetaPipeline(client: SupabaseClient): Promise<MetaPi
         }
       }
     };
-  } catch {
+  } catch (err) {
+    if (opciones?.lanzarEnError) throw err;
     return META_PIPELINE_FALLBACK;
   }
 }
 
-export async function cargarBenchmarksPrepaRows(client: SupabaseClient): Promise<BenchmarkPrepaRow[]> {
-  return descargarTodoPaginado<BenchmarkPrepaRow>(() =>
-    client
-      .from('benchmarks_prepa')
-      .select('anio, region, sexo, sueldo_promedio_mensual, formalidad_pct, tasa_desempleo_pct, n_encuestados')
-      .order('anio', { ascending: true })
-      .order('region', { ascending: true })
-      .order('sexo', { ascending: true })
+export async function cargarBenchmarksPrepaRows(
+  client: SupabaseClient,
+  opciones?: OpcionesCargaSupabase
+): Promise<BenchmarkPrepaRow[]> {
+  return descargarTodoPaginado<BenchmarkPrepaRow>(
+    () =>
+      client
+        .from('benchmarks_prepa')
+        .select('anio, region, sexo, sueldo_promedio_mensual, formalidad_pct, tasa_desempleo_pct, n_encuestados')
+        .order('anio', { ascending: true })
+        .order('region', { ascending: true })
+        .order('sexo', { ascending: true }),
+    1000,
+    opciones
   );
 }
 
-export async function cargarSatelitesPrepaRows(client: SupabaseClient): Promise<SatelitePrepaRow[]> {
+export async function cargarSatelitesPrepaRows(
+  client: SupabaseClient,
+  opciones?: OpcionesCargaSupabase
+): Promise<SatelitePrepaRow[]> {
   try {
     const { data, error } = await client
       .from('satelites_prepa')
       .select('*')
       .order('region', { ascending: true })
       .order('sexo', { ascending: true });
-    if (error || !data) return [];
-    return data as SatelitePrepaRow[];
-  } catch {
+    if (error) {
+      if (opciones?.lanzarEnError) {
+        throw new Error(`Error consultando satelites_prepa: ${error.message}`);
+      }
+      return [];
+    }
+    return (data || []) as SatelitePrepaRow[];
+  } catch (err) {
+    if (opciones?.lanzarEnError) throw err;
     return [];
   }
 }
 
-export async function cargarCatalogoCarreras(client: SupabaseClient): Promise<DimCarreraRow[]> {
+export async function cargarCatalogoCarreras(
+  client: SupabaseClient,
+  opciones?: OpcionesCargaSupabase
+): Promise<DimCarreraRow[]> {
   const { data, error } = await client
     .from('dim_carreras')
     .select('cve_carrera, nombre_carrera, cve_4_digitos, nombre_ejecutivo, semestres_default, capex_mxn')
@@ -325,6 +361,9 @@ export async function cargarCatalogoCarreras(client: SupabaseClient): Promise<Di
       .from('dim_carreras')
       .select('cve_carrera, nombre_carrera')
       .order('cve_carrera', { ascending: true });
+    if (resBasic.error && opciones?.lanzarEnError) {
+      throw new Error(`Error consultando dim_carreras: ${resBasic.error.message}`);
+    }
     return (resBasic.data || [])
       .map((r: any) => ({ ...r, cve_carrera: padCve(r.cve_carrera) }))
       .filter((r: DimCarreraRow) => r.cve_carrera !== '999999');
@@ -677,8 +716,6 @@ export function calcularIndicadoresSatelite(params: {
   const pAfore = numSeguro(sat?.pct_afore, 55);
   const pPluri = numSeguro(sat?.pct_pluriempleo, 5.6);
   const pDesarr = numSeguro(sat?.pct_desarraigo, 2.7);
-  const pCorp = numSeguro(sat?.pct_corp, 12);
-  const pPyme = numSeguro(sat?.pct_pyme, 30);
   const pSind = numSeguro(sat?.pct_sindicato, 15);
   const pNep = numSeguro(sat?.pct_nepotismo, mediaNepotismoContexto);
   const priv = numSeguro(sat?.indice_privilegio, mediaEstratoContexto);
@@ -692,11 +729,10 @@ export function calcularIndicadoresSatelite(params: {
     : 0;
 
   const diffEst = priv - mediaEstratoContexto;
-  const penalizacionElitismo = diffEst > 0.05 ? (diffEst - 0.05) * 110 : diffEst * 35;
-  const inclusionOrigen = Math.max(15, Math.min(92, 70 - penalizacionElitismo));
+  const inclusionOrigen = Math.max(15, Math.min(92, 70 - 38 * Math.tanh(diffEst * 1.85)));
   const aperturaContratacion = Math.max(10, Math.min(95, 100 - (pNep + pSind * 0.22)));
   const saltoSalarialScore = Math.max(0, Math.min(100, primaPrepaPct));
-  const impulsoAscenso = saltoSalarialScore * 0.45 + calidadOitPct * 0.35 + Math.min(100, pCorp * 2.2 + pPyme * 0.6) * 0.20;
+  const impulsoAscenso = saltoSalarialScore * 0.55 + calidadOitPct * 0.45;
   const meritocraciaPct = Number(Math.max(12, Math.min(96, aperturaContratacion * 0.40 + impulsoAscenso * 0.35 + inclusionOrigen * 0.25)).toFixed(1));
 
   return {
@@ -723,14 +759,19 @@ export function obtenerCapExDinamico(cve: string, capexDesdeDB?: number | null):
     const pref3 = pad.slice(0, 3);
     const pref4 = pad.slice(0, 4);
     if (
-      pref4 === '0911' || pref4 === '0931' || pref3 === '073' || pref3 === '021' ||
-      pref4 === '0821' || pref4 === '1014' || pref4 === '1013' || pref4 === '1015'
+      pref4 === '0911' || pref4 === '0912' || pref4 === '0913' ||
+      pref4 === '0931' || pref4 === '0932' || pref4 === '0731' ||
+      pref4 === '0214' || pref4 === '0215' || pref4 === '0216' ||
+      pref4 === '0821' || pref4 === '1015'
     ) {
       costo = 85000;
+    } else if (pref4 === '0211' || pref4 === '0213') {
+      costo = 55000;
     } else if (
       pref3 === '061' || pref3 === '062' || pref3 === '071' || pref3 === '072' ||
-      pref3 === '051' || pref3 === '052' || pref3 === '053' || pref3 === '081' ||
-      pref3 === '091' || pref3 === '092' || pref3 === '094' || pref3 === '095'
+      pref3 === '051' || pref3 === '052' || pref3 === '081' ||
+      pref4 === '0732' || pref4 === '0921' || pref4 === '0941' ||
+      pref4 === '0942' || pref4 === '0954' || pref4 === '1013'
     ) {
       costo = 42000;
     } else {
@@ -784,6 +825,121 @@ export function calcularAniosRetornoDinamico(params: {
   return Number((inversionTotal / bonoAnual).toFixed(1));
 }
 
+export interface ParamsAnalisisFinancieroROI {
+  sueldoCarrera: number;
+  sueldoPrepa: number;
+  colegiaturaMensual: number;
+  semestres: number;
+  costoTitulacion: number;
+  costoEquipo: number;
+  nivelTrabajoEstudio: 0 | 0.5 | 1;
+  tasaDesempleoPct: number;
+  tasaDescuentoRealAnual?: number;
+  horizonteAnios?: number;
+  factorSalarioJoven?: number;
+}
+
+export interface ResultadoAnalisisFinancieroROI {
+  vpn30Anios: number;
+  tirAnualPct: number | null;
+  paybackDescontado: number | null;
+  flujoAnualEsperado: number;
+  inversionEconomicaTotal: number;
+}
+
+/**
+ * Calcula VPN, TIR y Payback Descontado sobre horizonte de 30 años posteriores al egreso.
+ * Ajusta el flujo neto anual por tasa de ocupación (1 - desempleo) e incorpora costo de oportunidad.
+ */
+export function calcularAnalisisFinancieroAvanzadoROI(
+  params: ParamsAnalisisFinancieroROI
+): ResultadoAnalisisFinancieroROI {
+  const {
+    sueldoCarrera,
+    sueldoPrepa,
+    colegiaturaMensual,
+    semestres,
+    costoTitulacion,
+    costoEquipo,
+    nivelTrabajoEstudio,
+    tasaDesempleoPct,
+    tasaDescuentoRealAnual = 0.045,
+    horizonteAnios = 30,
+    factorSalarioJoven = 1.0
+  } = params;
+
+  const aniosEstudio = Math.max(1, semestres / 2);
+  const nAniosEstudio = Math.ceil(aniosEstudio);
+  const tGrad = nAniosEstudio - 1;
+  const flujos: number[] = [];
+  let inversionEconomicaTotal = 0;
+
+  for (let t = 0; t < nAniosEstudio; t++) {
+    const frac = t < Math.floor(aniosEstudio) ? 1 : (aniosEstudio - Math.floor(aniosEstudio) || 1);
+    const egresoAnual =
+      colegiaturaMensual * 12 * frac +
+      sueldoPrepa * 12 * frac * (1 - nivelTrabajoEstudio) +
+      (t === 0 ? costoEquipo : 0) +
+      (t === tGrad ? costoTitulacion : 0);
+    flujos.push(-egresoAnual);
+    inversionEconomicaTotal += egresoAnual;
+  }
+
+  const factorOcupacion = Math.max(0.5, 1 - Math.max(0, tasaDesempleoPct) / 100);
+  const flujoAnualEsperado = (sueldoCarrera * factorSalarioJoven - sueldoPrepa) * 12 * factorOcupacion;
+
+  for (let k = 1; k <= horizonteAnios; k++) {
+    flujos.push(flujoAnualEsperado);
+  }
+
+  const evaluarVPN = (r: number) =>
+    flujos.reduce((acc, cf, t) => acc + cf / Math.pow(1 + r, t), 0);
+
+  const vpn30Anios = Math.round(evaluarVPN(tasaDescuentoRealAnual));
+
+  let paybackDescontado: number | null = null;
+  let acumDesc = 0;
+  for (let t = 0; t < flujos.length; t++) {
+    const cfDesc = flujos[t] / Math.pow(1 + tasaDescuentoRealAnual, t);
+    const acumPrev = acumDesc;
+    acumDesc += cfDesc;
+    if (t > tGrad && acumPrev < 0 && acumDesc >= 0 && cfDesc > 0) {
+      const k = t - tGrad;
+      paybackDescontado = Number(((k - 1) + Math.abs(acumPrev) / cfDesc).toFixed(1));
+      break;
+    }
+  }
+
+  let tirAnualPct: number | null = null;
+  if (flujoAnualEsperado > 0 && inversionEconomicaTotal > 0) {
+    let low = -0.5;
+    let high = 2.0;
+    const fLow = evaluarVPN(low);
+    const fHigh = evaluarVPN(high);
+    if (fLow >= 0 && fHigh <= 0) {
+      for (let i = 0; i < 60; i++) {
+        const mid = (low + high) / 2;
+        if (evaluarVPN(mid) > 0) {
+          low = mid;
+        } else {
+          high = mid;
+        }
+      }
+      tirAnualPct = Number((((low + high) / 2) * 100).toFixed(1));
+    }
+  } else if (flujoAnualEsperado > 0 && inversionEconomicaTotal <= 0) {
+    tirAnualPct = 100;
+  }
+
+  return {
+    vpn30Anios,
+    tirAnualPct,
+    paybackDescontado,
+    flujoAnualEsperado: Math.round(flujoAnualEsperado),
+    inversionEconomicaTotal: Math.round(inversionEconomicaTotal)
+  };
+}
+
 export function calcularPercentil(valores: number[], p: number): number {
   const ordenados = valores.filter(v => Number.isFinite(v)).sort((a, b) => a - b);
   if (ordenados.length === 0) return 0;
@@ -794,14 +950,4 @@ export function calcularPercentil(valores: number[], p: number): number {
     return ordenados[base] + rest * (ordenados[base + 1] - ordenados[base]);
   }
   return ordenados[base];
-}
-
-export function normalizarSalarioRadarDinamico(
-  sueldo: number,
-  pisoDinamico: number,
-  techoDinamico: number
-): number {
-  const minRef = Number.isFinite(pisoDinamico) && pisoDinamico > 0 ? pisoDinamico : 9500;
-  const maxRef = Number.isFinite(techoDinamico) && techoDinamico > minRef + 1000 ? techoDinamico : minRef + 12500;
-  return Math.round(Math.max(15, Math.min(100, ((sueldo - minRef) / (maxRef - minRef)) * 100)));
 }

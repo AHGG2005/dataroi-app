@@ -17,8 +17,8 @@ import {
 import {
   REGIONES_ORDEN,
   REGIONES_META,
-  META_PIPELINE_FALLBACK,
   PREPA_FALLBACK_EMERGENCIA,
+  META_PIPELINE_FALLBACK,
   EVENTO_DATOS_ACTUALIZADOS,
   CodigoGenero,
   RegionClave,
@@ -168,7 +168,7 @@ function obtenerEstiloJerarquiaPrioridad(orden?: number) {
 
 const PREFERENCIAS = [
   { id: 'empleabilidad', label: 'Alta Empleabilidad', corto: 'Empleabilidad', icon: <Briefcase className="w-4 h-4" />, desc: 'Bajo desempleo abierto y baja saturación de egresados ANUIES.' },
-  { id: 'formalidad', label: 'Empleo de Calidad (OIT)', corto: 'Calidad OIT', icon: <ShieldCheck className="w-4 h-4" />, desc: 'Salir de la informalidad: contrato escrito y fondo de retiro AFORE.' },
+  { id: 'formalidad', label: 'Empleo Estable y Prestaciones', corto: 'Empleo Estable', icon: <ShieldCheck className="w-4 h-4" />, desc: 'Contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
   { id: 'corporativo', label: 'Mundo Corporativo', corto: 'Corporativo', icon: <Building className="w-4 h-4" />, desc: 'Alta inserción en grandes empresas y corporativos transnacionales.' },
   { id: 'emprendimiento', label: 'Independencia y PYME', corto: 'Independiente', icon: <Sparkles className="w-4 h-4" />, desc: 'Ideal para consultorio propio, despacho, agencia o autoempleo.' },
   { id: 'remoto', label: 'Trabajo desde casa (ENOE)', corto: 'Desde casa', icon: <Home className="w-4 h-4" />, desc: 'Observado en domicilio en la ENOE; no incluye esquemas híbridos corporativos.' },
@@ -182,7 +182,7 @@ const PREFERENCIAS = [
 const PILARES_CALIFICACION_UNIVERSAL = [
   { id: 'pilar_retorno', label: 'Retorno Salarial (25%)', corto: 'Retorno Salarial' },
   { id: 'pilar_empleo', label: 'Empleabilidad Real (20%)', corto: 'Empleabilidad' },
-  { id: 'pilar_calidad', label: 'Calidad Formal OIT (20%)', corto: 'Calidad OIT' },
+  { id: 'pilar_calidad', label: 'Empleo Estable y Prestaciones (20%)', corto: 'Empleo Estable' },
   { id: 'pilar_merito', label: 'Apertura y Mérito (15%)', corto: 'Meritocracia' },
   { id: 'pilar_futuro', label: 'Blindaje IA y Futuro (10%)', corto: 'Blindaje IA' },
   { id: 'pilar_estabilidad', label: 'Estabilidad de Vida (10%)', corto: 'Estabilidad' }
@@ -411,11 +411,9 @@ export default function DescubridorClient({
   const [hidratado, setHidratado] = useState<boolean>(false);
 
   const [carrerasCompararCves, setCarrerasCompararCves] = useState<string[]>([]);
-  const [dockMinimizado, setDockMinimizado] = useState<boolean>(false);
   const [copiadoRanking, setCopiadoRanking] = useState<boolean>(false);
 
   const ignorarSyncInternoRef = useRef<boolean>(false);
-  const abrirVersusAlHidratarRef = useRef<boolean>(false);
 
   // Sincronización con NavbarGlobal y recarga automática si entra una nueva ingesta
   useEffect(() => {
@@ -520,16 +518,17 @@ export default function DescubridorClient({
     const minReal = Math.min(...sueldos);
     const maxReal = Math.max(...sueldos);
     const minFloor = Math.min(pisoPrepaFloor, Math.floor(minReal / 500) * 500);
-    const maxFloor = Math.floor(maxReal / 500) * 500;
-    const sugerido = Math.max(minFloor, Math.min(maxFloor - 1500, Math.ceil(prepaRef / 500) * 500));
+    const maxRealFloor = Math.floor(maxReal / 500) * 500;
+    const maxSliderTop = Math.ceil(maxReal / 500) * 500 + 500;
+    const sugerido = Math.max(minFloor, Math.min(maxRealFloor - 1500, Math.ceil(prepaRef / 500) * 500));
 
     // Meta Alta = Percentil 75 real de esta región y género redondeado a $500
     const p75 = Math.round(calcularPercentil(sueldos, 0.75) / 500) * 500;
-    const metaAlta = Math.max(sugerido + 500, Math.min(maxFloor, p75));
+    const metaAlta = Math.max(sugerido + 500, Math.min(maxRealFloor, p75));
 
     return {
       minSueldoCatalogo: minFloor,
-      maxSueldoCatalogo: maxFloor > minFloor ? maxFloor : minFloor + 1000,
+      maxSueldoCatalogo: maxSliderTop > minFloor ? maxSliderTop : minFloor + 1000,
       sueldoSugerido: sugerido,
       metaAltaDinamica: metaAlta
     };
@@ -619,7 +618,23 @@ export default function DescubridorClient({
             setCarrerasCompararCves(listaComp);
             setModoVistaFiltros('colapsado');
             if (listaComp.length >= 2) {
-              abrirVersusAlHidratarRef.current = true;
+              try {
+                const actual = parsedSession && typeof parsedSession === 'object' ? parsedSession : {};
+                sessionStorage.setItem(
+                  STORAGE_KEY_DESCUBRIDOR,
+                  JSON.stringify({
+                    ...actual,
+                    regionActiva: regInicial,
+                    generoActivo: genInicial,
+                    carrerasCompararCves: listaComp
+                  })
+                );
+                window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: listaComp }));
+              } catch {
+                // Ignorar en modo privado
+              }
+              router.replace(`/comparar?cves=${listaComp.join(',')}&region=${regInicial}&genero=${genInicial}`);
+              return;
             }
           }
         } else if (Array.isArray(parsedSession?.carrerasCompararCves) && parsedSession.carrerasCompararCves.length > 0) {
@@ -676,11 +691,6 @@ export default function DescubridorClient({
       ignorarSyncInternoRef.current = true;
       window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: carrerasCompararCves }));
       ignorarSyncInternoRef.current = false;
-
-      if (abrirVersusAlHidratarRef.current && carrerasCompararCves.length >= 2) {
-        abrirVersusAlHidratarRef.current = false;
-        window.dispatchEvent(new CustomEvent('dataroi-open-versus-modal'));
-      }
 
       const url = new URL(window.location.href);
       url.searchParams.set('region', regionActiva);
@@ -739,13 +749,8 @@ export default function DescubridorClient({
     setCarrerasCompararCves(prev => {
       if (prev.includes(cve)) return prev.filter(c => c !== cve);
       if (prev.length >= MAX_COMPARAR) return prev;
-      setDockMinimizado(false);
       return [...prev, cve];
     });
-  };
-
-  const abrirComparadorGlobal = () => {
-    window.dispatchEvent(new CustomEvent('dataroi-open-versus-modal'));
   };
 
   const pesosPrioridad = useMemo(() => {
@@ -789,18 +794,10 @@ export default function DescubridorClient({
       const p = carrera.perfiles?.[regionActiva]?.[generoActivo] || {};
 
       const desempleo = numSeguro(p.tasa_desempleo, 3.8);
-      const ocupacionScore = Math.max(0, 100 - desempleo * 11);
       const satRaw = numSeguro(p.indice_saturacion_pct, 100);
       const saturacion = satRaw > 5 ? satRaw : numSeguro(carrera.perfiles?.nacional?.[0]?.indice_saturacion_pct, 100);
-      const saturacionScore = Math.max(0, Math.min(100, 145 - saturacion));
-      const rawEmpleabilidad = ocupacionScore * 0.55 + saturacionScore * 0.45;
 
-      const pContrato = numSeguro(p.pct_contrato, 55);
-      const pAfore = numSeguro(p.pct_afore, 45);
-      const pAguinaldo = numSeguro(p.pct_aguinaldo, 60);
       const pSgmm = numSeguro(p.pct_sgmm, 7);
-      const pPluri = numSeguro(p.pct_pluriempleo, 5.5);
-      const pDesarr = numSeguro(p.pct_desarraigo, 2.6);
       const pMicro = numSeguro(p.pct_micro, 0);
       const pPyme = numSeguro(p.pct_pyme, 0);
       const pCorp = numSeguro(p.pct_corp, 0);
@@ -833,7 +830,6 @@ export default function DescubridorClient({
       const rawIA = ind.blindajeIAPct;
       const pctEmpleoUnico = ind.pctEmpleoUnico;
       const pctArraigoLocal = ind.pctArraigoLocal;
-      const rawBalance = Math.max(0, 100 - pPluri * 5.0) * 0.55 + Math.max(0, 100 - pDesarr * 6.5) * 0.45;
       const rawPublico = numSeguro(p.pct_gobierno, 0) * 0.65 + numSeguro(p.pct_sindicato, 0) * 0.35;
 
       const premioVsPrepaPct = ind.primaPrepaPct;
@@ -846,10 +842,14 @@ export default function DescubridorClient({
         Formalidad_Total_Pct: tasaFormalidadTotal,
         Meritocracia_Pct: rawMovilidad,
         Blindaje_IA_Pct: rawIA,
+        Cambio_Real_PostPandemia_Pct: numSeguro(p.cambio_real_pct ?? carrera.cambio_real_pct, 0),
         Tendencia_Codigo: p.tendencia_codigo || carrera.tendencia_codigo || 'estable',
         Empleo_Unico_Pct: pctEmpleoUnico,
         Arraigo_Local_Pct: pctArraigoLocal
       });
+
+      const rawEmpleabilidad = evalUniversal.pilares.empleabilidad + Math.max(0, 20 - desempleo) * 0.0001;
+      const rawBalance = evalUniversal.pilares.estabilidadVida + pctEmpleoUnico * 0.0001;
 
       return {
         ...carrera,
@@ -874,15 +874,55 @@ export default function DescubridorClient({
           ia: rawIA,
           balance: rawBalance,
           publico: rawPublico,
-          pilar_retorno: evalUniversal.pilares.retornoSalarial + premioVsPrepaPct * 0.001,
-          pilar_empleo: evalUniversal.pilares.empleabilidad + rawEmpleabilidad * 0.001,
-          pilar_calidad: evalUniversal.pilares.calidadOIT + tasaCalidadOIT * 0.001,
-          pilar_merito: evalUniversal.pilares.meritocracia + rawMovilidad * 0.001,
-          pilar_futuro: evalUniversal.pilares.blindajeFuturo + rawIA * 0.001,
-          pilar_estabilidad: evalUniversal.pilares.estabilidadVida + rawBalance * 0.001
+          pilar_retorno: evalUniversal.pilares.retornoSalarial + premioVsPrepaPct * 0.0001,
+          pilar_empleo: rawEmpleabilidad,
+          pilar_calidad: evalUniversal.pilares.calidadOIT + tasaCalidadOIT * 0.0001,
+          pilar_merito: evalUniversal.pilares.meritocracia + rawMovilidad * 0.0001,
+          pilar_futuro: evalUniversal.pilares.blindajeFuturo + rawIA * 0.0001,
+          pilar_estabilidad: rawBalance
         }
       };
     });
+
+    const totalUniversoReg = listaConPerfil.length;
+
+    const todasDims = [
+      'empleabilidad', 'formalidad', 'corporativo', 'emprendimiento', 'remoto',
+      'movilidad', 'equidad', 'ia', 'balance', 'publico',
+      'pilar_retorno', 'pilar_empleo', 'pilar_calidad', 'pilar_merito', 'pilar_futuro', 'pilar_estabilidad'
+    ] as const;
+
+    const scoresPorDim: Record<string, Record<string, number>> = {};
+    const rankPorDim: Record<string, Record<string, number>> = {};
+
+    if (totalUniversoReg > 0) {
+      todasDims.forEach(dim => {
+        scoresPorDim[dim] = {};
+        rankPorDim[dim] = {};
+
+        const ordenadosPorRubro = [...listaConPerfil].sort((a, b) => {
+          const diff = b.crudos[dim] - a.crudos[dim];
+          if (Math.abs(diff) > 0.0001) return diff;
+          return b.sueldo_esperado - a.sueldo_esperado;
+        });
+
+        const valores = listaConPerfil.map(c => c.crudos[dim]);
+        const minV = Math.min(...valores);
+        const maxV = Math.max(...valores);
+        const rango = maxV > minV ? maxV - minV : 1;
+
+        ordenadosPorRubro.forEach((item, index) => {
+          const posRank = index + 1;
+          rankPorDim[dim][item.cve_carrera] = posRank;
+
+          const val = item.crudos[dim];
+          const minMaxScore = ((val - minV) / rango) * 100;
+          const pctRankScore = totalUniversoReg > 1 ? ((totalUniversoReg - posRank) / (totalUniversoReg - 1)) * 100 : 80;
+          const hibrido = (minMaxScore * 0.65 + pctRankScore * 0.35) * 0.996;
+          scoresPorDim[dim][item.cve_carrera] = Math.max(10, hibrido);
+        });
+      });
+    }
 
     const filtroSueldo = modoEvaluacion === 'calificacion'
       ? listaConPerfil
@@ -896,45 +936,9 @@ export default function DescubridorClient({
         rankingCompleto: listaConPerfil,
         listaOrdenadaCompleta: [],
         totalFiltradas: totalViables,
-        totalEnRegion: listaConPerfil.length
+        totalEnRegion: totalUniversoReg
       };
     }
-
-    const todasDims = [
-      'empleabilidad', 'formalidad', 'corporativo', 'emprendimiento', 'remoto',
-      'movilidad', 'equidad', 'ia', 'balance', 'publico',
-      'pilar_retorno', 'pilar_empleo', 'pilar_calidad', 'pilar_merito', 'pilar_futuro', 'pilar_estabilidad'
-    ] as const;
-
-    const scoresPorDim: Record<string, Record<string, number>> = {};
-    const rankPorDim: Record<string, Record<string, number>> = {};
-
-    todasDims.forEach(dim => {
-      scoresPorDim[dim] = {};
-      rankPorDim[dim] = {};
-
-      const ordenadosPorRubro = [...filtroSueldo].sort((a, b) => {
-        const diff = b.crudos[dim] - a.crudos[dim];
-        if (Math.abs(diff) > 0.0001) return diff;
-        return b.sueldo_esperado - a.sueldo_esperado;
-      });
-
-      const valores = filtroSueldo.map(c => c.crudos[dim]);
-      const minV = Math.min(...valores);
-      const maxV = Math.max(...valores);
-      const rango = maxV > minV ? maxV - minV : 1;
-
-      ordenadosPorRubro.forEach((item, index) => {
-        const posRank = index + 1;
-        rankPorDim[dim][item.cve_carrera] = posRank;
-
-        const val = item.crudos[dim];
-        const minMaxScore = ((val - minV) / rango) * 100;
-        const pctRankScore = totalViables > 1 ? ((totalViables - posRank) / (totalViables - 1)) * 100 : 80;
-        const hibrido = (minMaxScore * 0.65 + pctRankScore * 0.35) * 0.996;
-        scoresPorDim[dim][item.cve_carrera] = Math.max(10, hibrido);
-      });
-    });
 
     const calculados = filtroSueldo.map((carrera) => {
       const p = carrera.perfilActivo;
@@ -955,7 +959,7 @@ export default function DescubridorClient({
 
       const datoRealPorDim: Record<string, string> = {
         empleabilidad: `Desempleo ${numSeguro(p.tasa_desempleo, 0).toFixed(1)}% · Saturación ${numSeguro(p.indice_saturacion_pct, 100)}%`,
-        formalidad: `${Math.round(carrera.tasaCalidadOIT)}% con Empleo de Calidad OIT`,
+        formalidad: `${Math.round(carrera.tasaCalidadOIT)}% en Empleo Estable y Prestaciones`,
         corporativo: `${numSeguro(p.pct_corp, 0).toFixed(1)}% en Grandes Corporativos`,
         emprendimiento: `${(numSeguro(p.pct_micro, 0) + numSeguro(p.pct_pyme, 0)).toFixed(1)}% en Independiente y PYME`,
         remoto: `${numSeguro(p.pct_home_office, 0).toFixed(1)}% en domicilio (ENOE)`,
@@ -966,7 +970,7 @@ export default function DescubridorClient({
         publico: `${numSeguro(p.pct_gobierno, 0).toFixed(1)}% Gobierno · ${numSeguro(p.pct_sindicato, 0).toFixed(1)}% Sindicato`,
         pilar_retorno: `${formatoMoneda(carrera.sueldo_esperado)}/mes (${Math.round(carrera.premioVsPrepaPct) >= 0 ? `+${Math.round(carrera.premioVsPrepaPct)}%` : `${Math.round(carrera.premioVsPrepaPct)}%`} vs. Prepa)`,
         pilar_empleo: `Desempleo ${numSeguro(p.tasa_desempleo, 0).toFixed(1)}% · Saturación ${numSeguro(p.indice_saturacion_pct, 100)}%`,
-        pilar_calidad: `${Math.round(carrera.tasaCalidadOIT)}% Calidad OIT (${Math.round(carrera.tasaFormalidadTotal)}% Formalidad Contractual)`,
+        pilar_calidad: `${Math.round(carrera.tasaCalidadOIT)}% Empleo Estable (${Math.round(carrera.tasaFormalidadTotal)}% Formalidad Contractual)`,
         pilar_merito: `${Math.round(carrera.crudos.movilidad)}% Mérito (${sinContactosPct}% Sin Contactos)`,
         pilar_futuro: `${(100 - numSeguro(p.riesgo_ia_score, 40)).toFixed(0)}% Blindaje IA · ${tendTexto}`,
         pilar_estabilidad: `${Math.round(carrera.pctEmpleoUnico)}% Empleo Único · ${Math.round(carrera.pctArraigoLocal)}% Arraigo`
@@ -974,7 +978,7 @@ export default function DescubridorClient({
 
       const datoCortoPorDim: Record<string, string> = {
         empleabilidad: `Desemp ${numSeguro(p.tasa_desempleo, 0).toFixed(1)}% / Sat ${numSeguro(p.indice_saturacion_pct, 100)}%`,
-        formalidad: `${carrera.tasaCalidadOIT}% Calidad OIT`,
+        formalidad: `${carrera.tasaCalidadOIT}% Empleo Estable`,
         corporativo: `${numSeguro(p.pct_corp, 0).toFixed(1)}% Corp`,
         emprendimiento: `${(numSeguro(p.pct_micro, 0) + numSeguro(p.pct_pyme, 0)).toFixed(1)}% Indep+PYME`,
         remoto: `${numSeguro(p.pct_home_office, 0).toFixed(1)}% Desde casa (ENOE)`,
@@ -985,7 +989,7 @@ export default function DescubridorClient({
         publico: `${numSeguro(p.pct_gobierno, 0).toFixed(1)}% Gob / ${numSeguro(p.pct_sindicato, 0).toFixed(1)}% Sind`,
         pilar_retorno: `${formatoMoneda(carrera.sueldo_esperado)} (${carrera.premioVsPrepaPct >= 0 ? `+${carrera.premioVsPrepaPct}%` : `${carrera.premioVsPrepaPct}%`})`,
         pilar_empleo: `Desemp ${numSeguro(p.tasa_desempleo, 0).toFixed(1)}% / Sat ${numSeguro(p.indice_saturacion_pct, 100)}%`,
-        pilar_calidad: `${carrera.tasaCalidadOIT}% Calidad OIT`,
+        pilar_calidad: `${carrera.tasaCalidadOIT}% Empleo Estable`,
         pilar_merito: `${carrera.crudos.movilidad.toFixed(1)}% Mérito`,
         pilar_futuro: `${(100 - numSeguro(p.riesgo_ia_score, 40)).toFixed(0)}% IA · ${tendTexto}`,
         pilar_estabilidad: `${carrera.pctEmpleoUnico}% Único / ${carrera.pctArraigoLocal}% Arraigo`
@@ -1003,7 +1007,7 @@ export default function DescubridorClient({
             pilarMeta.id === 'pilar_futuro' ? carrera.pilaresScoreUniversal.blindajeFuturo :
             carrera.pilaresScoreUniversal.estabilidadVida;
 
-          const posRubro = rankPorDim[pilarMeta.id]?.[carrera.cve_carrera] ?? totalViables;
+          const posRubro = rankPorDim[pilarMeta.id]?.[carrera.cve_carrera] ?? totalUniversoReg;
           desglosePrioridades.push({
             idPref: pilarMeta.id,
             orden: idx + 1,
@@ -1012,14 +1016,14 @@ export default function DescubridorClient({
             datoCorto: datoCortoPorDim[pilarMeta.id] || '',
             score: Math.round(scorePilar),
             rankRubro: posRubro,
-            totalViables
+            totalViables: totalUniversoReg
           });
         });
       } else {
         activos.forEach((idPref) => {
           const infoPeso = pesosPrioridad[idPref];
           const scoreDim = scoresPorDim[idPref]?.[carrera.cve_carrera] ?? 50;
-          const posRubro = rankPorDim[idPref]?.[carrera.cve_carrera] ?? totalViables;
+          const posRubro = rankPorDim[idPref]?.[carrera.cve_carrera] ?? totalUniversoReg;
           matchScoreExacto += scoreDim * (infoPeso?.pesoNorm || 1 / activos.length);
 
           const prefMeta = PREFERENCIAS.find(pr => pr.id === idPref);
@@ -1031,7 +1035,7 @@ export default function DescubridorClient({
             datoCorto: datoCortoPorDim[idPref] || '',
             score: Math.round(scoreDim),
             rankRubro: posRubro,
-            totalViables
+            totalViables: totalUniversoReg
           });
         });
       }
@@ -1047,24 +1051,18 @@ export default function DescubridorClient({
       if (Math.abs(b.matchScoreExacto - a.matchScoreExacto) > 0.001) {
         return b.matchScoreExacto - a.matchScoreExacto;
       }
+      if (modoEvaluacion === 'afinidad' && activos[0]) {
+        const diffPrio1 = ((b.crudos as any)[activos[0]] ?? 0) - ((a.crudos as any)[activos[0]] ?? 0);
+        if (Math.abs(diffPrio1) > 0.0001) return diffPrio1;
+      }
       return b.sueldo_esperado - a.sueldo_esperado;
     });
 
-    let ultimoMostrado = 100.1;
-    const rankingMaestro = ordenadosPorExactitud.map((item, idx) => {
-      let redondeado = Number(item.matchScoreExacto.toFixed(1));
-      if (modoEvaluacion === 'afinidad') {
-        if (redondeado >= ultimoMostrado) {
-          redondeado = Number(Math.max(5.0, ultimoMostrado - 0.1).toFixed(1));
-        }
-        ultimoMostrado = redondeado;
-      }
-      return {
-        ...item,
-        matchScore: modoEvaluacion === 'calificacion' ? item.scoreDataROI : redondeado,
-        rankAfinidad: idx + 1
-      };
-    });
+    const rankingMaestro = ordenadosPorExactitud.map((item, idx) => ({
+      ...item,
+      matchScore: modoEvaluacion === 'calificacion' ? item.scoreDataROI : Number(item.matchScoreExacto.toFixed(1)),
+      rankAfinidad: idx + 1
+    }));
 
     const listaOrdenada = [...rankingMaestro]
       .sort((a, b) => {
@@ -1180,7 +1178,7 @@ export default function DescubridorClient({
       'Tendencia_Real',
       'ROI_Univ_Publica_Anios',
       'ROI_Univ_Privada_Anios',
-      'Empleo_Calidad_OIT_Pct',
+      'Empleo_Estable_Prestaciones_Pct',
       'Desempleo_Abierto_Pct',
       'Saturacion_ANUIES_Pct',
       'Meritocracia_Pct',
@@ -1287,7 +1285,7 @@ export default function DescubridorClient({
           ? 'Calificación Integral DataROI (0 a 100 pts)'
           : `Afinidad Personal (${activos.length} prioridades seleccionadas)`,
         modoEvaluacion === 'calificacion'
-          ? 'Evalúa objetivamente los 6 Pilares Universales (25% Retorno, 20% Empleo, 20% Calidad OIT, 15% Mérito, 10% Blindaje IA, 10% Estabilidad)'
+          ? 'Evalúa objetivamente los 6 Pilares Universales (25% Retorno, 20% Empleo, 20% Empleo Estable, 15% Mérito, 10% Blindaje IA, 10% Estabilidad)'
           : 'Pondera según tus prioridades personales elegidas en orden de importancia (suma 100%)'
       ],
       [
@@ -1340,7 +1338,7 @@ export default function DescubridorClient({
   const totalPasosWizardDinamico = modoEvaluacion === 'calificacion' && pasoWizard <= 3 ? 3 : 4;
 
   return (
-    <div className={`max-w-6xl mx-auto ${carrerasEnVersus.length > 0 ? 'pb-48 sm:pb-40' : 'pb-20'}`}>
+    <div className="max-w-6xl mx-auto pb-20">
       
       {/* CABECERA CONECTADA CON LA BARRA SUPERIOR GLOBAL */}
       <div className="no-print mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -1593,7 +1591,7 @@ export default function DescubridorClient({
                       Ranking General por Calificación DataROI (0–100)
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Clasifica las <strong>{totalEnRegion} carreras</strong> de {infoRegActiva.corto} según su solidez integral en los <strong>6 Pilares Universales</strong> (Retorno salarial, Empleabilidad, Calidad OIT, Mérito, Blindaje IA y Estabilidad) con semáforo Verde, Amarillo y Rojo.
+                      Clasifica las <strong>{totalEnRegion} carreras</strong> de {infoRegActiva.corto} según su solidez integral en los <strong>6 Pilares Universales</strong> (Retorno salarial, Empleabilidad, Empleo Estable, Mérito, Blindaje IA y Estabilidad) con semáforo Verde, Amarillo y Rojo.
                     </p>
                   </div>
                   <div className="mt-5 pt-3 border-t border-emerald-200/70 flex items-center justify-between text-xs font-bold text-emerald-800">
@@ -1925,9 +1923,7 @@ export default function DescubridorClient({
 
       {/* MODO 3: PANEL EXPANDIDO DE 2 COLUMNAS */}
       {modoVistaFiltros === 'expandido' && (
-        <div className={`no-print grid grid-cols-1 lg:grid-cols-12 gap-5 animate-in fade-in duration-200 ${
-          carrerasEnVersus.length > 0 ? 'mb-16' : 'mb-7'
-        }`}>
+        <div className="no-print grid grid-cols-1 lg:grid-cols-12 gap-5 animate-in fade-in duration-200 mb-7">
           
           <div className="lg:col-span-5 space-y-4">
             <div className="bg-white p-4 md:p-5 rounded-2xl border border-slate-200 shadow-xs">
@@ -2143,7 +2139,7 @@ export default function DescubridorClient({
                         Modo Calificación Integral DataROI (0–100) activo:
                       </strong>
                       <span>
-                        Evalúa todas las carreras mediante los <strong>6 Pilares Universales fijos</strong> (25% Retorno, 20% Empleo, 20% Calidad OIT, 15% Mérito, 10% Blindaje IA y 10% Estabilidad). Las prioridades individuales están bloqueadas en este modo.
+                        Evalúa todas las carreras mediante los <strong>6 Pilares Universales fijos</strong> (25% Retorno, 20% Empleo, 20% Empleo Estable, 15% Mérito, 10% Blindaje IA y 10% Estabilidad). Las prioridades individuales están bloqueadas en este modo.
                       </span>
                     </div>
                   </div>
@@ -2508,6 +2504,12 @@ export default function DescubridorClient({
                                 Viabilidad: Grado {semScore.grado} ({semScore.etiqueta})
                               </span>
                             )}
+                            {modoEvaluacion === 'calificacion' && carrera.premioVsPrepaPct <= 0 && (
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-rose-50 text-rose-700 border-rose-200 inline-flex items-center gap-1">
+                                <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                                Prima negativa vs. Prepa
+                              </span>
+                            )}
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
@@ -2643,95 +2645,6 @@ export default function DescubridorClient({
                   </button>
                 </div>
               )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* BANDEJA FLOTANTE INFERIOR (CONECTADA AL MODAL GLOBAL DE NAVBARGLOBAL) */}
-      {carrerasEnVersus.length > 0 && (
-        <div
-          role="region"
-          aria-label="Bandeja de carreras seleccionadas para comparar"
-          className="no-print fixed bottom-4 left-4 right-4 z-40 flex justify-center pointer-events-none"
-        >
-          {dockMinimizado ? (
-            <div className="pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-full shadow-2xl border border-slate-700 flex items-center gap-3 animate-in fade-in duration-150">
-              <span className="text-xs font-black text-blue-400 flex items-center gap-1.5">
-                <Scale className="w-4 h-4" aria-hidden="true" />
-                Versus ({carrerasEnVersus.length}/{MAX_COMPARAR})
-              </span>
-              {carrerasEnVersus.length >= 2 && (
-                <button
-                  onClick={abrirComparadorGlobal}
-                  className="px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-500 text-xs font-black text-white cursor-pointer"
-                >
-                  ⚡ Comparar ahora
-                </button>
-              )}
-              <button
-                onClick={() => setDockMinimizado(false)}
-                aria-label="Expandir bandeja de comparación"
-                className="inline-flex items-center gap-1 text-xs font-bold text-slate-300 hover:text-white px-2 py-1 rounded-lg bg-slate-800 cursor-pointer"
-              >
-                Expandir <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          ) : (
-            <div className="pointer-events-auto max-w-4xl w-full bg-slate-900/95 backdrop-blur-md text-white p-3.5 rounded-2xl shadow-2xl border border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3 animate-in slide-in-from-bottom-4 duration-200">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-blue-400 mr-1 flex items-center gap-1.5">
-                  <Scale className="w-4 h-4" aria-hidden="true" /> Versus ({carrerasEnVersus.length}/{MAX_COMPARAR}):
-                </span>
-                {carrerasEnVersus.map((c: any, idx: number) => (
-                  <span
-                    key={c.cve_carrera}
-                    className="inline-flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold"
-                  >
-                    <span
-                      className="w-4 h-4 rounded-full text-[9.5px] font-black text-white flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: COLORES_VERSUS[idx]?.hex }}
-                    >
-                      #{idx + 1}
-                    </span>
-                    <span className="max-w-[165px] truncate">{c.nombre_carrera}</span>
-                    <button
-                      onClick={() => setCarrerasCompararCves(prev => prev.filter(id => id !== c.cve_carrera))}
-                      aria-label={`Quitar ${c.nombre_carrera} del comparador`}
-                      className="w-6 h-6 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
-                <button
-                  onClick={() => setDockMinimizado(true)}
-                  title="Minimizar barra para ver tarjetas inferiores"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer"
-                >
-                  Minimizar <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  onClick={() => setCarrerasCompararCves([])}
-                  className="text-xs font-bold text-slate-400 hover:text-white px-2.5 py-1.5 cursor-pointer"
-                >
-                  Limpiar
-                </button>
-                <button
-                  disabled={carrerasEnVersus.length < 2}
-                  onClick={abrirComparadorGlobal}
-                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all active:scale-95 ${
-                    carrerasEnVersus.length >= 2
-                      ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm cursor-pointer'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  }`}
-                >
-                  {carrerasEnVersus.length >= 2 ? '⚡ Comparar Cara a Cara' : 'Elige al menos 2 carreras'}
-                </button>
-              </div>
             </div>
           )}
         </div>

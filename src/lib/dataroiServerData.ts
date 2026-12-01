@@ -24,7 +24,6 @@ import {
   calcularIndicadoresSatelite,
   obtenerCapExDinamico,
   calcularAniosRetornoDinamico,
-  calcularPercentil,
   esCeldaSateliteValida,
   normalizarRegion,
   padCve,
@@ -32,7 +31,8 @@ import {
 } from '@/lib/dataroiEngine';
 import {
   calcularScoreDataROIUniversal,
-  formatearNombreCarreraEjecutivo
+  formatearNombreCarreraEjecutivo,
+  type ResultadoScoreDataROI
 } from '@/lib/excelReportGenerator';
 import type { CarreraDirectorioItem } from '@/components/DirectorioClient';
 
@@ -115,24 +115,24 @@ export interface BenchmarkSateliteItem {
   riesgo_ia_score: number;
 }
 
-const BENCHMARK_VACIO: BenchmarkSateliteItem = {
+export const BENCHMARK_VACIO: BenchmarkSateliteItem = {
   pct_contrato: 65,
   pct_aguinaldo: 63,
   pct_afore: 55,
   pct_materno: 23,
   pct_sindicato: 15,
   pct_sgmm: 8,
-  pct_home_office: 3.5,
+  pct_home_office: 2.6,
   pct_medio_tiempo: 14,
   pct_pluriempleo: 5.5,
   pct_desarraigo: 2.7,
-  pct_nepotismo: 37,
+  pct_nepotismo: 48.3,
   indice_privilegio: 2.8,
   pct_micro: 28,
   pct_pyme: 30,
   pct_corp: 12,
   pct_gobierno: 19,
-  hrs_hogar: 15,
+  hrs_hogar: 12.4,
   riesgo_ia_score: 45
 };
 
@@ -140,10 +140,9 @@ export interface MediaMercadoRegionItem {
   sueldoLicMedio: number;
   desempleoMedio: number;
   saturacionMedia: number;
-  pisoRadarSalario: number;
-  techoRadarSalario: number;
   meritocraciaMedia: number;
   futuroMedia: number;
+  pilaresMedios: ResultadoScoreDataROI['pilares'];
 }
 
 export interface RangosDinamicosSatelites {
@@ -229,12 +228,17 @@ export async function getCatalogoYMetaCacheado(): Promise<{
   cacheTag('dataroi-datos');
 
   const client = crearSupabaseSoloLectura();
+  const opts = { lanzarEnError: true };
   const [carreras, metaPipeline, prepaRows, satPrepaRows] = await Promise.all([
-    cargarCatalogoCarreras(client),
-    cargarMetaPipeline(client),
-    cargarBenchmarksPrepaRows(client),
-    cargarSatelitesPrepaRows(client)
+    cargarCatalogoCarreras(client, opts),
+    cargarMetaPipeline(client, opts),
+    cargarBenchmarksPrepaRows(client, opts),
+    cargarSatelitesPrepaRows(client, opts)
   ]);
+
+  if (!carreras || carreras.length === 0) {
+    throw new Error('dim_carreras devolvió 0 filas; se aborta para no envenenar caché.');
+  }
 
   return { carreras, metaPipeline, prepaRows, satPrepaRows };
 }
@@ -245,16 +249,23 @@ export async function getSatelitesTodosCacheado(): Promise<any[]> {
   cacheTag('dataroi-datos');
 
   const client = crearSupabaseSoloLectura();
-  const rows = await descargarTodoPaginado(() =>
-    client
-      .from('satelites_cultura')
-      .select(COLS_SATELITES_CULTURA)
-      .order('cve_carrera', { ascending: true })
-      .order('region', { ascending: true })
-      .order('sexo', { ascending: true })
+  const rows = await descargarTodoPaginado(
+    () =>
+      client
+        .from('satelites_cultura')
+        .select(COLS_SATELITES_CULTURA)
+        .order('cve_carrera', { ascending: true })
+        .order('region', { ascending: true })
+        .order('sexo', { ascending: true }),
+    1000,
+    { lanzarEnError: true }
   );
 
-  return (rows || []).map((r: any) => ({
+  if (!rows || rows.length === 0) {
+    throw new Error('satelites_cultura devolvió 0 filas; se aborta para no envenenar caché.');
+  }
+
+  return rows.map((r: any) => ({
     ...r,
     cve_carrera: padCve(r.cve_carrera),
     region: normalizarRegion(r.region),
@@ -268,18 +279,25 @@ export async function getPrediccionesRealesTodasCacheado(): Promise<any[]> {
   cacheTag('dataroi-datos');
 
   const client = crearSupabaseSoloLectura();
-  const rows = await descargarTodoPaginado(() =>
-    client
-      .from('predicciones_roi')
-      .select(COLS_PREDICCIONES_REALES)
-      .eq('tipo_dato', 'Real')
-      .order('cve_carrera', { ascending: true })
-      .order('cve_ent', { ascending: true })
-      .order('sexo', { ascending: true })
-      .order('anio', { ascending: true })
+  const rows = await descargarTodoPaginado(
+    () =>
+      client
+        .from('predicciones_roi')
+        .select(COLS_PREDICCIONES_REALES)
+        .eq('tipo_dato', 'Real')
+        .order('cve_carrera', { ascending: true })
+        .order('cve_ent', { ascending: true })
+        .order('sexo', { ascending: true })
+        .order('anio', { ascending: true }),
+    1000,
+    { lanzarEnError: true }
   );
 
-  return (rows || []).map((row: any) => ({
+  if (!rows || rows.length === 0) {
+    throw new Error('predicciones_roi devolvió 0 filas; se aborta para no envenenar caché.');
+  }
+
+  return rows.map((row: any) => ({
     ...row,
     cve_carrera: padCve(row.cve_carrera),
     cve_ent: normalizarRegion(row.cve_ent),
@@ -406,11 +424,6 @@ function calcularMediasMercadoPorSexo(
         porCar[r.cve_carrera].sw += numSeguro(r.sueldo_promedio_mensual, 0) * w;
         porCar[r.cve_carrera].w += w;
       });
-      const sueldosCarreras = Object.values(porCar)
-        .map(x => x.sw / x.w)
-        .filter(v => v > 0);
-      const pisoRadarSalario = sueldosCarreras.length >= 4 ? Math.round(calcularPercentil(sueldosCarreras, 0.05)) : 9500;
-      const techoRadarSalario = sueldosCarreras.length >= 4 ? Math.round(calcularPercentil(sueldosCarreras, 0.95)) : 22000;
 
       const filasEmp = filasRegSx.filter(r => ventanas.aniosEmpleo.includes(r.anio));
       const loteEmp = filasEmp.length > 0 ? filasEmp : filasRegSx;
@@ -437,16 +450,50 @@ function calcularMediasMercadoPorSexo(
       const benchSatR = benchmarksSatPorRegSexo[`${reg}_${codigoSexo}`] || BENCHMARK_VACIO;
       const prepaSueldoR = benchmarksPrepa[reg]?.sueldo_prepa[codigoSexo] || PREPA_FALLBACK_EMERGENCIA.sueldo_prepa[codigoSexo];
 
-      let meritoMedio = 58;
-      let futuroMedio = 60;
+      const pilaresMedios: ResultadoScoreDataROI['pilares'] = {
+        retornoSalarial: 55,
+        empleabilidad: 62,
+        calidadOIT: 62,
+        meritocracia: 58,
+        blindajeFuturo: 60,
+        estabilidadVida: 74
+      };
+
       if (satsReg.length > 0) {
         let sumW = 0;
-        let sumMer = 0;
-        let sumFut = 0;
+        const acumPilares = {
+          retornoSalarial: 0,
+          empleabilidad: 0,
+          calidadOIT: 0,
+          meritocracia: 0,
+          blindajeFuturo: 0,
+          estabilidadVida: 0
+        };
+        const seriesNac0PorCar: Record<string, any[]> = {};
+        todasPredicciones.forEach(r => {
+          if (r.cve_ent === reg && r.sexo === codigoSexo) {
+            if (!seriesNac0PorCar[r.cve_carrera]) seriesNac0PorCar[r.cve_carrera] = [];
+            seriesNac0PorCar[r.cve_carrera].push(r);
+          }
+        });
+
         satsReg.forEach(s => {
           const cveS = padCve(s.cve_carrera);
           const w = Math.max(1, numSeguro(s.volumen_muestra_nacional, 1));
           const sCar = porCar[cveS] ? porCar[cveS].sw / porCar[cveS].w : sueldoLicMedio;
+          const serCar = (seriesNac0PorCar[cveS] && seriesNac0PorCar[cveS].length > 0)
+            ? seriesNac0PorCar[cveS]
+            : todasPredicciones.filter(r => r.cve_carrera === cveS && r.cve_ent === 'nacional' && r.sexo === 0);
+
+          const serEmp = serCar.filter(r => ventanas.aniosEmpleo.includes(r.anio));
+          const loteEmpS = serEmp.length > 0 ? serEmp : serCar;
+          const peaS = loteEmpS.reduce((a, r) => a + numSeguro(r.poblacion_activa_total, 0), 0);
+          const desS = loteEmpS.reduce((a, r) => a + numSeguro(r.desempleados_reales, 0), 0);
+          const desempCar = peaS > 0 ? Number(Math.max(0, (desS / peaS) * 100).toFixed(1)) : desempleoMedio;
+          const fUltCar = serCar.find(r => r.anio === ventanas.anioMax) || serCar[serCar.length - 1];
+          const satCar = numSeguro(fUltCar?.indice_saturacion_pct, 0) > 5 ? Math.round(numSeguro(fUltCar.indice_saturacion_pct, saturacionMedia)) : Math.round(saturacionMedia);
+          const tendCar = clasificarTendenciaRealDinamica(serCar, ventanas);
+
           const indS = calcularIndicadoresSatelite({
             sat: s,
             sueldoMensual: sCar,
@@ -454,14 +501,35 @@ function calcularMediasMercadoPorSexo(
             mediaEstratoContexto: benchSatR.indice_privilegio,
             mediaNepotismoContexto: benchSatR.pct_nepotismo
           });
-          const blindaje = Math.max(10, Math.min(98, 100 - numSeguro(s.riesgo_ia_score, 40)));
-          sumMer += indS.meritocraciaPct * w;
-          sumFut += (blindaje * 0.65 + 56 * 0.35) * w;
+          const evalS = calcularScoreDataROIUniversal({
+            Prima_vs_Prepa_Pct: indS.primaPrepaPct,
+            Desempleo_Abierto_Pct: desempCar,
+            Saturacion_ANUIES_Pct: satCar,
+            Empleo_Calidad_OIT_Pct: indS.calidadOitPct,
+            Formalidad_Total_Pct: indS.formalidadTotalPct,
+            Meritocracia_Pct: indS.meritocraciaPct,
+            Blindaje_IA_Pct: indS.blindajeIAPct,
+            Cambio_Real_PostPandemia_Pct: tendCar.cambioRealPct,
+            Tendencia_Codigo: tendCar.codigo,
+            Empleo_Unico_Pct: indS.pctEmpleoUnico,
+            Arraigo_Local_Pct: indS.pctArraigoLocal
+          });
+
+          acumPilares.retornoSalarial += evalS.pilares.retornoSalarial * w;
+          acumPilares.empleabilidad += evalS.pilares.empleabilidad * w;
+          acumPilares.calidadOIT += evalS.pilares.calidadOIT * w;
+          acumPilares.meritocracia += evalS.pilares.meritocracia * w;
+          acumPilares.blindajeFuturo += evalS.pilares.blindajeFuturo * w;
+          acumPilares.estabilidadVida += evalS.pilares.estabilidadVida * w;
           sumW += w;
         });
         if (sumW > 0) {
-          meritoMedio = Math.round(sumMer / sumW);
-          futuroMedio = Math.round(sumFut / sumW);
+          pilaresMedios.retornoSalarial = Math.round(acumPilares.retornoSalarial / sumW);
+          pilaresMedios.empleabilidad = Math.round(acumPilares.empleabilidad / sumW);
+          pilaresMedios.calidadOIT = Math.round(acumPilares.calidadOIT / sumW);
+          pilaresMedios.meritocracia = Math.round(acumPilares.meritocracia / sumW);
+          pilaresMedios.blindajeFuturo = Math.round(acumPilares.blindajeFuturo / sumW);
+          pilaresMedios.estabilidadVida = Math.round(acumPilares.estabilidadVida / sumW);
         }
       }
 
@@ -469,10 +537,9 @@ function calcularMediasMercadoPorSexo(
         sueldoLicMedio,
         desempleoMedio,
         saturacionMedia,
-        pisoRadarSalario,
-        techoRadarSalario,
-        meritocraciaMedia: meritoMedio,
-        futuroMedia: futuroMedio
+        meritocraciaMedia: pilaresMedios.meritocracia,
+        futuroMedia: pilaresMedios.blindajeFuturo,
+        pilaresMedios
       };
     });
 
@@ -485,65 +552,6 @@ function calcularMediasMercadoPorSexo(
 // ============================================================================
 // 3. PROYECCIONES CACHEADAS POR VISTA ('use cache' + 'days' + 'dataroi-datos')
 // ============================================================================
-
-export async function getPercentilesSalarioPorRegSexoCacheado(): Promise<Record<string, { p05: number; p95: number }>> {
-  'use cache';
-  cacheLife('days');
-  cacheTag('dataroi-datos');
-
-  const [{ metaPipeline }, todosSatelites, todasPredicciones] = await Promise.all([
-    getCatalogoYMetaCacheado(),
-    getSatelitesTodosCacheado(),
-    getPrediccionesRealesTodasCacheado()
-  ]);
-
-  const setCert = new Set(
-    todosSatelites
-      .filter(
-        s =>
-          padCve(s.cve_carrera) !== '999999' &&
-          normalizarRegion(s.region) === 'nacional' &&
-          Number(s.sexo ?? 0) === 0 &&
-          esCeldaSateliteValida(s, 'nacional', 0)
-      )
-      .map(s => padCve(s.cve_carrera))
-  );
-
-  const ultAnio = metaPipeline.ultimo_anio || 2026;
-  const aniosCierre = [ultAnio - 1, ultAnio];
-  const acumPorRegSxCar: Record<string, Record<string, { sw: number; w: number }>> = {};
-
-  todasPredicciones.forEach(r => {
-    if (!aniosCierre.includes(Number(r.anio))) return;
-    const cvePad = padCve(r.cve_carrera);
-    if (setCert.size > 0 && !setCert.has(cvePad)) return;
-    const sueldo = numSeguro(r.sueldo_promedio_mensual, 0);
-    if (sueldo <= 0) return;
-    const reg = normalizarRegion(r.cve_ent);
-    const sx = Number(r.sexo ?? 0);
-    const kRegSx = `${reg}_${sx}`;
-    const w = Math.max(1, numSeguro(r.poblacion_activa_total, 1));
-    if (!acumPorRegSxCar[kRegSx]) acumPorRegSxCar[kRegSx] = {};
-    if (!acumPorRegSxCar[kRegSx][cvePad]) acumPorRegSxCar[kRegSx][cvePad] = { sw: 0, w: 0 };
-    acumPorRegSxCar[kRegSx][cvePad].sw += sueldo * w;
-    acumPorRegSxCar[kRegSx][cvePad].w += w;
-  });
-
-  const mapaPct: Record<string, { p05: number; p95: number }> = {};
-  Object.entries(acumPorRegSxCar).forEach(([kRegSx, porCar]) => {
-    const sueldosCarreras = Object.values(porCar)
-      .map(x => (x.w > 0 ? x.sw / x.w : 0))
-      .filter(v => v > 0);
-    if (sueldosCarreras.length >= 4) {
-      mapaPct[kRegSx] = {
-        p05: Math.round(calcularPercentil(sueldosCarreras, 0.05)),
-        p95: Math.round(calcularPercentil(sueldosCarreras, 0.95))
-      };
-    }
-  });
-
-  return mapaPct;
-}
 
 export async function getDirectorioNacionalCacheado(): Promise<{
   directorio: CarreraDirectorioItem[];
@@ -661,6 +669,7 @@ export async function getDirectorioNacionalCacheado(): Promise<{
       Formalidad_Total_Pct: ind.formalidadTotalPct,
       Meritocracia_Pct: ind.meritocraciaPct,
       Blindaje_IA_Pct: ind.blindajeIAPct,
+      Cambio_Real_PostPandemia_Pct: tendencia.cambioRealPct,
       Tendencia_Codigo: tendencia.codigo,
       Empleo_Unico_Pct: ind.pctEmpleoUnico,
       Arraigo_Local_Pct: ind.pctArraigoLocal
@@ -868,6 +877,7 @@ export async function getDescubridorDatosCacheado(): Promise<{
           sueldo_esperado: sueldoConsolidado,
           tendencia_salarial: tendenciaCelda.etiqueta,
           tendencia_codigo: tendenciaCelda.codigo,
+          cambio_real_pct: tendenciaCelda.cambioRealPct,
           tasa_desempleo: Number(tasaDesempleo.toFixed(1)),
           indice_saturacion_pct: Number(saturacion.toFixed(0)),
           volumen_validado: reg === 'nacional' ? volumenConsolidadoNac : pobActivaConsolidada,
@@ -905,6 +915,8 @@ export async function getDescubridorDatosCacheado(): Promise<{
       capex_mxn: c.capex_mxn ?? null,
       tendencia_salarial: tendenciaNac.etiqueta,
       tendencia_codigo: tendenciaNac.codigo,
+      cambio_real_pct: tendenciaNac.cambioRealPct,
+      volumen_nacional_activo: volumenConsolidadoNac,
       volumen_nacional_2026: volumenConsolidadoNac,
       cumpleFiltroNacional: cumpleSateliteNacional && cohorteValida,
       perfiles
@@ -1123,7 +1135,6 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
       const hrsH = numSeguro(satAct?.hrs_doble_jornada_hombres, 0);
       const hrsM = numSeguro(satAct?.hrs_doble_jornada_mujeres, 0);
       const hrsAct = sx === 1 ? hrsH : sx === 2 ? hrsM : Number(((hrsH + hrsM) / 2).toFixed(1));
-      const colHrsCampo = sx === 1 ? 'hrs_doble_jornada_hombres' : 'hrs_doble_jornada_mujeres';
 
       lugaresRankingPorRegSexo[`${reg}_${sx}`] = {
         calidadOIT: calcLugar(
@@ -1158,7 +1169,16 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
         pct_nepotismo: calcLugar(r => numSeguro(r.pct_nepotismo, 37), nepAct, false),
         pct_pluriempleo: calcLugar(r => numSeguro(r.pct_pluriempleo, 5), pPlur, false),
         pct_desarraigo: calcLugar(r => numSeguro(r.pct_desarraigo, 2.5), pDesa, false),
-        hrs_hogar: calcLugar(r => numSeguro(r[colHrsCampo], 15), hrsAct, false),
+        hrs_hogar: calcLugar(
+          r =>
+            sx === 1
+              ? numSeguro(r.hrs_doble_jornada_hombres, 12.4)
+              : sx === 2
+                ? numSeguro(r.hrs_doble_jornada_mujeres, 12.4)
+                : (numSeguro(r.hrs_doble_jornada_hombres, 9.6) + numSeguro(r.hrs_doble_jornada_mujeres, 15.2)) / 2,
+          hrsAct,
+          false
+        ),
         pct_home_office: calcLugar(r => numSeguro(r.pct_home_office, 0), pHo, true),
         pct_medio_tiempo: calcLugar(r => numSeguro(r.pct_medio_tiempo, 14), pMed, false),
         riesgo_ia_score: calcLugar(r => numSeguro(r.riesgo_ia_score, 40), riesgoIA, false)
@@ -1433,6 +1453,7 @@ export async function getLaboratorioDatasetCacheado(
       Formalidad_Total_Pct: ind.formalidadTotalPct,
       Meritocracia_Pct: ind.meritocraciaPct,
       Blindaje_IA_Pct: ind.blindajeIAPct,
+      Cambio_Real_PostPandemia_Pct: tendencia.cambioRealPct,
       Tendencia_Codigo: tendencia.codigo,
       Empleo_Unico_Pct: ind.pctEmpleoUnico,
       Arraigo_Local_Pct: ind.pctArraigoLocal

@@ -2,8 +2,7 @@ import { connection, NextRequest, NextResponse } from 'next/server';
 import { padCve } from '@/lib/dataroiEngine';
 import {
   getSatelitesTodosCacheado,
-  getPrediccionesRealesTodasCacheado,
-  getPercentilesSalarioPorRegSexoCacheado
+  getPrediccionesRealesTodasCacheado
 } from '@/lib/dataroiServerData';
 
 export async function GET(req: NextRequest) {
@@ -21,10 +20,9 @@ export async function GET(req: NextRequest) {
       )
     ).slice(0, 3);
 
-    const [todosSatelites, todasSeries, percentilesPorRegSexo] = await Promise.all([
+    const [todosSatelites, todasSeries] = await Promise.all([
       getSatelitesTodosCacheado(),
-      getPrediccionesRealesTodasCacheado(),
-      getPercentilesSalarioPorRegSexoCacheado()
+      getPrediccionesRealesTodasCacheado()
     ]);
 
     const carreras: Record<string, { satelites: any[]; series: any[] }> = {};
@@ -37,12 +35,11 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(
       {
-        carreras,
-        percentilesPorRegSexo
+        carreras
       },
       {
         headers: {
-          'Cache-Control': 'no-store'
+          'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600'
         }
       }
     );

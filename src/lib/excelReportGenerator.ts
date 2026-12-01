@@ -138,6 +138,28 @@ export function limpiarComparadorGlobal(): void {
 // ============================================================================
 // 0.2 MOTOR MATEMÁTICO UNIFICADO: CALIFICACIÓN INTEGRAL DATAROI (0 A 100)
 // ============================================================================
+export type ClavePilarDataROI =
+  | 'retornoSalarial'
+  | 'empleabilidad'
+  | 'calidadOIT'
+  | 'meritocracia'
+  | 'blindajeFuturo'
+  | 'estabilidadVida';
+
+export const PILARES_DATAROI_DEF: ReadonlyArray<{
+  key: ClavePilarDataROI;
+  label: string;
+  corto: string;
+  pesoPct: number;
+}> = [
+  { key: 'retornoSalarial', label: 'Retorno Salarial', corto: 'Retorno', pesoPct: 25 },
+  { key: 'empleabilidad', label: 'Empleabilidad', corto: 'Empleabilidad', pesoPct: 20 },
+  { key: 'calidadOIT', label: 'Empleo Estable y Prestaciones', corto: 'Empleo Estable', pesoPct: 20 },
+  { key: 'meritocracia', label: 'Meritocracia', corto: 'Meritocracia', pesoPct: 15 },
+  { key: 'blindajeFuturo', label: 'Blindaje IA y Futuro', corto: 'Blindaje IA', pesoPct: 10 },
+  { key: 'estabilidadVida', label: 'Estabilidad', corto: 'Estabilidad', pesoPct: 10 }
+];
+
 export interface ParametrosScoreDataROI {
   Prima_vs_Prepa_Pct: number;
   Desempleo_Abierto_Pct: number;
@@ -176,7 +198,7 @@ export function calcularScoreDataROIUniversal(p: ParametrosScoreDataROI): Result
   const subSat = clamp(155 - p.Saturacion_ANUIES_Pct * 0.65, 10, 98);
   const pEmpleo = Math.round(subDesemp * 0.55 + subSat * 0.45);
 
-  // 3. Calidad Formal OIT (20%): Tasa de Empleo de Calidad OIT respaldada por Formalidad Total
+  // 3. Empleo Estable con Prestaciones (20%): Índice compuesto de contrato escrito y AFORE sin pluriempleo
   const pCalidad = Math.round(clamp((p.Empleo_Calidad_OIT_Pct / 72.0) * 100, 20, 98));
 
   // 4. Apertura y Meritocracia (15%): Índice Chetty/CEEY (bajo nepotismo + inclusión socioeconómica)

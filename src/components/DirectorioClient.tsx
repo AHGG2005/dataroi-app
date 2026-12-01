@@ -247,7 +247,7 @@ export default function DirectorioClient({
       `Salario_Cierre_${cierreTexto.replace(/[^0-9]/g, '_') || 'Reciente'}_MXN`,
       'Cambio_Real_Acumulado_Pct',
       'Crecimiento_Anual_Pct',
-      'Empleo_Calidad_OIT_Pct',
+      'Empleo_Estable_Prestaciones_Pct',
       'Formalidad_Total_Pct',
       'Desempleo_Abierto_Pct',
       'Saturacion_ANUIES_Pct',
@@ -591,7 +591,7 @@ export default function DirectorioClient({
                   <div className="grid grid-cols-3 gap-2.5 text-[11px] mb-3.5">
                     <div className="bg-white p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-slate-500 font-bold text-[10px]">Calidad OIT</span>
+                        <span className="text-slate-500 font-bold text-[10px]">Empleo Estable</span>
                         <strong className="text-slate-900 font-black">{calOitEntero}%</strong>
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -684,7 +684,7 @@ export default function DirectorioClient({
 
       <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-500 leading-relaxed">
         <strong className="text-slate-700 font-extrabold">Nota metodológica ({etiquetaCorte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes). El salario consolidado pondera los dos últimos años de cierre (<code className="text-slate-700">2025–2026</code>, con <code className="text-slate-700">2026</code> parcial <code className="text-slate-700">Q1–Q2</code>). El indicador <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo de formación CMPE.
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {etiquetaPesosBase}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{cierreTexto}</code>, corte <code className="text-slate-700">{etiquetaCorte}</code>). <strong>Empleo Estable con Prestaciones</strong> mide ocupación con contrato escrito y fondo AFORE sin pluriempleo. El indicador <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo de formación CMPE.
       </footer>
     </div>
   );
