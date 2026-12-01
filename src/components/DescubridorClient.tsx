@@ -31,6 +31,7 @@ import {
   calcularIndicadoresSatelite,
   numSeguro
 } from '@/lib/dataroiEngine';
+import MicroAyuda from '@/components/MicroAyuda';
 import {
   Home, ShieldAlert, Scale, ChevronRight, ChevronLeft, Trophy,
   ShieldCheck, Sparkles, Building, CheckCircle2,
@@ -240,7 +241,7 @@ function AnilloScoreDataROIGrande({
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
           <span className="text-xl font-black text-slate-900 tracking-tight">{scoreEntero}</span>
-          <span className="text-[9px] font-bold text-slate-400">/100</span>
+          <span className="text-[11px] font-bold text-slate-600">/100</span>
         </div>
       </div>
     </div>
@@ -287,6 +288,16 @@ function MapaMexicoMacroRegiones({
   onSelectRegion: (r: RegionClave) => void;
   onHoverRegion: (r: RegionClave | null) => void;
 }) {
+  const [esMovil, setEsMovil] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    const actualizar = () => setEsMovil(mq.matches);
+    actualizar();
+    mq.addEventListener('change', actualizar);
+    return () => mq.removeEventListener('change', actualizar);
+  }, []);
+
   const obtenerEstiloPoligono = (idReg: Exclude<RegionClave, 'nacional'>) => {
     const info = REGIONES_META[idReg];
     const esNacional = regionActiva === 'nacional';
@@ -303,9 +314,10 @@ function MapaMexicoMacroRegiones({
     <div className="relative w-full select-none">
       <svg
         viewBox="15 10 560 368"
-        role="group"
-        aria-label="Mapa interactivo de las 5 macro-regiones económicas de México"
-        className="w-full h-auto drop-shadow-xs"
+        role={esMovil ? undefined : 'group'}
+        aria-hidden={esMovil}
+        aria-label={esMovil ? undefined : 'Mapa interactivo de las 5 macro-regiones económicas de México'}
+        className="w-full h-auto drop-shadow-xs pointer-events-none sm:pointer-events-auto"
         onMouseLeave={() => onHoverRegion(null)}
       >
         {(['norte', 'noroeste', 'bajio', 'centro', 'sur'] as const).map((idReg) => {
@@ -315,17 +327,17 @@ function MapaMexicoMacroRegiones({
               key={idReg}
               d={PATHS_CARTOGRAFICOS_MEXICO[idReg]}
               style={obtenerEstiloPoligono(idReg)}
-              tabIndex={0}
-              role="button"
-              aria-label={`Seleccionar región ${info.nombre} (${info.estados})`}
-              aria-pressed={regionActiva === idReg}
-              className="cursor-pointer transition-all duration-200 focus:outline-none"
-              onClick={() => onSelectRegion(idReg)}
-              onMouseEnter={() => onHoverRegion(idReg)}
-              onFocus={() => onHoverRegion(idReg)}
+              tabIndex={esMovil ? -1 : 0}
+              role={esMovil ? undefined : 'button'}
+              aria-label={esMovil ? undefined : `Seleccionar región ${info.nombre} (${info.estados})`}
+              aria-pressed={esMovil ? undefined : regionActiva === idReg}
+              className="cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:stroke-[#1D4ED8] focus-visible:stroke-[3.5]"
+              onClick={() => !esMovil && onSelectRegion(idReg)}
+              onMouseEnter={() => !esMovil && onHoverRegion(idReg)}
+              onFocus={() => !esMovil && onHoverRegion(idReg)}
               onBlur={() => onHoverRegion(null)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
+                if (!esMovil && (e.key === 'Enter' || e.key === ' ')) {
                   e.preventDefault();
                   onSelectRegion(idReg);
                 }
@@ -357,8 +369,8 @@ function MapaMexicoMacroRegiones({
                 x={0}
                 y={3.5}
                 textAnchor="middle"
-                className={`font-black text-[10px] tracking-wider ${
-                  activa ? 'fill-white' : 'fill-slate-700'
+                className={`font-black text-[11px] tracking-wider ${
+                  activa ? 'fill-white' : 'fill-slate-800'
                 }`}
               >
                 {et.label}
@@ -396,6 +408,7 @@ export default function DescubridorClient({
   metaPipeline?: MetaPipelineInfo;
   ventanas?: VentanasTemporales;
 }) {
+  const STORAGE_KEY_WIZARD_VISTO = 'dataroi_wizard_visto_v1';
   const router = useRouter();
   const [regionActiva, setRegionActiva] = useState<RegionClave>('nacional');
   const [regionHover, setRegionHover] = useState<RegionClave | null>(null);
@@ -665,12 +678,28 @@ export default function DescubridorClient({
         }
       } else {
         setSueldoMinimo(sueldoSugerido);
+        try {
+          if (localStorage.getItem(STORAGE_KEY_WIZARD_VISTO) === '1') {
+            setModoVistaFiltros('colapsado');
+          }
+        } catch {
+          // ignore
+        }
       }
     } catch {
       setSueldoMinimo(sueldoSugerido);
     }
     setHidratado(true);
   }, []);
+
+  const irARankingDesdeWizard = () => {
+    try {
+      localStorage.setItem(STORAGE_KEY_WIZARD_VISTO, '1');
+    } catch {
+      // ignore
+    }
+    setModoVistaFiltros('colapsado');
+  };
 
   useEffect(() => {
     if (!hidratado) return;
@@ -1125,12 +1154,6 @@ export default function DescubridorClient({
   const etiquetaCorte = metaPipeline.etiqueta_corte;
   const rangoTexto = ventanas?.rangoTexto || `${metaPipeline.anio_inicio}–${metaPipeline.ultimo_anio}`;
 
-  const carrerasEnVersus = useMemo(() => {
-    return carrerasCompararCves
-      .map(cve => rankingCompleto.find((c: any) => c.cve_carrera === cve) || datos.find((d: any) => d.cve_carrera === cve))
-      .filter(Boolean);
-  }, [carrerasCompararCves, rankingCompleto, datos]);
-
   const compartirRankingLink = async () => {
     const url = window.location.href.replace(/%2C/gi, ',');
     if (navigator.share) {
@@ -1397,8 +1420,8 @@ export default function DescubridorClient({
               {pasoWizard === 3 && modoEvaluacion === 'calificacion' ? ' · Paso final' : ''}
             </span>
             <button
-              onClick={() => setModoVistaFiltros('colapsado')}
-              className="text-xs font-bold text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+              onClick={irARankingDesdeWizard}
+              className="text-xs font-bold text-slate-600 hover:text-slate-900 min-h-[36px] px-2 transition-colors cursor-pointer"
             >
               Saltar guía e ir al Ranking {'→'}
             </button>
@@ -1470,11 +1493,11 @@ export default function DescubridorClient({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/70">
                   <div className="bg-white p-2.5 rounded-xl border border-slate-200/60">
-                    <span className="text-[11px] text-slate-400 block">Sueldo Base Preparatoria Regional:</span>
+                    <span className="text-[11px] text-slate-600 block">Sueldo Base Preparatoria Regional:</span>
                     <strong className="text-slate-900 font-black">{formatoMoneda(infoRegionTarjeta.sueldo_prepa[generoActivo])} / mes</strong>
                   </div>
                   <div className="bg-white p-2.5 rounded-xl border border-slate-200/60">
-                    <span className="text-[11px] text-slate-400 block">Salto de Formalidad Laboral:</span>
+                    <span className="text-[11px] text-slate-600 block">Salto de Formalidad Laboral:</span>
                     <strong className="text-slate-900 font-black">{infoRegionTarjeta.formalidad_prepa}% Prepa {'→'} {infoRegionTarjeta.formalidad_lic}% Licenciatura</strong>
                   </div>
                 </div>
@@ -1798,8 +1821,8 @@ export default function DescubridorClient({
             ) : pasoWizard === 3 ? (
               modoEvaluacion === 'calificacion' ? (
                 <button
-                  onClick={() => setModoVistaFiltros('colapsado')}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs md:text-sm font-black text-white shadow-sm active:scale-95 transition-all cursor-pointer"
+                  onClick={irARankingDesdeWizard}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs md:text-sm font-black text-white shadow-sm active:scale-95 transition-all cursor-pointer"
                 >
                   <Trophy className="w-4 h-4" aria-hidden="true" />
                   Abrir Ranking General DataROI (0–100) <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -1807,7 +1830,7 @@ export default function DescubridorClient({
               ) : (
                 <button
                   onClick={() => setPasoWizard(4)}
-                  className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs md:text-sm font-black text-white shadow-xs active:scale-95 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-6 py-2.5 min-h-[36px] rounded-xl bg-blue-600 hover:bg-blue-700 text-xs md:text-sm font-black text-white shadow-xs active:scale-95 transition-all cursor-pointer"
                 >
                   Siguiente paso: Elegir prioridades <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1817,12 +1840,12 @@ export default function DescubridorClient({
                 disabled={activos.length === 0}
                 onClick={() => {
                   setModoEvaluacion('afinidad');
-                  setModoVistaFiltros('colapsado');
+                  irARankingDesdeWizard();
                 }}
-                className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs md:text-sm font-black transition-all active:scale-95 ${
+                className={`inline-flex items-center gap-2 px-6 py-2.5 min-h-[36px] rounded-xl text-xs md:text-sm font-black transition-all active:scale-95 ${
                   activos.length > 0
                     ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                    : 'bg-slate-200 text-slate-600 cursor-not-allowed'
                 }`}
               >
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
@@ -1842,9 +1865,9 @@ export default function DescubridorClient({
               <button
                 aria-pressed={modoEvaluacion === 'calificacion'}
                 onClick={() => setModoEvaluacion('calificacion')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
                   modoEvaluacion === 'calificacion'
-                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    ? 'bg-emerald-700 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -1932,7 +1955,7 @@ export default function DescubridorClient({
                   <MapPin className="w-4 h-4 text-blue-600" aria-hidden="true" />
                   <h2 className="font-black text-sm text-slate-900">1. Macro-Región Económica</h2>
                 </div>
-                <span className="text-[11px] font-bold text-slate-400">Clic en mapa o botones</span>
+                <span className="hidden sm:inline text-[11px] font-bold text-slate-600">Clic en mapa o botones</span>
               </div>
 
               <div className="flex flex-wrap gap-1.5 mb-2.5">
@@ -1974,14 +1997,14 @@ export default function DescubridorClient({
                     Media Lic: {formatoMoneda(infoRegionTarjeta.sueldo_lic)}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 leading-snug mb-2">{infoRegionTarjeta.estados}</p>
+                <p className="text-[11px] text-slate-600 leading-snug mb-2">{infoRegionTarjeta.estados}</p>
                 <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2 rounded-lg border border-slate-200/60">
                   <div>
-                    <span className="text-slate-400 block">Base Prepa Regional:</span>
+                    <span className="text-slate-600 block">Base Prepa Regional:</span>
                     <strong className="text-slate-800">{formatoMoneda(infoRegionTarjeta.sueldo_prepa[generoActivo])} / mes</strong>
                   </div>
                   <div>
-                    <span className="text-slate-400 block">Salto de Formalidad:</span>
+                    <span className="text-slate-600 block">Salto de Formalidad:</span>
                     <strong className="text-slate-800">{infoRegionTarjeta.formalidad_prepa}% Prepa {'→'} {infoRegionTarjeta.formalidad_lic}% Lic.</strong>
                   </div>
                 </div>
@@ -2021,11 +2044,11 @@ export default function DescubridorClient({
                 <div className="pt-3.5 border-t border-slate-100">
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-black text-sm text-slate-900 flex items-center gap-2">
-                      <Banknote className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                      <Banknote className="w-4 h-4 text-emerald-700" aria-hidden="true" />
                       3. Piso Salarial Mensual
                     </span>
                     <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${
-                      diferenciaSliderVsPrepaPct >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                      diferenciaSliderVsPrepaPct >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-700'
                     }`}>
                       {diferenciaSliderVsPrepaPct >= 0
                         ? `Piso: +${diferenciaSliderVsPrepaPct}% sobre Prepa`
@@ -2033,9 +2056,9 @@ export default function DescubridorClient({
                     </span>
                   </div>
 
-                  <div className="text-2xl font-black text-emerald-600 my-1.5">
+                  <div className="text-2xl font-black text-emerald-700 my-1.5">
                     {formatoMoneda(sueldoMinimo)}
-                    <span className="text-xs font-bold text-slate-400 ml-1">/ mes mínimo</span>
+                    <span className="text-xs font-bold text-slate-600 ml-1">/ mes mínimo</span>
                   </div>
 
                   <input
@@ -2047,37 +2070,37 @@ export default function DescubridorClient({
                     value={sueldoMinimo}
                     onChange={(e) => setSueldoMinimo(Number(e.target.value))}
                     style={{
-                      background: `linear-gradient(to right, #059669 0%, #059669 ${pctSliderSueldo}%, #E2E8F0 ${pctSliderSueldo}%, #E2E8F0 100%)`
+                      background: `linear-gradient(to right, #047857 0%, #047857 ${pctSliderSueldo}%, #E2E8F0 ${pctSliderSueldo}%, #E2E8F0 100%)`
                     }}
-                    className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-emerald-600"
+                    className="w-full min-h-[28px] h-2 rounded-lg appearance-none cursor-pointer accent-emerald-700"
                   />
-                  <div className="flex justify-between text-[11px] text-slate-400 mt-1.5 font-mono">
+                  <div className="flex justify-between text-[11px] text-slate-600 mt-1.5 font-mono">
                     <span>{formatoMoneda(minSueldoCatalogo)}</span>
                     <span>Ref. Prepa: {formatoMoneda(sueldoPrepaActual)}</span>
                     <span>{formatoMoneda(maxSueldoCatalogo)}+</span>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2.5 pt-2.5 border-t border-slate-100">
-                    <span className="text-[10px] font-bold text-slate-400">Preajustes:</span>
-                    <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[11px] font-bold text-slate-600">Preajustes:</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => setSueldoMinimo(Math.ceil(sueldoPrepaActual / 500) * 500)}
-                        className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-50 border border-slate-200 hover:border-emerald-500 text-slate-700 active:scale-95 cursor-pointer"
+                        className="px-2.5 py-1 min-h-[28px] rounded-md text-[11px] font-bold bg-slate-50 border border-slate-200 hover:border-emerald-600 text-slate-700 active:scale-95 cursor-pointer"
                       >
                         Prepa ({formatoMoneda(Math.ceil(sueldoPrepaActual / 500) * 500)})
                       </button>
                       <button
                         type="button"
                         onClick={() => setSueldoMinimo(Math.round(infoRegActiva.sueldo_lic / 500) * 500)}
-                        className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-50 border border-slate-200 hover:border-emerald-500 text-slate-700 active:scale-95 cursor-pointer"
+                        className="px-2.5 py-1 min-h-[28px] rounded-md text-[11px] font-bold bg-slate-50 border border-slate-200 hover:border-emerald-600 text-slate-700 active:scale-95 cursor-pointer"
                       >
                         Media Lic. ({formatoMoneda(Math.round(infoRegActiva.sueldo_lic / 500) * 500)})
                       </button>
                       <button
                         type="button"
                         onClick={() => setSueldoMinimo(metaAltaDinamica)}
-                        className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 active:scale-95 cursor-pointer"
+                        className="px-2.5 py-1 min-h-[28px] rounded-md text-[11px] font-bold bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 active:scale-95 cursor-pointer"
                       >
                         P75 ({formatoMoneda(metaAltaDinamica)})
                       </button>
@@ -2106,9 +2129,9 @@ export default function DescubridorClient({
                   <button
                     aria-pressed={modoEvaluacion === 'calificacion'}
                     onClick={() => setModoEvaluacion('calificacion')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
                       modoEvaluacion === 'calificacion'
-                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        ? 'bg-emerald-700 text-white shadow-2xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -2118,7 +2141,7 @@ export default function DescubridorClient({
                   <button
                     aria-pressed={modoEvaluacion === 'afinidad'}
                     onClick={() => setModoEvaluacion('afinidad')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
                       modoEvaluacion === 'afinidad'
                         ? 'bg-blue-600 text-white shadow-2xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -2130,119 +2153,121 @@ export default function DescubridorClient({
                 </div>
               </div>
 
-              {modoEvaluacion === 'calificacion' && (
-                <div className="mb-3.5 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {modoEvaluacion === 'calificacion' ? (
+                <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 space-y-4">
                   <div className="flex items-start gap-2.5">
-                    <Trophy className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+                    <Trophy className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
-                      <strong className="block font-black mb-0.5">
-                        Modo Calificación Integral DataROI (0–100) activo:
+                      <strong className="block font-black text-sm mb-1">
+                        Modo Calificación Integral DataROI (0–100) activo
                       </strong>
-                      <span>
-                        Evalúa todas las carreras mediante los <strong>6 Pilares Universales fijos</strong> (25% Retorno, 20% Empleo, 20% Empleo Estable, 15% Mérito, 10% Blindaje IA y 10% Estabilidad). Las prioridades individuales están bloqueadas en este modo.
-                      </span>
+                      <p className="text-slate-700 leading-relaxed">
+                        Evalúa todas las licenciaturas certificadas bajo los <strong>6 Pilares Universales fijos</strong> sin filtros personales ni piso salarial excluyente.
+                      </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setModoEvaluacion('afinidad')}
-                    className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-[11px] shrink-0 active:scale-95 transition-all cursor-pointer inline-flex items-center gap-1.5 self-end sm:self-center shadow-2xs"
-                  >
-                    <Target className="w-3.5 h-3.5" aria-hidden="true" />
-                    Desbloquear Afinidad
-                  </button>
-                </div>
-              )}
 
-              {alertaConflictoEcosistema && (
-                <div className="mb-3 flex items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl text-xs text-amber-900">
-                  <Info className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
-                  <span>
-                    <strong>Nota de balance:</strong> Seleccionaste sectores empleadores opuestos (ej. <em>Corporativo</em> e <em>Independiente/Gobierno</em>). El ranking buscará carreras híbridas.
-                  </span>
-                </div>
-              )}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">25% · Retorno Salarial</div>
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">20% · Empleabilidad</div>
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800 inline-flex items-center gap-1">
+                      <span>20% · Empleo Estable</span>
+                      <MicroAyuda termino="empleo_estable" />
+                    </div>
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">15% · Meritocracia</div>
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">10% · Blindaje IA</div>
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">10% · Estabilidad de Vida</div>
+                  </div>
 
-              <div className="flex items-center justify-between text-xs mb-2">
-                <span className="font-bold text-slate-600 flex items-center gap-1.5">
-                  {modoEvaluacion === 'calificacion' && <Lock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />}
-                  Prioridades para el Modo Afinidad ({activos.length}/{MAX_PRIORIDADES} {modoEvaluacion === 'calificacion' ? 'guardadas en pausa' : 'activas'}):
-                </span>
-                {activos.length > 0 && modoEvaluacion === 'afinidad' && (
-                  <button
-                    onClick={() => setActivos([])}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-rose-600 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" aria-hidden="true" /> Limpiar prioridades
-                  </button>
-                )}
-              </div>
-
-              <div className="relative">
-                {modoEvaluacion === 'calificacion' && (
-                  <div className="absolute inset-0 z-10 bg-slate-100/45 backdrop-blur-[1px] rounded-xl flex items-center justify-center p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      ¿Prefieres ponderar sueldo mínimo y prioridades personales?
+                    </span>
                     <button
                       type="button"
                       onClick={() => setModoEvaluacion('afinidad')}
-                      className="px-4 py-2.5 rounded-2xl bg-slate-900/95 hover:bg-blue-600 text-white text-xs font-black shadow-lg border border-slate-700 inline-flex items-center gap-2 active:scale-95 transition-all cursor-pointer"
+                      className="px-4 py-2 min-h-[36px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs active:scale-95 transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
                     >
-                      <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                      <span>Prioridades en pausa · Clic aquí para cambiar a “Por Afinidad” y editarlas</span>
+                      <Target className="w-3.5 h-3.5" aria-hidden="true" />
+                      Cambiar a modo Por Afinidad
                     </button>
                   </div>
-                )}
+                </div>
+              ) : (
+                <>
+                  {alertaConflictoEcosistema && (
+                    <div className="mb-3 flex items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl text-xs text-amber-900">
+                      <Info className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                      <span>
+                        <strong>Nota de balance:</strong> Seleccionaste sectores empleadores opuestos (ej. <em>Corporativo</em> e <em>Independiente/Gobierno</em>). El ranking buscará carreras híbridas.
+                      </span>
+                    </div>
+                  )}
 
-                <div className={`grid grid-cols-2 gap-2.5 ${modoEvaluacion === 'calificacion' ? 'opacity-55 pointer-events-none select-none' : ''}`}>
-                  {PREFERENCIAS.map((pref) => {
-                    const estaGuardada = activos.includes(pref.id);
-                    const infoPeso = pesosPrioridad[pref.id];
-                    const bloqueadaPorModo = modoEvaluacion === 'calificacion';
-                    const bloqueadaPorTope = !estaGuardada && activos.length >= MAX_PRIORIDADES;
-                    const deshabilitada = bloqueadaPorModo || bloqueadaPorTope;
-                    const estilo = obtenerEstiloJerarquiaPrioridad(estaGuardada ? infoPeso?.orden : undefined);
-
-                    return (
+                  <div className="flex items-center justify-between text-xs mb-2">
+                    <span className="font-bold text-slate-700 flex items-center gap-1.5">
+                      Prioridades para el Modo Afinidad ({activos.length}/{MAX_PRIORIDADES} activas):
+                    </span>
+                    {activos.length > 0 && (
                       <button
-                        key={pref.id}
-                        type="button"
-                        aria-pressed={estaGuardada}
-                        onClick={() => togglePreferencia(pref.id)}
-                        disabled={deshabilitada}
-                        className={`text-left p-3 rounded-xl border-2 transition-all duration-150 flex flex-col justify-between relative ${
-                          bloqueadaPorTope && !bloqueadaPorModo
-                            ? 'border-slate-100 bg-slate-50/50 opacity-45 cursor-not-allowed'
-                            : `${estilo.btn} ${deshabilitada ? 'cursor-not-allowed' : 'cursor-pointer'}`
-                        }`}
+                        onClick={() => setActivos([])}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-rose-700 min-h-[28px] px-2 cursor-pointer"
                       >
-                        <div className="flex items-start justify-between gap-2 w-full mb-1">
-                          <div className={`p-1.5 rounded-lg shrink-0 transition-colors ${estilo.icono}`}>
-                            {pref.icon}
+                        <RotateCcw className="w-3 h-3" aria-hidden="true" /> Limpiar prioridades
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {PREFERENCIAS.map((pref) => {
+                      const estaGuardada = activos.includes(pref.id);
+                      const infoPeso = pesosPrioridad[pref.id];
+                      const bloqueadaPorTope = !estaGuardada && activos.length >= MAX_PRIORIDADES;
+                      const estilo = obtenerEstiloJerarquiaPrioridad(estaGuardada ? infoPeso?.orden : undefined);
+
+                      return (
+                        <button
+                          key={pref.id}
+                          type="button"
+                          aria-pressed={estaGuardada}
+                          onClick={() => togglePreferencia(pref.id)}
+                          disabled={bloqueadaPorTope}
+                          className={`text-left p-3 min-h-[36px] rounded-xl border-2 transition-all duration-150 flex flex-col justify-between relative ${
+                            bloqueadaPorTope
+                              ? 'border-slate-100 bg-slate-50/50 opacity-45 cursor-not-allowed'
+                              : `${estilo.btn} cursor-pointer`
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2 w-full mb-1">
+                            <div className={`p-1.5 rounded-lg shrink-0 transition-colors ${estilo.icono}`}>
+                              {pref.icon}
+                            </div>
+
+                            {estaGuardada && infoPeso && (
+                              <span className={`px-2 py-0.5 rounded-full text-[11px] font-black tracking-wide shrink-0 ${estilo.badge}`}>
+                                {`Prioridad #${infoPeso.orden} · ${infoPeso.pesoPct}%`}
+                              </span>
+                            )}
                           </div>
 
-                          {estaGuardada && infoPeso && (
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black tracking-wide shrink-0 ${estilo.badge}`}>
-                              {bloqueadaPorModo ? `Guardada #${infoPeso.orden}` : `Prioridad #${infoPeso.orden} · ${infoPeso.pesoPct}%`}
-                            </span>
-                          )}
-                        </div>
-
-                        <div>
-                          <h3 className="font-black text-xs md:text-sm text-slate-900 mb-0.5 leading-snug">
-                            {pref.label}
-                          </h3>
-                          <p className="text-[11px] text-slate-600 leading-tight hidden sm:block">
-                            {pref.desc}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                          <div>
+                            <h3 className="font-black text-xs md:text-sm text-slate-900 mb-0.5 leading-snug">
+                              {pref.label}
+                            </h3>
+                            <p className="text-[11px] text-slate-600 leading-tight hidden sm:block">
+                              {pref.desc}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-600">
                 {modoEvaluacion === 'calificacion'
                   ? `Evaluando las ${totalFiltradas} carreras certificadas con el Score DataROI (0–100).`
                   : activos.length === 0
@@ -2252,7 +2277,7 @@ export default function DescubridorClient({
               {tieneResultadosActivos && (
                 <button
                   onClick={() => setModoVistaFiltros('colapsado')}
-                  className="px-4 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 cursor-pointer"
+                  className="px-4 py-1.5 min-h-[36px] rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 cursor-pointer"
                 >
                   Listo · Ver Ranking {'↑'}
                 </button>
@@ -2272,7 +2297,7 @@ export default function DescubridorClient({
               <h2 className="text-xl md:text-2xl font-black text-slate-900 flex items-center gap-2">
                 {modoEvaluacion === 'calificacion' ? (
                   <>
-                    <Trophy className="w-5 h-5 text-emerald-600" aria-hidden="true" />
+                    <Trophy className="w-5 h-5 text-emerald-700" aria-hidden="true" />
                     Ranking General por Calificación DataROI en {infoRegActiva.corto} ({etiquetaGeneroCorto})
                   </>
                 ) : (
@@ -2282,26 +2307,29 @@ export default function DescubridorClient({
                   </>
                 )}
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {modoEvaluacion === 'calificacion'
-                  ? `Evaluación objetiva de las ${totalFiltradas} carreras en los 6 Pilares Universales (0–100) con opción de comparar hasta ${MAX_COMPARAR} Cara a Cara.`
-                  : `Posición competitiva según tus prioridades (#Lugar / ${totalFiltradas}) y opción de comparar hasta ${MAX_COMPARAR} carreras Cara a Cara.`}
-              </p>
+              <div className="text-xs text-slate-600 mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span>
+                  {modoEvaluacion === 'calificacion'
+                    ? `Evaluación objetiva de las ${totalFiltradas} carreras en los 6 Pilares Universales (0–100) con opción de comparar hasta ${MAX_COMPARAR} Cara a Cara.`
+                    : `Posición competitiva según tus prioridades (#Lugar / ${totalFiltradas}) y opción de comparar hasta ${MAX_COMPARAR} carreras Cara a Cara.`}
+                </span>
+                <span className="inline-flex items-center gap-1">· CapEx <MicroAyuda termino="capex" /> · Saturación <MicroAyuda termino="anuies" /></span>
+              </div>
             </div>
 
             <div className="no-print flex flex-wrap items-center gap-2 min-w-0">
               <button
                 onClick={compartirRankingLink}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
               >
-                {copiadoRanking ? <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" /> : <Share2 className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />}
+                {copiadoRanking ? <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" /> : <Share2 className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />}
                 {copiadoRanking ? '¡Link copiado!' : 'Compartir'}
               </button>
 
               <button
                 onClick={exportarRankingExcel}
                 title="Descargar Libro de Excel (.xlsx) con 2 Hojas"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-2xs active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-bold text-white shadow-2xs active:scale-95 transition-all cursor-pointer"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
                 Excel (2 Hojas)
@@ -2310,7 +2338,7 @@ export default function DescubridorClient({
               <button
                 onClick={exportarRankingCSV}
                 title="Descargar tabla en formato CSV limpio"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
                 CSV
@@ -2320,13 +2348,13 @@ export default function DescubridorClient({
                 Evaluando <strong>{totalFiltradas}</strong> carreras
               </span>
 
-              <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs min-w-0 max-w-full">
+              <div className="flex items-center gap-2 bg-white px-3 py-1.5 min-h-[36px] rounded-xl border border-slate-200 shadow-2xs min-w-0 max-w-full">
                 <ArrowUpDown className="w-4 h-4 text-blue-600 shrink-0" aria-hidden="true" />
                 <select
                   aria-label="Criterio de ordenamiento del ranking"
                   value={orden}
                   onChange={(e) => setOrden(e.target.value as CriterioOrden)}
-                  className="bg-transparent border-none text-xs md:text-sm font-bold text-slate-800 focus:ring-0 cursor-pointer outline-none pr-2 min-w-0 max-w-full truncate"
+                  className="bg-transparent border-none text-xs md:text-sm font-bold text-slate-800 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer pr-2 min-w-0 max-w-full truncate"
                 >
                   <option value="principal_desc">
                     {modoEvaluacion === 'calificacion' ? 'Mayor Calificación DataROI (Top)' : 'Mayor Afinidad Personal (Top)'}
@@ -2586,7 +2614,7 @@ export default function DescubridorClient({
                           <AnilloScoreDataROIGrande score={carrera.scoreDataROI} rank={carrera.rankAfinidad} />
                         ) : (
                           <div className="text-left lg:text-right">
-                            <p className="text-[10.5px] text-slate-400 font-black uppercase tracking-wider mb-0.5">
+                            <p className="text-[11px] text-slate-600 font-black uppercase tracking-wider mb-0.5">
                               Afinidad (#{carrera.rankAfinidad})
                             </p>
                             <p className={`font-black leading-none ${isPodium ? 'text-3xl md:text-4xl' : 'text-2xl md:text-3xl'} ${
@@ -2602,11 +2630,11 @@ export default function DescubridorClient({
                             aria-pressed={enComparador}
                             onClick={(e) => toggleCarreraComparar(e, carrera.cve_carrera)}
                             disabled={topeComparador}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-black border transition-all active:scale-95 inline-flex items-center gap-1.5 ${
+                            className={`px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-all active:scale-95 inline-flex items-center gap-1.5 ${
                               enComparador && slotEstilo
                                 ? `${slotEstilo.btnClass} cursor-pointer`
                                 : topeComparador
-                                  ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                                  ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
                                   : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-600 shadow-2xs cursor-pointer'
                             }`}
                           >

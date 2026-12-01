@@ -21,7 +21,8 @@ import {
   MetaPipelineInfo,
   VentanasTemporales,
   calcularVentanasTemporales,
-  calcularPercentil
+  calcularPercentil,
+  coincideBusquedaCiudadana
 } from '@/lib/dataroiEngine';
 import MicroAyuda from '@/components/MicroAyuda';
 import {
@@ -39,12 +40,21 @@ type FiltroCuadrante = 'todos' | 'q1_sup_izq' | 'q2_sup_der' | 'q3_inf_izq' | 'q
 
 const COLORES_SLOTS_VERSUS = [
   { hex: '#2563EB', btnClass: 'bg-blue-600 text-white border-blue-600 shadow-xs' },
-  { hex: '#9333EA', btnClass: 'bg-purple-600 text-white border-purple-600 shadow-xs' },
-  { hex: '#EA580C', btnClass: 'bg-orange-600 text-white border-orange-600 shadow-xs' }
+  { hex: '#BE185D', btnClass: 'bg-pink-700 text-white border-pink-700 shadow-xs' },
+  { hex: '#C2410C', btnClass: 'bg-orange-700 text-white border-orange-700 shadow-xs' }
+];
+
+type GrupoVariableCruda = 'salario_empleo' | 'condiciones_trabajo' | 'barreras_sociedad';
+
+const GRUPOS_VARIABLES_META: { id: GrupoVariableCruda; label: string }[] = [
+  { id: 'salario_empleo', label: 'Salario y Empleo' },
+  { id: 'condiciones_trabajo', label: 'Condiciones de Trabajo' },
+  { id: 'barreras_sociedad', label: 'Barreras y Sociedad' }
 ];
 
 interface VariableCrudaMeta {
   id: string;
+  grupo: GrupoVariableCruda;
   nombre: string;
   corto: string;
   unidad: 'MXN' | '%' | 'estrato' | 'hrs' | 'personas';
@@ -54,30 +64,30 @@ interface VariableCrudaMeta {
 }
 
 const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
-  { id: 'sueldo_mensual', nombre: 'Salario Mensual Consolidado (MXN)', corto: 'Salario Mensual', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en microdatos ENOE (pesos constantes del corte activo).' },
-  { id: 'prima_prepa_pct', nombre: 'Prima Salarial vs. Preparatoria (%)', corto: 'Prima vs. Prepa', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Diferencial porcentual del salario universitario sobre el sueldo base de bachillerato en la región.' },
-  { id: 'calidad_oit_pct', nombre: 'Empleo Estable con Prestaciones (%)', corto: 'Empleo Estable', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados con contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
-  { id: 'formalidad_pct', nombre: 'Formalidad Contractual Compuesta (%)', corto: 'Formalidad Comp.', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Índice compuesto de contrato escrito, aguinaldo de ley y AFORE (distinto de la TIL1 oficial del INEGI).' },
-  { id: 'tasa_desempleo', nombre: 'Tasa de Desempleo Abierto (%)', corto: 'Desempleo Abierto', unidad: '%', mejorAlto: false, pasoInterpretacion: 1, descripcion: 'Porcentaje de la PEA universitaria activa que se encuentra desocupada buscando trabajo.' },
-  { id: 'saturacion_pct', nombre: 'Índice de Saturación ANUIES (%)', corto: 'Saturación ANUIES', unidad: '%', mejorAlto: false, pasoInterpretacion: 20, descripcion: 'Presión de egresados frente a las plazas laborales disponibles en el mercado.' },
-  { id: 'riesgo_ia_score', nombre: 'Riesgo de Automatización por IA (%)', corto: 'Riesgo IA', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Porcentaje de tareas de la profesión susceptibles de reemplazo algorítmico.' },
-  { id: 'blindaje_ia_pct', nombre: 'Blindaje Humano ante IA (%)', corto: 'Blindaje IA', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Nivel de resiliencia humana frente a la automatización por Inteligencia Artificial.' },
-  { id: 'indice_privilegio', nombre: 'Índice de Privilegio / Estrato Origen (1–4)', corto: 'Estrato Origen', unidad: 'estrato', mejorAlto: false, pasoInterpretacion: 0.5, descripcion: 'Estrato socioeconómico promedio del hogar de origen en escala INEGI de 1.0 a 4.0.' },
-  { id: 'pct_nepotismo', nombre: 'Ingreso por Redes Familiares / Nepotismo (%)', corto: 'Nepotismo', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Porcentaje de profesionistas que consiguieron su empleo mediante familiares o conocidos.' },
-  { id: 'pct_contrato', nombre: 'Cobertura de Contrato Escrito (%)', corto: 'Contrato Escrito', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados subordinados que cuentan con contrato escrito estable.' },
-  { id: 'pct_aguinaldo', nombre: 'Cobertura de Aguinaldo de Ley (%)', corto: 'Aguinaldo', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados que reciben aguinaldo anual conforme a la ley.' },
-  { id: 'pct_afore', nombre: 'Cobertura de Fondo de Retiro AFORE (%)', corto: 'Fondo AFORE', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados con cotización activa para pensión o retiro (SAR/AFORE).' },
-  { id: 'pct_sgmm', nombre: 'Seguro de Gastos Médicos Mayores (%)', corto: 'Seguro SGMM', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje de ocupados con prestación de seguro médico privado pagado por el empleador.' },
-  { id: 'pct_sindicato', nombre: 'Afiliación Sindical o Gremial (%)', corto: 'Sindicalización', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de profesionistas afiliados a un sindicato o colegio gremial.' },
-  { id: 'pct_materno', nombre: 'Protección Materna / Paterna (%)', corto: 'Lic. Parental', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje con acceso efectivo a incapacidad y licencia por maternidad o paternidad.' },
-  { id: 'pct_corp', nombre: 'Inserción en Grandes Corporativos (%)', corto: 'Gran Corporativo', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que labora en empresas grandes y corporativos (>100 empleados).' },
-  { id: 'pct_pyme', nombre: 'Inserción en Sector PYME (%)', corto: 'Sector PYME', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que ejerce en pequeñas y medianas empresas (6 a 100 empleados).' },
-  { id: 'pct_micro', nombre: 'Práctica Independiente y Microempresa (%)', corto: 'Independiente / Micro', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje en consultorio propio, despacho independiente, freelance o microempresa.' },
-  { id: 'pct_gobierno', nombre: 'Administración Pública y Gobierno (%)', corto: 'Sector Gobierno', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que labora en instituciones gubernamentales y sector público.' },
-  { id: 'pct_home_office', nombre: 'Trabajo desde casa (ENOE) (%)', corto: 'Desde casa (ENOE)', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje observado que trabaja desde su domicilio en la ENOE; no incluye esquemas híbridos corporativos.' },
-  { id: 'pct_pluriempleo', nombre: 'Tasa de Pluriempleo / Segundo Trabajo (%)', corto: 'Pluriempleo', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que requiere tener dos o más empleos simultáneos.' },
-  { id: 'pct_desarraigo', nombre: 'Migración Forzada / Desarraigo (%)', corto: 'Desarraigo', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que tuvo que emigrar de su entidad federativa para poder ejercer.' },
-  { id: 'hrs_hogar', nombre: 'Trabajo Doméstico No Remunerado (Hrs/sem)', corto: 'Hrs. Hogar', unidad: 'hrs', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Horas semanales dedicadas a labores domésticas y de cuidado no remuneradas.' }
+  { id: 'sueldo_mensual', grupo: 'salario_empleo', nombre: 'Salario Mensual Consolidado (MXN)', corto: 'Salario Mensual', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en microdatos ENOE (pesos constantes del corte activo).' },
+  { id: 'prima_prepa_pct', grupo: 'salario_empleo', nombre: 'Prima Salarial vs. Preparatoria (%)', corto: 'Prima vs. Prepa', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Diferencial porcentual del salario universitario sobre el sueldo base de bachillerato en la región.' },
+  { id: 'calidad_oit_pct', grupo: 'salario_empleo', nombre: 'Empleo Estable con Prestaciones (%)', corto: 'Empleo Estable', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados con contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
+  { id: 'formalidad_pct', grupo: 'salario_empleo', nombre: 'Formalidad Contractual Compuesta (%)', corto: 'Formalidad Comp.', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Índice compuesto de contrato escrito, aguinaldo de ley y AFORE (distinto de la TIL1 oficial del INEGI).' },
+  { id: 'tasa_desempleo', grupo: 'salario_empleo', nombre: 'Tasa de Desempleo Abierto (%)', corto: 'Desempleo Abierto', unidad: '%', mejorAlto: false, pasoInterpretacion: 1, descripcion: 'Porcentaje de la PEA universitaria activa que se encuentra desocupada buscando trabajo.' },
+  { id: 'saturacion_pct', grupo: 'salario_empleo', nombre: 'Índice de Saturación ANUIES (%)', corto: 'Saturación ANUIES', unidad: '%', mejorAlto: false, pasoInterpretacion: 20, descripcion: 'Presión de egresados frente a las plazas laborales disponibles en el mercado.' },
+  { id: 'riesgo_ia_score', grupo: 'salario_empleo', nombre: 'Riesgo de Automatización por IA (%)', corto: 'Riesgo IA', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Porcentaje de tareas de la profesión susceptibles de reemplazo algorítmico.' },
+  { id: 'blindaje_ia_pct', grupo: 'salario_empleo', nombre: 'Blindaje Humano ante IA (%)', corto: 'Blindaje IA', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Nivel de resiliencia humana frente a la automatización por Inteligencia Artificial.' },
+  { id: 'pct_contrato', grupo: 'condiciones_trabajo', nombre: 'Cobertura de Contrato Escrito (%)', corto: 'Contrato Escrito', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados subordinados que cuentan con contrato escrito estable.' },
+  { id: 'pct_aguinaldo', grupo: 'condiciones_trabajo', nombre: 'Cobertura de Aguinaldo de Ley (%)', corto: 'Aguinaldo', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados que reciben aguinaldo anual conforme a la ley.' },
+  { id: 'pct_afore', grupo: 'condiciones_trabajo', nombre: 'Cobertura de Fondo de Retiro AFORE (%)', corto: 'Fondo AFORE', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados con cotización activa para pensión o retiro (SAR/AFORE).' },
+  { id: 'pct_sgmm', grupo: 'condiciones_trabajo', nombre: 'Seguro de Gastos Médicos Mayores (%)', corto: 'Seguro Médico (SGMM)', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje de ocupados con prestación de seguro médico privado pagado por el empleador.' },
+  { id: 'pct_sindicato', grupo: 'condiciones_trabajo', nombre: 'Afiliación Sindical o Gremial (%)', corto: 'Sindicalización', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de profesionistas afiliados a un sindicato o colegio gremial.' },
+  { id: 'pct_materno', grupo: 'condiciones_trabajo', nombre: 'Protección Materna / Paterna (%)', corto: 'Lic. Parental', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje con acceso efectivo a incapacidad y licencia por maternidad o paternidad.' },
+  { id: 'pct_corp', grupo: 'condiciones_trabajo', nombre: 'Inserción en Grandes Corporativos (%)', corto: 'Gran Corporativo', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que labora en empresas grandes y corporativos (>100 empleados).' },
+  { id: 'pct_pyme', grupo: 'condiciones_trabajo', nombre: 'Inserción en Sector PYME (%)', corto: 'Sector PYME', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que ejerce en pequeñas y medianas empresas (6 a 100 empleados).' },
+  { id: 'pct_micro', grupo: 'condiciones_trabajo', nombre: 'Práctica Independiente y Microempresa (%)', corto: 'Independiente / Micro', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje en consultorio propio, despacho independiente, freelance o microempresa.' },
+  { id: 'pct_gobierno', grupo: 'condiciones_trabajo', nombre: 'Administración Pública y Gobierno (%)', corto: 'Sector Gobierno', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que labora en instituciones gubernamentales y sector público.' },
+  { id: 'pct_home_office', grupo: 'condiciones_trabajo', nombre: 'Trabajo desde casa (ENOE) (%)', corto: 'Desde casa (ENOE)', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje observado que trabaja desde su domicilio en la ENOE; no incluye esquemas híbridos corporativos.' },
+  { id: 'indice_privilegio', grupo: 'barreras_sociedad', nombre: 'Índice de Privilegio / Estrato Origen (1–4)', corto: 'Estrato Origen', unidad: 'estrato', mejorAlto: false, pasoInterpretacion: 0.5, descripcion: 'Estrato socioeconómico promedio del hogar de origen en escala INEGI de 1.0 a 4.0.' },
+  { id: 'pct_nepotismo', grupo: 'barreras_sociedad', nombre: 'Ingreso por Redes Familiares / Nepotismo (%)', corto: 'Nepotismo', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Porcentaje de profesionistas que consiguieron su empleo mediante familiares o conocidos.' },
+  { id: 'pct_pluriempleo', grupo: 'barreras_sociedad', nombre: 'Tasa de Pluriempleo / Segundo Trabajo (%)', corto: 'Pluriempleo', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que requiere tener dos o más empleos simultáneos.' },
+  { id: 'pct_desarraigo', grupo: 'barreras_sociedad', nombre: 'Migración Forzada / Desarraigo (%)', corto: 'Desarraigo', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que tuvo que emigrar de su entidad federativa para poder ejercer.' },
+  { id: 'hrs_hogar', grupo: 'barreras_sociedad', nombre: 'Trabajo Doméstico No Remunerado (Hrs/sem)', corto: 'Hrs. Hogar', unidad: 'hrs', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Horas semanales dedicadas a labores domésticas y de cuidado no remuneradas.' }
 ];
 
 const PRESETS_CORRELACION = [
@@ -299,7 +309,7 @@ function LaboratorioContenido() {
   }, [filasActivas, soloStem, censoGeneroPorStem]);
 
   const metaVarRanking = CATALOGO_VARIABLES_CRUDAS.find(v => v.id === varRankingId) || CATALOGO_VARIABLES_CRUDAS[0];
-  const metaEjeX = CATALOGO_VARIABLES_CRUDAS.find(v => v.id === ejeXId) || CATALOGO_VARIABLES_CRUDAS[8];
+  const metaEjeX = CATALOGO_VARIABLES_CRUDAS.find(v => v.id === ejeXId) || CATALOGO_VARIABLES_CRUDAS.find(v => v.id === 'indice_privilegio')!;
   const metaEjeY = CATALOGO_VARIABLES_CRUDAS.find(v => v.id === ejeYId) || CATALOGO_VARIABLES_CRUDAS[0];
 
   const filasUniversoPlano = useMemo(() => {
@@ -336,10 +346,9 @@ function LaboratorioContenido() {
   }, [filasUniversoPlano, filtroCuadrante, ejeXId, ejeYId, mediaXActual, mediaYActual]);
 
   const filasTablaFiltradasYOrdenadas = useMemo(() => {
-    const q = busquedaTabla.toLowerCase().trim();
-    const filtradas = filasPlanoVisibles.filter(f => {
-      return !q || f.nombre_carrera.toLowerCase().includes(q) || f.nombre_oficial.toLowerCase().includes(q) || f.cve_carrera.includes(q);
-    });
+    const filtradas = filasPlanoVisibles.filter(f =>
+      coincideBusquedaCiudadana(busquedaTabla, [f.nombre_carrera, f.nombre_oficial, f.cve_carrera])
+    );
 
     return [...filtradas].sort((a, b) => {
       const va = Number(a[varRankingId] || 0);
@@ -468,9 +477,20 @@ function LaboratorioContenido() {
 
   const radarCorrelacionesContraY = useMemo(() => {
     if (filasUniversoPlano.length < 4) return { positivas: [], negativas: [] };
+
+    const esParTautologico = (idX: string, idY: string) => {
+      if (idX === idY) return true;
+      if ((idX === 'sueldo_mensual' && idY === 'prima_prepa_pct') || (idX === 'prima_prepa_pct' && idY === 'sueldo_mensual')) return true;
+      if ((idX === 'blindaje_ia_pct' && idY === 'riesgo_ia_score') || (idX === 'riesgo_ia_score' && idY === 'blindaje_ia_pct')) return true;
+      const compsFormalidad = new Set(['pct_contrato', 'pct_aguinaldo', 'pct_afore']);
+      if (idY === 'formalidad_pct' && compsFormalidad.has(idX)) return true;
+      if (idX === 'formalidad_pct' && compsFormalidad.has(idY)) return true;
+      return false;
+    };
+
     const ys = filasUniversoPlano.map(f => Number(f[ejeYId] || 0));
     const lista = CATALOGO_VARIABLES_CRUDAS
-      .filter(v => v.id !== ejeYId)
+      .filter(v => !esParTautologico(v.id, ejeYId))
       .map(v => {
         const xs = filasUniversoPlano.map(f => Number(f[v.id] || 0));
         const { r } = calcularRegresionLinealOLS(xs, ys);
@@ -642,7 +662,7 @@ function LaboratorioContenido() {
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10.5px] font-extrabold uppercase tracking-wider">
                 <FlaskConical className="w-3 h-3" aria-hidden="true" /> Auditoría de Variables Puras · Corte {metaPipeline.etiqueta_corte}
               </span>
-              <span className="text-[11px] font-bold text-slate-400">
+              <span className="text-[11px] font-bold text-slate-300">
                 {REGIONES_META[regionActiva].nombre} · {etiquetaGeneroCorto}
               </span>
             </div>
@@ -654,7 +674,7 @@ function LaboratorioContenido() {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               onClick={exportarBaseCrudaExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-xs transition-all cursor-pointer shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-white font-black text-xs transition-all cursor-pointer shadow-xs"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" /> Base Excel (24 Vars)
             </button>
@@ -669,9 +689,9 @@ function LaboratorioContenido() {
 
         {/* CINTA DE CENSO DEMOGRÁFICO Y BRECHAS ESTRUCTURALES EN VIVO */}
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3.5 pt-3.5 border-t border-slate-800/90 text-xs" aria-busy="true">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3.5 pt-3.5 border-t border-slate-800/90 text-xs min-h-[104px]" aria-busy="true">
             {[0, 1, 2, 3].map((k) => (
-              <div key={k} className="bg-slate-800/85 border border-slate-700/80 ring-1 ring-white/5 rounded-2xl p-3 space-y-2 animate-pulse">
+              <div key={k} className="bg-slate-800/85 border border-slate-700/80 ring-1 ring-white/5 rounded-2xl p-3 min-h-[86px] space-y-2 animate-pulse">
                 <div className="h-2.5 w-28 bg-slate-700 rounded" />
                 <div className="h-5 w-32 bg-slate-600 rounded" />
                 <div className="h-2.5 w-40 bg-slate-700/80 rounded" />
@@ -679,7 +699,7 @@ function LaboratorioContenido() {
             ))}
           </div>
         ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3.5 pt-3.5 border-t border-slate-800/90 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3.5 pt-3.5 border-t border-slate-800/90 text-xs min-h-[104px]">
           
           <div className="bg-slate-800/85 border border-slate-700/80 ring-1 ring-white/5 rounded-2xl p-3 flex flex-col justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -838,7 +858,7 @@ function LaboratorioContenido() {
             <h2 className="text-base md:text-lg font-black text-slate-900">
               Matriz de Cruce Libre (Eje X vs. Eje Y)
             </h2>
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 inline-flex items-center gap-1">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 inline-flex items-center gap-1">
               · Regresión OLS y Cuadrantes
               <MicroAyuda termino="ols" />
             </span>
@@ -871,76 +891,83 @@ function LaboratorioContenido() {
         {/* FILA COMPACTA: SELECTOR X + SELECTOR Y + CORRELACIÓN OLS */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-3.5 items-stretch">
           
-          <div className="lg:col-span-4 bg-slate-50 px-3 py-2.5 rounded-2xl border border-slate-200/80 flex flex-col justify-center">
-            <div className="flex items-center justify-between gap-1 mb-1">
-              <label className="text-[10.5px] font-black uppercase tracking-wider text-blue-600 truncate">
-                Eje X · Media: {formatearValorVariable(mediaXActual, metaEjeX.unidad)}
-              </label>
-              <span title={metaEjeX.descripcion} className="text-slate-400 hover:text-blue-600 cursor-help shrink-0">
-                <Info className="w-3.5 h-3.5" aria-hidden="true" />
-              </span>
-            </div>
+          <div className="lg:col-span-4 bg-slate-50 px-3 py-2.5 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-1.5">
+            <label htmlFor="select-eje-x" className="text-[11px] font-black uppercase tracking-wider text-blue-700 truncate">
+              Eje X · Media: {formatearValorVariable(mediaXActual, metaEjeX.unidad)}
+            </label>
             <select
+              id="select-eje-x"
               value={ejeXId}
               onChange={(e) => setEjeXId(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+              className="w-full min-h-[36px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
             >
-              {CATALOGO_VARIABLES_CRUDAS.map(v => (
-                <option key={v.id} value={v.id}>{v.nombre}</option>
+              {GRUPOS_VARIABLES_META.map(g => (
+                <optgroup key={g.id} label={g.label}>
+                  {CATALOGO_VARIABLES_CRUDAS.filter(v => v.grupo === g.id).map(v => (
+                    <option key={v.id} value={v.id}>{v.nombre}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
+            <p className="text-[11px] text-slate-600 leading-snug">{metaEjeX.descripcion}</p>
           </div>
 
-          <div className="lg:col-span-4 bg-slate-50 px-3 py-2.5 rounded-2xl border border-slate-200/80 flex flex-col justify-center">
-            <div className="flex items-center justify-between gap-1 mb-1">
-              <label className="text-[10.5px] font-black uppercase tracking-wider text-emerald-600 truncate">
-                Eje Y · Media: {formatearValorVariable(mediaYActual, metaEjeY.unidad)}
-              </label>
-              <span title={metaEjeY.descripcion} className="text-slate-400 hover:text-emerald-600 cursor-help shrink-0">
-                <Info className="w-3.5 h-3.5" aria-hidden="true" />
-              </span>
-            </div>
+          <div className="lg:col-span-4 bg-slate-50 px-3 py-2.5 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-1.5">
+            <label htmlFor="select-eje-y" className="text-[11px] font-black uppercase tracking-wider text-emerald-700 truncate">
+              Eje Y · Media: {formatearValorVariable(mediaYActual, metaEjeY.unidad)}
+            </label>
             <select
+              id="select-eje-y"
               value={ejeYId}
               onChange={(e) => setEjeYId(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+              className="w-full min-h-[36px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
             >
-              {CATALOGO_VARIABLES_CRUDAS.map(v => (
-                <option key={v.id} value={v.id}>{v.nombre}</option>
+              {GRUPOS_VARIABLES_META.map(g => (
+                <optgroup key={g.id} label={g.label}>
+                  {CATALOGO_VARIABLES_CRUDAS.filter(v => v.grupo === g.id).map(v => (
+                    <option key={v.id} value={v.id}>{v.nombre}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
+            <p className="text-[11px] text-slate-600 leading-snug">{metaEjeY.descripcion}</p>
           </div>
 
-          <div className="lg:col-span-4 bg-slate-900 text-white px-3.5 py-2.5 rounded-2xl border border-slate-800 flex flex-col justify-between shadow-sm min-w-0">
+          <div className="lg:col-span-4 bg-slate-900 text-white px-3.5 py-2.5 rounded-2xl border border-slate-800 flex flex-col justify-between shadow-sm min-w-0 min-h-[104px]">
             {loading ? (
               <div className="space-y-2 py-1 animate-pulse" aria-busy="true">
                 <div className="h-4 w-40 bg-slate-700 rounded" />
                 <div className="h-3 w-full bg-slate-800 rounded" />
+                <div className="h-3 w-3/4 bg-slate-800 rounded" />
               </div>
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                   <div className="flex flex-wrap items-baseline gap-1.5 min-w-0">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 inline-flex items-center gap-1">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-300 inline-flex items-center gap-1">
                       Pearson (r)
                       <MicroAyuda termino="pearson" tone="dark" />
                       :
                     </span>
                     <strong className={`text-xl font-black leading-none ${
-                      regresionOLS.r >= 0.25 ? 'text-emerald-400' : regresionOLS.r <= -0.25 ? 'text-amber-400' : 'text-sky-400'
+                      regresionOLS.r >= 0.25 ? 'text-emerald-400' : regresionOLS.r <= -0.25 ? 'text-amber-300' : 'text-sky-300'
                     }`}>
                       {rFormateado}
                     </strong>
-                    <span className="text-[11px] font-bold text-slate-400">(R²={regresionOLS.r2Pct}%)</span>
+                    <span className="text-[11px] font-bold text-slate-300 inline-flex items-center gap-1">
+                      (R²={regresionOLS.r2Pct}%)
+                      <MicroAyuda termino="r2" tone="dark" />
+                    </span>
                   </div>
-                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border whitespace-nowrap ${etiquetaFuerzaCorrelacion.clase}`}>
+                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-black border whitespace-nowrap ${etiquetaFuerzaCorrelacion.clase}`}>
                     {etiquetaFuerzaCorrelacion.texto}
                   </span>
                 </div>
 
-                <p className="text-[10.5px] text-slate-200 font-semibold pt-1.5 mt-1.5 border-t border-slate-800 leading-tight truncate" title={textoPendienteOLS}>
-                  📐 {textoPendienteOLS}.
-                </p>
+                <div className="text-[11px] text-slate-200 font-semibold pt-1.5 mt-1.5 border-t border-slate-800 leading-snug flex items-start gap-1.5">
+                  <span className="flex-1">📐 {textoPendienteOLS}.</span>
+                  <MicroAyuda termino="ols" tone="dark" />
+                </div>
               </>
             )}
           </div>
@@ -986,7 +1013,7 @@ function LaboratorioContenido() {
                   aria-label="Resaltar una carrera en el gráfico"
                   value={carreraDestacadaCve}
                   onChange={(e) => setCarreraDestacadaCve(e.target.value)}
-                  className="bg-transparent text-[11px] font-bold text-slate-800 focus:outline-none max-w-[175px] cursor-pointer"
+                  className="bg-transparent text-[11px] font-bold text-slate-800 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 max-w-[175px] cursor-pointer"
                 >
                   <option value="">Resaltar carrera en plano...</option>
                   {carrerasOrdenAlfabetico.map(c => (
@@ -1150,16 +1177,16 @@ function LaboratorioContenido() {
                   </ScatterChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="h-full flex items-center justify-center text-xs text-slate-400 font-bold">
+                <div className="h-full flex items-center justify-center text-xs text-slate-600 font-bold">
                   {loading ? 'Cargando microdatos del laboratorio...' : 'Sin carreras en este cuadrante o filtro'}
                 </div>
               )}
             </div>
 
-            <div className="mt-1.5 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-500">
+            <div className="mt-1.5 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="inline-flex items-center gap-1 font-bold text-slate-700">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" /> Grado A
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-700" /> Grado A
                 </span>
                 <span className="inline-flex items-center gap-1 font-bold text-slate-700">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Grado B
@@ -1168,30 +1195,34 @@ function LaboratorioContenido() {
                   <span className="w-2.5 h-2.5 rounded-full bg-rose-600" /> Grado C
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-3 h-3 rounded-full border-2 border-slate-400 inline-block" /> Tamaño = PEA Activa
+                  <span className="w-3 h-3 rounded-full border-2 border-slate-500 inline-block" /> Tamaño = PEA Activa
                 </span>
               </div>
-              <span className="font-semibold text-slate-600">
+              <span className="font-semibold text-slate-700">
                 <span className="inline-block w-4 border-t-2 border-dashed border-slate-900 align-middle mr-1" />
                 Línea OLS · Ejes: {metaEjeX.corto} (X) vs {metaEjeY.corto} (Y)
               </span>
             </div>
+
+            <p className="mt-2 px-3 py-1.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] font-semibold text-amber-900">
+              Correlación entre promedios de carrera ≠ causalidad individual (evita falacia ecológica).
+            </p>
           </div>
 
           <div className="lg:col-span-4 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between gap-1 mb-1">
-                <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 flex items-center gap-1">
+                <span className="text-[11px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1">
                   <Sparkles className="w-3 h-3" aria-hidden="true" /> Radar de Correlaciones
                 </span>
-                <span className="text-[10px] font-bold text-slate-400">Clic = cargar Eje X</span>
+                <span className="text-[11px] font-bold text-slate-600">Clic = cargar Eje X</span>
               </div>
               <h3 className="text-xs md:text-sm font-black text-slate-900 leading-tight mb-2.5">
                 Asociaciones más fuertes con {metaEjeY.corto}
               </h3>
 
               <div className="mb-2.5">
-                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-emerald-700 flex items-center gap-1 mb-1">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 flex items-center gap-1 mb-1">
                   <TrendingUp className="w-3 h-3" aria-hidden="true" /> Mayor Asociación Positiva (+r)
                 </span>
                 <div className="space-y-1">
@@ -1203,10 +1234,10 @@ function LaboratorioContenido() {
                           key={item.id}
                           type="button"
                           onClick={() => setEjeXId(item.id)}
-                          className={`w-full text-left px-2.5 py-1.5 rounded-xl border transition-all active:scale-98 cursor-pointer ${
+                          className={`w-full text-left px-2.5 py-1.5 min-h-[36px] rounded-xl border transition-all active:scale-98 cursor-pointer ${
                             act
-                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                              : 'bg-white text-slate-800 border-slate-200/80 hover:border-emerald-400'
+                              ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                              : 'bg-white text-slate-800 border-slate-200/80 hover:border-emerald-500'
                           }`}
                         >
                           <div className="flex items-center justify-between text-[11.5px] mb-1">
@@ -1225,7 +1256,7 @@ function LaboratorioContenido() {
                       );
                     })
                   ) : (
-                    <p className="text-[11px] text-slate-400 italic">Sin correlaciones positivas fuertes.</p>
+                    <p className="text-[11px] text-slate-600 italic">Sin correlaciones positivas fuertes.</p>
                   )}
                 </div>
               </div>
@@ -1265,7 +1296,7 @@ function LaboratorioContenido() {
                       );
                     })
                   ) : (
-                    <p className="text-[11px] text-slate-400 italic">Sin correlaciones inversas fuertes.</p>
+                    <p className="text-[11px] text-slate-600 italic">Sin correlaciones inversas fuertes.</p>
                   )}
                 </div>
               </div>
@@ -1296,13 +1327,14 @@ function LaboratorioContenido() {
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 type="search"
+                aria-label="Filtrar tabla por carrera, sinónimo o clave CVE"
                 value={busquedaTabla}
                 onChange={(e) => setBusquedaTabla(e.target.value)}
-                placeholder="Filtrar tabla por carrera o CVE..."
-                className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Filtrar tabla (ej. médico, sistemas, 061300)..."
+                className="w-full min-h-[36px] pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 placeholder-slate-500 text-xs font-bold text-slate-800 focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               />
             </div>
 
@@ -1315,17 +1347,21 @@ function LaboratorioContenido() {
                 const meta = CATALOGO_VARIABLES_CRUDAS.find(v => v.id === nuevaId);
                 if (meta) setOrdenDesc(meta.mejorAlto);
               }}
-              className="bg-slate-900 text-white rounded-xl px-3.5 py-2 text-xs font-black cursor-pointer focus:outline-none"
+              className="min-h-[36px] bg-slate-900 text-white rounded-xl px-3.5 py-2 text-xs font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
-              {CATALOGO_VARIABLES_CRUDAS.map(v => (
-                <option key={v.id} value={v.id}>{v.nombre}</option>
+              {GRUPOS_VARIABLES_META.map(g => (
+                <optgroup key={g.id} label={g.label}>
+                  {CATALOGO_VARIABLES_CRUDAS.filter(v => v.grupo === g.id).map(v => (
+                    <option key={v.id} value={v.id}>{v.nombre}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
 
             <button
               type="button"
               onClick={() => setOrdenDesc(prev => !prev)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-800 border border-slate-200 active:scale-95 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-800 border border-slate-200 active:scale-95 transition-all cursor-pointer"
             >
               <ArrowUpDown className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
               {ordenDesc ? 'Mayor a Menor (Top)' : 'Menor a Mayor'}
@@ -1335,59 +1371,59 @@ function LaboratorioContenido() {
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5 text-xs">
           <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
               Percentil 10 (P10 · Piso)
             </span>
             <strong className="text-base font-black text-slate-800 mt-0.5 block">
               {formatearValorVariable(estadisticosTabla.p10, metaVarRanking.unidad)}
             </strong>
-            <span className="text-[10px] text-slate-400">Mín: {formatearValorVariable(estadisticosTabla.min, metaVarRanking.unidad)}</span>
+            <span className="text-[11px] text-slate-600">Mín: {formatearValorVariable(estadisticosTabla.min, metaVarRanking.unidad)}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
               Mediana (P50 · Carrera Típica)
             </span>
             <strong className="text-base font-black text-slate-900 mt-0.5 block">
               {formatearValorVariable(estadisticosTabla.p50, metaVarRanking.unidad)}
             </strong>
-            <span className="text-[10px] text-slate-400">Mitad exacta de la distribución</span>
+            <span className="text-[11px] text-slate-600">Mitad exacta de la distribución</span>
           </div>
 
           <div className="bg-blue-50/60 p-3 rounded-2xl border border-blue-200/80">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 block">
               Media Ponderada Regional
             </span>
             <strong className="text-base font-black text-blue-700 mt-0.5 block">
               {formatearValorVariable(mediaVariables[varRankingId] ?? 0, metaVarRanking.unidad)}
             </strong>
-            <span className="text-[10px] text-blue-600/80">Ponderada por volumen PEA</span>
+            <span className="text-[11px] text-blue-700">Ponderada por volumen PEA</span>
           </div>
 
           <div className="bg-emerald-50/60 p-3 rounded-2xl border border-emerald-200/80">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">
               Percentil 90 (P90 · Élite)
             </span>
             <strong className="text-base font-black text-emerald-700 mt-0.5 block">
               {formatearValorVariable(estadisticosTabla.p90, metaVarRanking.unidad)}
             </strong>
-            <span className="text-[10px] text-emerald-700/80">Máx: {formatearValorVariable(estadisticosTabla.max, metaVarRanking.unidad)}</span>
+            <span className="text-[11px] text-emerald-800">Máx: {formatearValorVariable(estadisticosTabla.max, metaVarRanking.unidad)}</span>
           </div>
 
           <div className="col-span-2 sm:col-span-1 bg-indigo-50/50 p-3 rounded-2xl border border-indigo-200/80">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-800 block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 block">
               Media Pond. STEM vs. Otras
             </span>
             <strong className="text-xs font-black text-indigo-900 mt-1 block">
               STEM: {formatearValorVariable(estadisticosTabla.mediaStem, metaVarRanking.unidad)}
             </strong>
-            <span className="text-[10.5px] font-semibold text-indigo-700 block mt-0.5">
+            <span className="text-[11px] font-semibold text-indigo-700 block mt-0.5">
               Otras: {formatearValorVariable(estadisticosTabla.mediaNoStem, metaVarRanking.unidad)}
             </span>
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-2xl border border-slate-200">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 min-h-[560px]">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-900 text-white">
@@ -1403,7 +1439,19 @@ function LaboratorioContenido() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {filasTablaVisibles.map((f, idx) => {
+              {loading && filasTablaVisibles.length === 0 ? (
+                Array.from({ length: 8 }).map((_, skIdx) => (
+                  <tr key={skIdx} className="animate-pulse">
+                    <td className="py-4 px-3.5"><div className="h-3.5 w-6 bg-slate-200 rounded" /></td>
+                    <td className="py-4 px-4"><div className="h-4 w-48 bg-slate-200 rounded mb-1.5" /><div className="h-3 w-32 bg-slate-100 rounded" /></td>
+                    <td className="py-4 px-4"><div className="h-3.5 w-full bg-slate-200 rounded mb-1.5" /><div className="h-2 w-full bg-slate-100 rounded" /></td>
+                    <td className="py-4 px-3.5"><div className="h-4 w-16 bg-slate-200 rounded ml-auto" /></td>
+                    <td className="py-4 px-3.5"><div className="h-4 w-14 bg-slate-200 rounded ml-auto" /></td>
+                    <td className="py-4 px-3.5"><div className="h-6 w-20 bg-slate-200 rounded mx-auto" /></td>
+                    <td className="py-4 px-3.5"><div className="h-7 w-24 bg-slate-200 rounded ml-auto" /></td>
+                  </tr>
+                ))
+              ) : filasTablaVisibles.map((f, idx) => {
                 const valorActual = Number(f[varRankingId] || 0);
                 const mediaRef = Number(mediaVariables[varRankingId] || 0);
                 const diffMedia = valorActual - mediaRef;
@@ -1434,7 +1482,7 @@ function LaboratorioContenido() {
                           {f.nombre_carrera}
                         </Link>
                       </div>
-                      <span className="text-[10.5px] text-slate-400 block mt-0.5">
+                      <span className="text-[11px] text-slate-600 block mt-0.5">
                         Muestra: {f.n_encuestados.toLocaleString('es-MX')} enc. · PEA: {f.pea_activa.toLocaleString('es-MX')}
                       </span>
                     </td>
@@ -1526,7 +1574,7 @@ function LaboratorioContenido() {
         )}
       </div>
 
-      <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-500 leading-relaxed">
+      <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
         <strong className="text-slate-700 font-extrabold">Nota metodológica ({metaPipeline.etiqueta_corte}):</strong>{' '}
         Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: <code className="text-slate-700">{ventanas.cierreTexto}</code>. <strong>Formalidad Contractual Compuesta</strong> combina contrato escrito, aguinaldo y AFORE (distinta de la TIL1 del INEGI); <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio y no incluye esquemas híbridos corporativos; <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo CMPE.
       </footer>

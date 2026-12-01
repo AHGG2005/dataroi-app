@@ -78,10 +78,6 @@ import GraficaPredictiva, {
 } from '@/components/GraficaPredictiva';
 import MicroAyuda from '@/components/MicroAyuda';
 import {
-  Tooltip as RechartsTooltip, ResponsiveContainer,
-  RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Legend
-} from 'recharts';
-import {
   ArrowLeft, ArrowRight, Building2, ShieldAlert, ShieldCheck,
   Scale, Award, AlertCircle,
   MapPin, Sparkles, CheckCircle2, Compass, Users, Home, Clock, Lock,
@@ -93,6 +89,7 @@ type TipoUniversidadROI = 'publica' | 'privada_media' | 'privada_elite' | 'perso
 type NivelTrabajoEstudio = 0 | 0.5 | 1;
 type SegmentoCalidadHover = 'calidad' | 'basico' | 'informal' | null;
 type ModoReferenciaPrestaciones = 'licenciatura' | 'preparatoria';
+type SeccionFichaId = 'resumen-roi' | 'salario-pilares' | 'regiones-empleo' | 'prestaciones-barreras';
 
 const COLORES_SLOTS_VERSUS = [
   { hex: '#2563EB', btnClass: 'bg-blue-600 text-white border-blue-600 shadow-xs' },
@@ -100,12 +97,12 @@ const COLORES_SLOTS_VERSUS = [
   { hex: '#C2410C', btnClass: 'bg-orange-700 text-white border-orange-700 shadow-xs' }
 ];
 
-const ESTILOS_MOSAICO_EMPLEADORES = [
-  { bg: 'bg-gradient-to-br from-blue-600 to-indigo-700 text-white border-blue-700 shadow-xs', sub: 'text-blue-100', track: 'bg-blue-950/35', bar: 'bg-white' },
-  { bg: 'bg-gradient-to-br from-slate-900 to-slate-800 text-white border-slate-900 shadow-xs', sub: 'text-slate-300', track: 'bg-slate-700/60', bar: 'bg-emerald-400' },
-  { bg: 'bg-gradient-to-br from-blue-50/90 to-indigo-50/60 text-slate-900 border-blue-200', sub: 'text-blue-700', track: 'bg-blue-200/70', bar: 'bg-blue-600' },
-  { bg: 'bg-gradient-to-br from-slate-100 to-slate-50 text-slate-800 border-slate-200', sub: 'text-slate-500', track: 'bg-slate-200', bar: 'bg-slate-700' },
-  { bg: 'bg-slate-50 text-slate-700 border-slate-200', sub: 'text-slate-400', track: 'bg-slate-200', bar: 'bg-slate-500' }
+const PALETA_EMPLEADORES_ACCESIBLE = [
+  { hex: '#1D4ED8', barClass: 'bg-blue-700', dotClass: 'bg-blue-700', badgeClass: 'bg-blue-50 text-blue-800 border-blue-200' },
+  { hex: '#0F766E', barClass: 'bg-teal-700', dotClass: 'bg-teal-700', badgeClass: 'bg-teal-50 text-teal-800 border-teal-200' },
+  { hex: '#B45309', barClass: 'bg-amber-700', dotClass: 'bg-amber-700', badgeClass: 'bg-amber-50 text-amber-900 border-amber-200' },
+  { hex: '#475569', barClass: 'bg-slate-600', dotClass: 'bg-slate-600', badgeClass: 'bg-slate-100 text-slate-800 border-slate-300' },
+  { hex: '#94A3B8', barClass: 'bg-slate-400', dotClass: 'bg-slate-400', badgeClass: 'bg-slate-50 text-slate-700 border-slate-200' }
 ];
 
 const formatoMoneda = (valor: number) =>
@@ -411,7 +408,7 @@ function generarDiagnosticoEjecutivoV2(params: {
   if (diffSgmm >= 0) {
     pros.push({ score: 13 + diffSgmm * 2.0, texto: `Cobertura superior de Seguro de Gastos Médicos Mayores (${pSgmm.toFixed(1)}% vs. ${benchContextual.pct_sgmm}% regional).` });
   } else {
-    contras.push({ score: 12 + Math.abs(diffSgmm) * 1.5, texto: `Limitada prestación de Seguro Médico Privado SGMM (${pSgmm.toFixed(1)}% vs. ${benchContextual.pct_sgmm}% de la media regional).` });
+    contras.push({ score: 12 + Math.abs(diffSgmm) * 1.5, texto: `Limitada prestación de Seguro Médico Privado (SGMM) (${pSgmm.toFixed(1)}% vs. ${benchContextual.pct_sgmm}% de la media regional).` });
   }
 
   const arraigoLocal = Number((100 - pDesarraigo).toFixed(1));
@@ -485,22 +482,23 @@ function MarcadorMediaVectorial({
 function RielFriccionDivergente({
   titulo,
   subtitulo,
+  ayudaTermino,
   valor,
   mediaContextual,
   mediaNacional,
   esVistaRegional,
-  maxDesviacionEscala,
   minEscala,
   maxEscala,
   unidad = '%'
 }: {
   titulo: string;
   subtitulo: string;
+  ayudaTermino?: 'desarraigo' | 'pluriempleo';
   valor: number;
   mediaContextual: number;
   mediaNacional: number;
   esVistaRegional: boolean;
-  maxDesviacionEscala: number;
+  maxDesviacionEscala?: number;
   minEscala: number;
   maxEscala: number;
   unidad?: string;
@@ -509,56 +507,69 @@ function RielFriccionDivergente({
   const diff = Number((valor - mediaContextual).toFixed(esEscalaEstrato ? 2 : 1));
   const umbralNeutro = esEscalaEstrato ? 0.05 : 0.3;
 
-  const desvEfectiva = Math.max(maxDesviacionEscala, Math.abs(valor - mediaContextual) * 1.08, 0.01);
-  const ratioDesv = Math.max(-1, Math.min(1, (valor - mediaContextual) / desvEfectiva));
-  const posNodo = 50 + ratioDesv * 44;
-  const leftTallo = Math.min(50, posNodo);
-  const widthTallo = Math.abs(posNodo - 50);
+  const minRealBase = esEscalaEstrato ? Math.min(1, minEscala) : Math.min(0, minEscala);
+  const minRiel = Math.min(minRealBase, valor, mediaContextual);
+  const maxRiel = Math.max(maxEscala, valor, mediaContextual);
+  const spanRiel = Math.max(maxRiel - minRiel, esEscalaEstrato ? 0.5 : 5);
 
-  let colorBadge = 'bg-slate-100 text-slate-600';
-  let colorTallo = 'bg-slate-400/60';
+  const posMedia = Math.max(2, Math.min(98, ((mediaContextual - minRiel) / spanRiel) * 100));
+  const posNodo = Math.max(2, Math.min(98, ((valor - minRiel) / spanRiel) * 100));
+  const leftTallo = Math.min(posMedia, posNodo);
+  const widthTallo = Math.abs(posNodo - posMedia);
+
+  let colorBadge = 'bg-slate-100 text-slate-700 border border-slate-200';
+  let colorTallo = 'bg-slate-500/70';
   let colorNodo = 'bg-slate-600 ring-slate-200';
 
   if (Math.abs(diff) >= umbralNeutro) {
     if (diff < 0) {
-      colorBadge = 'bg-emerald-50 text-emerald-700 border border-emerald-200/70';
-      colorTallo = 'bg-gradient-to-r from-emerald-500/80 to-emerald-400/60';
-      colorNodo = 'bg-emerald-600 ring-emerald-500/20';
+      colorBadge = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+      colorTallo = 'bg-gradient-to-r from-emerald-700/85 to-emerald-600/70';
+      colorNodo = 'bg-emerald-700 ring-emerald-700/20';
     } else {
-      colorBadge = 'bg-amber-50 text-amber-800 border border-amber-200/70';
-      colorTallo = 'bg-gradient-to-r from-amber-400/60 to-amber-500/85';
-      colorNodo = 'bg-amber-500 ring-amber-500/25';
+      colorBadge = 'bg-amber-50 text-amber-800 border border-amber-200';
+      colorTallo = 'bg-gradient-to-r from-amber-500/70 to-amber-700/85';
+      colorNodo = 'bg-amber-700 ring-amber-700/25';
     }
   }
 
   const sufijoDiff = esEscalaEstrato ? ' pts' : unidad;
   const textoValor = esEscalaEstrato ? `${valor.toFixed(2)} / 4` : `${valor.toFixed(1)}${unidad}`;
-  const textoMin = esEscalaEstrato ? `${minEscala.toFixed(1)}` : `${Math.round(minEscala)}${unidad}`;
+  const textoMin = esEscalaEstrato ? `${minRiel.toFixed(1)}` : `${Math.round(minRiel)}${unidad}`;
   const textoMediaCtx = esEscalaEstrato ? `${mediaContextual.toFixed(2)}` : `${mediaContextual}${unidad}`;
   const textoMediaNac = esEscalaEstrato ? `${mediaNacional.toFixed(2)}` : `${mediaNacional}${unidad}`;
-  const textoMax = esEscalaEstrato ? `${maxEscala.toFixed(1)}` : `${Math.round(maxEscala)}${unidad}`;
+  const textoMax = esEscalaEstrato ? `${maxRiel.toFixed(1)}` : `${Math.round(maxRiel)}${unidad}`;
 
   return (
     <div className="py-2.5 border-b border-slate-100 last:border-b-0 group">
-      <div className="flex items-baseline justify-between gap-2 mb-1">
-        <div className="min-w-0">
-          <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700 transition-colors">{titulo}</span>
-          <span className="text-[11px] text-slate-400 ml-2 hidden sm:inline">{subtitulo}</span>
+      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5 mb-1.5">
+        <div className="min-w-0 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700 transition-colors">
+            {titulo}
+          </span>
+          {ayudaTermino && <MicroAyuda termino={ayudaTermino} />}
+          <span className="text-[11px] text-slate-600 hidden sm:inline">{subtitulo}</span>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${colorBadge}`}>
+        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+          <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${colorBadge}`}>
             {diff > 0 ? `+${diff}${sufijoDiff}` : `${diff}${sufijoDiff}`} vs. Media
           </span>
-          <span className="text-sm font-black text-slate-900 w-16 text-right">
+          <span className="text-sm font-black text-slate-900 min-w-[4rem] text-right">
             {textoValor}
           </span>
         </div>
       </div>
 
       <div className="relative h-6 flex items-center my-0.5">
-        <div className="w-full h-2.5 rounded-full relative overflow-hidden flex border border-slate-200/70">
-          <div className="w-1/2 h-full bg-emerald-500/10" />
-          <div className="w-1/2 h-full bg-amber-500/10" />
+        <div className="w-full h-2.5 rounded-full relative overflow-hidden border border-slate-200/80 bg-slate-100">
+          <div
+            className="absolute top-0 bottom-0 left-0 bg-emerald-500/12"
+            style={{ width: `${posMedia}%` }}
+          />
+          <div
+            className="absolute top-0 bottom-0 right-0 bg-amber-500/12"
+            style={{ left: `${posMedia}%`, width: `${100 - posMedia}%` }}
+          />
           <div
             className={`absolute top-0 bottom-0 rounded-full transition-all duration-500 ${colorTallo}`}
             style={{ left: `${leftTallo}%`, width: `${Math.max(1.5, widthTallo)}%` }}
@@ -567,7 +578,8 @@ function RielFriccionDivergente({
 
         <div
           title={`Media de referencia dinámica: ${textoMediaCtx}`}
-          className="absolute left-1/2 -top-0.5 -bottom-0.5 z-10 -translate-x-1/2 pointer-events-none flex items-center justify-center"
+          className="absolute -top-0.5 -bottom-0.5 z-10 -translate-x-1/2 pointer-events-none flex items-center justify-center"
+          style={{ left: `${posMedia}%` }}
         >
           <svg width="4" height="20" viewBox="0 0 4 20" shapeRendering="geometricPrecision" aria-hidden="true">
             <rect x="1" y="0" width="2" height="20" rx="1" fill="#0F172A" />
@@ -581,12 +593,12 @@ function RielFriccionDivergente({
         />
       </div>
 
-      <div className="flex justify-between text-[10px] text-slate-400 font-medium">
-        <span className="text-emerald-700 font-bold">{'←'} Menor fricción ({textoMin})</span>
-        <span className="text-slate-600 font-semibold">
+      <div className="flex flex-wrap justify-between gap-1 text-[11px] text-slate-600 font-medium">
+        <span className="text-emerald-700 font-bold">{'←'} Menor barrera ({textoMin})</span>
+        <span className="text-slate-700 font-semibold">
           {esVistaRegional
-            ? `Media Región: ${textoMediaCtx} (Nac: ${textoMediaNac})`
-            : `Centro (Media Nac): ${textoMediaNac}`}
+            ? `Marca = Media Región (${textoMediaCtx} · Nac ${textoMediaNac})`
+            : `Marca = Media Nacional (${textoMediaNac})`}
         </span>
         <span className="text-amber-800 font-bold">Mayor fricción ({textoMax}) {'→'}</span>
       </div>
@@ -731,7 +743,27 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   const menuExportarRef = useRef<HTMLDivElement | null>(null);
   const [statsMercado, setStatsMercado] = useState<ResumenMercadoRegion | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [tabMovil, setTabMovil] = useState<SeccionFichaId | 'todas'>('resumen-roi');
+  const [esEscritorio, setEsEscritorio] = useState(true);
+  const [enImpresion, setEnImpresion] = useState(false);
   const prevCvePropRef = useRef<string>(padCve(initialData.carreraInfo.cve_carrera));
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const actualizarBp = () => setEsEscritorio(mq.matches);
+    actualizarBp();
+    mq.addEventListener('change', actualizarBp);
+
+    const onBeforePrint = () => setEnImpresion(true);
+    const onAfterPrint = () => setEnImpresion(false);
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      mq.removeEventListener('change', actualizarBp);
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+  }, []);
 
   useEffect(() => {
     const nextCve = padCve(initialData.carreraInfo.cve_carrera);
@@ -1293,22 +1325,28 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
   // 6 Pilares 100% unificados desde calcularScoreDataROIUniversal() y mediaMercadoActiva.pilaresMedios
   const pilaresMedios = mediaMercadoActiva.pilaresMedios;
-  const datosRadar = PILARES_DATAROI_DEF.map(p => {
-    const valCar = evalScoreActual.pilares[p.key];
-    const valMed = pilaresMedios?.[p.key] ?? 55;
-    return {
-      eje: `${p.corto} (${valCar})`,
-      nombreCorto: p.corto,
-      Carrera: valCar,
-      'Media Contextual': valMed,
-      diff: valCar - valMed
-    };
-  });
+  const datosPilaresLollipop = [...PILARES_DATAROI_DEF]
+    .sort((a, b) => b.pesoPct - a.pesoPct)
+    .map(p => {
+      const valCar = Math.max(0, Math.min(100, Math.round(evalScoreActual.pilares[p.key])));
+      const valMed = Math.max(0, Math.min(100, Math.round(pilaresMedios?.[p.key] ?? 55)));
+      return {
+        key: p.key,
+        label: p.label,
+        nombreCorto: p.corto,
+        pesoPct: p.pesoPct,
+        Carrera: valCar,
+        'Media Contextual': valMed,
+        diff: valCar - valMed
+      };
+    });
 
-  const desglose6PilaresScore = PILARES_DATAROI_DEF.map(p => ({
-    label: `${p.corto} (${p.pesoPct}%)`,
-    val: evalScoreActual.pilares[p.key]
-  }));
+  const desglose6PilaresScore = [...PILARES_DATAROI_DEF]
+    .sort((a, b) => b.pesoPct - a.pesoPct)
+    .map(p => ({
+      label: `${p.corto} (${p.pesoPct}%)`,
+      val: evalScoreActual.pilares[p.key]
+    }));
 
   const pAcademiaOtros = Math.max(0, Number((100 - (pCorp + pPyme + pMicro + pGob)).toFixed(1)));
 
@@ -1322,7 +1360,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     .sort((a, b) => b.value - a.value)
     .map((item, idx) => ({
       ...item,
-      estilo: ESTILOS_MOSAICO_EMPLEADORES[idx] || ESTILOS_MOSAICO_EMPLEADORES[4]
+      estilo: PALETA_EMPLEADORES_ACCESIBLE[idx] || PALETA_EMPLEADORES_ACCESIBLE[4]
     }));
 
   const comparandoContraPrepa = refPrestaciones === 'preparatoria' && Boolean(satPrepaActivo);
@@ -1507,17 +1545,17 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       ['Inversión Requerida en Equipamiento (CapEx)', { v: `${formatoMoneda(capex.costoEquipo)} MXN (${capex.etiquetaLarga})`, s: 'bold' }, capex.detalle],
       [
         'Escenario ROI 1: Universidad Pública Estándar',
-        { v: aniosArqPublica !== null ? `${aniosArqPublica} años de trabajo (Inversión: ${formatoMoneda(invArqPublica)})` : 'Sin retorno positivo vs. Prepa', s: 'winner' },
+        { v: aniosArqPublica !== null ? `${formatearAniosROI(aniosArqPublica)} de trabajo (Inversión: ${formatoMoneda(invArqPublica)})` : 'Sin retorno positivo vs. Prepa', s: 'winner' },
         `Supuesto: ${semestresDefaultCarrera} semestres · Cuota pública ${formatoMoneda(costosRoi.publica.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(costosRoi.publica.titulacion)} + Equipo ${formatoMoneda(capex.costoEquipo)}`
       ],
       [
         'Escenario ROI 2: Universidad Privada Media',
-        { v: aniosArqPrivMedia !== null ? `${aniosArqPrivMedia} años de trabajo (Inversión: ${formatoMoneda(invArqPrivMedia)})` : 'Sin retorno positivo vs. Prepa', s: 'bold' },
+        { v: aniosArqPrivMedia !== null ? `${formatearAniosROI(aniosArqPrivMedia)} de trabajo (Inversión: ${formatoMoneda(invArqPrivMedia)})` : 'Sin retorno positivo vs. Prepa', s: 'bold' },
         `Supuesto: ${semestresDefaultCarrera} semestres · Colegiatura ${formatoMoneda(costosRoi.privada_media.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(costosRoi.privada_media.titulacion)} + Equipo ${formatoMoneda(capex.costoEquipo)}`
       ],
       [
         'Escenario ROI 3: Universidad Privada Élite',
-        { v: aniosArqPrivElite !== null ? `${aniosArqPrivElite} años de trabajo (Inversión: ${formatoMoneda(invArqPrivElite)})` : 'Sin retorno positivo vs. Prepa', s: 'bold' },
+        { v: aniosArqPrivElite !== null ? `${formatearAniosROI(aniosArqPrivElite)} de trabajo (Inversión: ${formatoMoneda(invArqPrivElite)})` : 'Sin retorno positivo vs. Prepa', s: 'bold' },
         `Supuesto: ${semestresDefaultCarrera} semestres · Colegiatura ${formatoMoneda(costosRoi.privada_elite.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(costosRoi.privada_elite.titulacion)} + Equipo ${formatoMoneda(capex.costoEquipo)}`
       ],
       [
@@ -1538,7 +1576,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           v: `VPN: ${formatoMoneda(analisisFinanciero30A.vpn30Anios)} · TIR: ${analisisFinanciero30A.tirAnualPct !== null ? `${analisisFinanciero30A.tirAnualPct}%` : 'N/A'}`,
           s: analisisFinanciero30A.vpn30Anios >= 0 ? 'winner' : 'warning'
         },
-        `Ajustado por ocupación ${(100 - desempleoSeguro).toFixed(1)}%. Payback descontado: ${analisisFinanciero30A.paybackDescontado !== null ? `${analisisFinanciero30A.paybackDescontado} años` : 'No recupera en 30 años'}`
+        `Ajustado por ocupación ${(100 - desempleoSeguro).toFixed(1)}%. Payback descontado: ${analisisFinanciero30A.paybackDescontado !== null ? formatearAniosROI(analisisFinanciero30A.paybackDescontado) : 'No recupera en 30 años'}`
       ]
     ];
 
@@ -1555,7 +1593,6 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     ): ValorCeldaExcel[] => {
       const diff = Number((valCar - valMed).toFixed(2));
       const diffFavorable = mejorAlto ? diff : -diff;
-      const signo = diff > 0 ? `+${diff}` : `${diff}`;
 
       let estiloValor: EstiloCeldaExcel = 'bold';
       let veredictoTxt = '= En Rango Promedio Regional';
@@ -1568,7 +1605,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         veredictoTxt = '▲ Rezago / Mayor Fricción';
       }
 
-      return [cat, ind, { v: valCar, s: estiloValor }, valMed, valPrepa, signo, lugarReg, { v: veredictoTxt, s: estiloValor === 'bold' ? 'default' : estiloValor }, unidad];
+      return [cat, ind, { v: valCar, s: estiloValor }, valMed, valPrepa, diff, lugarReg, { v: veredictoTxt, s: estiloValor === 'bold' ? 'default' : estiloValor }, unidad];
     };
 
     const filasHoja2: ValorCeldaExcel[][] = [
@@ -1638,8 +1675,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         r.celdaDisponible ? { v: r.sueldoCarrera, s: r.sueldoCarrera === maxSalReg ? 'winner' : 'bold' } : 'Sin muestra',
         r.sueldoPrepa,
         r.celdaDisponible ? { v: r.premioPct, s: r.premioPct === maxPrimaReg ? 'winner' : 'default' } : 'Sin muestra',
-        r.celdaDisponible && r.roiPublicaReg != null ? { v: `${r.roiPublicaReg} años`, s: r.roiPublicaReg === minRoiPubReg ? 'winner' : 'default' } : 'Sin muestra',
-        r.celdaDisponible && r.roiPrivadaReg != null ? `${r.roiPrivadaReg} años` : 'Sin muestra',
+        r.celdaDisponible && r.roiPublicaReg != null ? { v: formatearAniosROI(r.roiPublicaReg), s: r.roiPublicaReg === minRoiPubReg ? 'winner' : 'default' } : 'Sin muestra',
+        r.celdaDisponible && r.roiPrivadaReg != null ? formatearAniosROI(r.roiPrivadaReg) : 'Sin muestra',
         r.celdaDisponible ? { v: r.calidadOitReg, s: r.calidadOitReg === maxCalEstReg ? 'winner' : 'default' } : 'Sin muestra',
         r.celdaDisponible ? { v: r.formalidadPct, s: r.formalidadPct === maxFormReg ? 'winner' : 'default' } : 'Sin muestra',
         r.celdaDisponible ? { v: r.diffFormalidadPts, s: r.diffFormalidadPts === maxDifFormReg ? 'winner' : 'default' } : 'Sin muestra',
@@ -1750,7 +1787,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       topContras: diagnosticoEjecutivo.topContras,
       serieAnual: serieReal,
       tendenciaEtiqueta: statsMercado?.tendenciaEtiqueta || 'Estable',
-      datosRadar,
+      datosRadar: datosPilaresLollipop,
       comparativaRegional: filasComparativaRegional,
       empleadores: listaEmpleadores,
       prestaciones: listaPrestaciones.map(pr => ({
@@ -1902,7 +1939,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           <button
             onClick={exportarFichaExcel}
             title="Descargar Libro de Excel (.xlsx) con 4 Hojas"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-2xs active:scale-95 transition-all cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-bold text-white shadow-2xs active:scale-95 transition-all cursor-pointer"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
             Excel (4 Hojas)
@@ -1932,82 +1969,84 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
 
           <div className="lg:col-span-5 flex flex-col justify-between gap-3">
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
-                  <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-slate-800/95 text-slate-100 border border-slate-600/80 font-mono">
-                    CVE: {cve_carrera}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40">
-                    Corte {metaPipeline.etiqueta_corte}
-                  </span>
-                  <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1 ${capex.badgeDark}`}>
-                    {capex.etiquetaLarga}
-                    <MicroAyuda termino="capex" tone="dark" />
-                  </span>
-                  <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1 ${
-                    riesgoIA <= 40
-                      ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50'
-                      : riesgoIA <= 65
-                        ? 'bg-amber-500/25 text-amber-200 border-amber-400/50'
-                        : 'bg-rose-500/25 text-rose-200 border-rose-400/50'
-                  }`}>
-                    {riesgoIA <= 40 ? <ShieldCheck className="w-3 h-3" aria-hidden="true" /> : <ShieldAlert className="w-3 h-3" aria-hidden="true" />}
-                    Blindaje IA: {100 - riesgoIA}% (Riesgo {riesgoIA}%)
-                  </span>
-                </div>
-
-                <h1 className="text-xl md:text-3xl font-black text-white tracking-tight leading-snug">
-                  {nombreEjecutivoCarrera}
-                </h1>
-
-                {tieneSubtituloOficial && (
-                  <p className="text-[11px] font-medium text-slate-400 mt-1 leading-snug">
-                    Catálogo CMPE INEGI: {carreraInfo.nombre_carrera}
-                  </p>
-                )}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-slate-800/95 text-slate-100 border border-slate-600/80 font-mono">
+                  CVE: {cve_carrera}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40">
+                  Corte {metaPipeline.etiqueta_corte}
+                </span>
+                <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1 ${capex.badgeDark}`}>
+                  {capex.etiquetaLarga}
+                  <MicroAyuda termino="capex" tone="dark" />
+                </span>
+                <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1 ${
+                  riesgoIA <= 40
+                    ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50'
+                    : riesgoIA <= 65
+                      ? 'bg-amber-500/25 text-amber-200 border-amber-400/50'
+                      : 'bg-rose-500/25 text-rose-200 border-rose-400/50'
+                }`}>
+                  {riesgoIA <= 40 ? <ShieldCheck className="w-3 h-3" aria-hidden="true" /> : <ShieldAlert className="w-3 h-3" aria-hidden="true" />}
+                  Blindaje IA: {100 - riesgoIA}% (Riesgo {riesgoIA}%)
+                </span>
               </div>
 
-              <div
-                role="img"
-                aria-label={`Calificación Integral DataROI en ${regionCortoUI}: ${scoreEnteroActual} de 100 puntos, Grado ${semaforoScoreActual.grado}, ${semaforoScoreActual.etiqueta}`}
-                title={`Calificación Integral DataROI en ${regionCortoUI} (${etiquetaGeneroActual}): ${scoreEnteroActual}/100`}
-                className="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 ring-1 ring-white/10 flex items-center gap-3 shrink-0 shadow-md"
-              >
-                <div className="relative w-16 h-16 flex items-center justify-center shrink-0">
-                  <svg className="w-16 h-16 -rotate-90" viewBox="0 0 62 62" aria-hidden="true">
-                    <circle cx="31" cy="31" r={rAnillo} fill="rgba(15, 23, 42, 0.75)" stroke="rgba(148, 163, 184, 0.22)" strokeWidth="5.2" />
-                    <circle
-                      cx="31"
-                      cy="31"
-                      r={rAnillo}
-                      fill="none"
-                      stroke={semaforoScoreActual.colorHex}
-                      strokeWidth="5.2"
-                      strokeLinecap="round"
-                      strokeDasharray={circAnillo}
-                      strokeDashoffset={offsetAnillo}
-                      className="transition-all duration-700 ease-out"
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-                    <span className="text-xl font-black text-white tracking-tight">{scoreEnteroActual}</span>
-                    <span className="text-[9px] font-bold text-slate-400">/100</span>
-                  </div>
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3.5">
+                <div className="min-w-0 flex-1">
+                  <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight leading-snug">
+                    {nombreEjecutivoCarrera}
+                  </h1>
+
+                  {tieneSubtituloOficial && (
+                    <p className="text-[11px] font-medium text-slate-300 mt-1 leading-snug">
+                      Catálogo CMPE INEGI: {carreraInfo.nombre_carrera}
+                    </p>
+                  )}
                 </div>
-                <div className="pr-1">
-                  <span className="block text-[9.5px] font-black uppercase tracking-wider text-slate-400 leading-none">
-                    Score DataROI
-                  </span>
-                  <span
-                    className="block text-xs font-black mt-1 leading-none"
-                    style={{ color: semaforoScoreActual.grado === 'A' ? '#34D399' : semaforoScoreActual.grado === 'B' ? '#FBBF24' : '#FB7185' }}
-                  >
-                    {semaforoScoreActual.etiqueta}
-                  </span>
-                  <span className="block text-[10px] font-bold text-slate-300 mt-1 leading-none">
-                    Grado {semaforoScoreActual.grado} · {regionCortoUI}
-                  </span>
+
+                <div
+                  role="img"
+                  aria-label={`Calificación Integral DataROI en ${regionCortoUI}: ${scoreEnteroActual} de 100 puntos, Grado ${semaforoScoreActual.grado}, ${semaforoScoreActual.etiqueta}`}
+                  title={`Calificación Integral DataROI en ${regionCortoUI} (${etiquetaGeneroActual}): ${scoreEnteroActual}/100`}
+                  className="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 ring-1 ring-white/10 flex items-center gap-3 shrink-0 shadow-md self-start"
+                >
+                  <div className="relative w-16 h-16 flex items-center justify-center shrink-0">
+                    <svg className="w-16 h-16 -rotate-90" viewBox="0 0 62 62" aria-hidden="true">
+                      <circle cx="31" cy="31" r={rAnillo} fill="rgba(15, 23, 42, 0.75)" stroke="rgba(148, 163, 184, 0.22)" strokeWidth="5.2" />
+                      <circle
+                        cx="31"
+                        cy="31"
+                        r={rAnillo}
+                        fill="none"
+                        stroke={semaforoScoreActual.colorHex}
+                        strokeWidth="5.2"
+                        strokeLinecap="round"
+                        strokeDasharray={circAnillo}
+                        strokeDashoffset={offsetAnillo}
+                        className="transition-all duration-700 ease-out"
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+                      <span className="text-xl font-black text-white tracking-tight">{scoreEnteroActual}</span>
+                      <span className="text-[11px] font-bold text-slate-300">/100</span>
+                    </div>
+                  </div>
+                  <div className="pr-1">
+                    <span className="block text-[11px] font-black uppercase tracking-wider text-slate-300 leading-none">
+                      Score DataROI
+                    </span>
+                    <span
+                      className="block text-xs font-black mt-1 leading-none"
+                      style={{ color: semaforoScoreActual.grado === 'A' ? '#34D399' : semaforoScoreActual.grado === 'B' ? '#FBBF24' : '#FB7185' }}
+                    >
+                      {semaforoScoreActual.etiqueta}
+                    </span>
+                    <span className="block text-[11px] font-bold text-slate-200 mt-1 leading-none">
+                      Grado {semaforoScoreActual.grado} · {regionCortoUI}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2189,8 +2228,67 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         </div>
       </div>
 
-      {/* PISO DE SÍNTESIS EJECUTIVA V2 + SIMULADOR DE ROI */}
-      <div className="print-avoid-break grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* ÍNDICE PEGAJOSO / PESTAÑAS MÓVILES DE 4 SECCIONES */}
+      <nav
+        aria-label="Secciones de la ficha técnica"
+        className="no-print sticky top-14 z-30 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-1.5 shadow-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex flex-wrap items-center gap-1 flex-1">
+            {([
+              { id: 'resumen-roi' as SeccionFichaId, label: 'Resumen y ROI' },
+              { id: 'salario-pilares' as SeccionFichaId, label: 'Salario y Pilares' },
+              { id: 'regiones-empleo' as SeccionFichaId, label: 'Regiones y Empleo' },
+              { id: 'prestaciones-barreras' as SeccionFichaId, label: 'Prestaciones y Barreras' }
+            ]).map((sec) => {
+              const activaMovil = tabMovil === sec.id;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => {
+                    if (esEscritorio) {
+                      document.getElementById(sec.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    } else {
+                      setTabMovil(sec.id);
+                    }
+                  }}
+                  aria-pressed={!esEscritorio ? activaMovil : undefined}
+                  className={`px-3 py-2 min-h-[36px] rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    !esEscritorio && activaMovil
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'bg-slate-50 md:bg-transparent text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  {sec.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setTabMovil(prev => (prev === 'todas' ? 'resumen-roi' : 'todas'))}
+            aria-pressed={tabMovil === 'todas'}
+            className={`md:hidden px-3 py-2 min-h-[36px] rounded-xl text-xs font-black border transition-colors cursor-pointer ${
+              tabMovil === 'todas'
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {tabMovil === 'todas' ? 'Ver por pestañas' : 'Ver ficha completa'}
+          </button>
+        </div>
+      </nav>
+
+      {/* SECCIÓN 1: SÍNTESIS EJECUTIVA V2 + SIMULADOR DE ROI */}
+      <section
+        id="resumen-roi"
+        className={`scroll-mt-28 print-avoid-break print-show-all ${
+          esEscritorio || enImpresion || tabMovil === 'resumen-roi' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
+        }`}
+      >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
         <div className="lg:col-span-7 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between gap-4">
           <div>
@@ -2244,7 +2342,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
           <div className="pt-3 border-t border-slate-100">
             <div className="flex items-center justify-between text-[11px] mb-2">
-              <span className="font-black uppercase tracking-wider text-slate-400">
+              <span className="font-black uppercase tracking-wider text-slate-600">
                 Desglose de la Calificación Integral DataROI ({scoreEnteroActual}/100)
               </span>
               <span className={`font-black ${semaforoScoreActual.textClass}`}>
@@ -2254,7 +2352,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {desglose6PilaresScore.map((pilar, idx) => (
                 <div key={idx} className="bg-white px-2.5 py-2 rounded-xl border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center justify-between text-[10.5px] mb-1">
+                  <div className="flex items-center justify-between text-[11px] mb-1">
                     <span className="font-bold text-slate-700 truncate">{pilar.label}</span>
                     <span className="font-black text-slate-900">{pilar.val}/100</span>
                   </div>
@@ -2262,10 +2360,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${
                         pilar.val >= 70
-                          ? 'bg-gradient-to-r from-emerald-600 to-teal-400'
+                          ? 'bg-gradient-to-r from-emerald-700 to-emerald-500'
                           : pilar.val >= 55
                             ? 'bg-gradient-to-r from-blue-600 to-indigo-500'
-                            : 'bg-gradient-to-r from-amber-500 to-orange-400'
+                            : 'bg-gradient-to-r from-amber-600 to-amber-500'
                       }`}
                       style={{ width: `${Math.max(8, Math.min(100, pilar.val))}%` }}
                     />
@@ -2285,7 +2383,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                   <Calculator className="w-5 h-5 text-blue-600" aria-hidden="true" />
                   Simulador de Retorno (ROI)
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-600">
                   Compara de un vistazo los 3 escenarios o personaliza tu beca y colegiatura.
                 </p>
               </div>
@@ -2297,7 +2395,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                   setTipoUniROI('personalizada');
                   setGavetaROIAbierta(prev => !prev);
                 }}
-                className={`no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border transition-all active:scale-95 cursor-pointer shrink-0 ${
+                className={`no-print inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-all active:scale-95 cursor-pointer shrink-0 ${
                   gavetaROIAbierta || tipoUniROI === 'personalizada'
                     ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                     : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
@@ -2321,19 +2419,19 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     type="button"
                     aria-pressed={activo}
                     onClick={() => seleccionarTipoUni(esc.id)}
-                    className={`p-2.5 rounded-xl border text-left transition-all active:scale-95 cursor-pointer flex flex-col justify-between ${
+                    className={`p-2.5 min-h-[36px] rounded-xl border text-left transition-all active:scale-95 cursor-pointer flex flex-col justify-between ${
                       activo
                         ? 'bg-slate-900 text-white border-slate-900 shadow-sm ring-2 ring-slate-900/15'
                         : 'bg-white text-slate-800 border-slate-200 hover:border-blue-400'
                     }`}
                   >
-                    <span className={`text-[10px] font-extrabold uppercase tracking-wider block ${activo ? 'text-blue-300' : 'text-slate-400'}`}>
+                    <span className={`text-[11px] font-extrabold uppercase tracking-wider block ${activo ? 'text-blue-300' : 'text-slate-600'}`}>
                       {esc.titulo}
                     </span>
                     <span className="text-sm font-black block mt-0.5">
-                      {esc.anios === null ? 'Negativo' : `${esc.anios} años`}
+                      {esc.anios === null ? 'Negativo' : formatearAniosROI(esc.anios)}
                     </span>
-                    <span className={`text-[10px] font-semibold block mt-0.5 truncate ${activo ? 'text-slate-300' : 'text-slate-500'}`}>
+                    <span className={`text-[11px] font-semibold block mt-0.5 truncate ${activo ? 'text-slate-300' : 'text-slate-600'}`}>
                       Inv: {formatoMonedaCorta(esc.inv)}
                     </span>
                   </button>
@@ -2343,7 +2441,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
             <div className="flex items-baseline justify-between gap-2 mb-1.5">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
                   Recuperación Directa de Bolsillo ({tipoUniROI === 'personalizada' ? 'Personalizada' : tipoUniROI === 'publica' ? 'Pública' : tipoUniROI === 'privada_media' ? 'Priv. Media' : 'Priv. Élite'})
                 </span>
                 <span className={`font-black text-slate-900 ${aniosRetornoBolsillo === null ? 'text-xl sm:text-2xl text-rose-700' : 'text-3xl'}`}>
@@ -2392,9 +2490,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       style={{
                         background: `linear-gradient(to right, #2563EB 0%, #2563EB ${pctSliderColegiatura}%, #E2E8F0 ${pctSliderColegiatura}%, #E2E8F0 100%)`
                       }}
-                      className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                      className="w-full min-h-[28px] h-2 rounded-lg appearance-none cursor-pointer accent-blue-600"
                     />
-                    <span className="text-[10px] text-slate-400 block mt-0.5">
+                    <span className="text-[11px] text-slate-600 block mt-0.5">
                       $0 = Beca 100% · {formatoMoneda(costosRoi.publica.colegiatura_mensual)}/mes = Pública
                     </span>
                   </div>
@@ -2418,9 +2516,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       style={{
                         background: `linear-gradient(to right, #2563EB 0%, #2563EB ${pctSliderSemestres}%, #E2E8F0 ${pctSliderSemestres}%, #E2E8F0 100%)`
                       }}
-                      className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                      className="w-full min-h-[28px] h-2 rounded-lg appearance-none cursor-pointer accent-blue-600"
                     />
-                    <span className="text-[10px] text-slate-400 block mt-0.5">
+                    <span className="text-[11px] text-slate-600 block mt-0.5">
                       Base carrera: {semestresDefaultCarrera} semestres
                     </span>
                   </div>
@@ -2479,26 +2577,30 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2 text-xs bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
               <div>
-                <span className="text-[10.5px] text-slate-400 block">Inversión Directa de Bolsillo:</span>
+                <span className="text-[11px] text-slate-600 block">Inversión Directa de Bolsillo:</span>
                 <strong className="text-slate-900 font-black">{formatoMoneda(inversionDirectaBolsillo)} MXN</strong>
               </div>
               <div>
-                <span className="text-[10.5px] text-slate-400 block">Ganancia Neta de Bolsillo (10 años):</span>
+                <span className="text-[11px] text-slate-600 block">Ganancia Neta de Bolsillo (10 años):</span>
                 <strong className={`font-black ${gananciaNeta10Anios >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                   {gananciaNeta10Anios >= 0 ? `+${formatoMoneda(gananciaNeta10Anios)}` : formatoMoneda(gananciaNeta10Anios)}
                 </strong>
               </div>
               <div className="sm:col-span-2 pt-2 border-t border-slate-100 space-y-1 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500">
-                    Balance Económico Neto con Costo de Oportunidad Mincer (10 años):
+                  <span className="text-slate-700 font-medium inline-flex items-center gap-1.5">
+                    <span>Balance Económico Neto con Costo de Oportunidad (Mincer, 10 años):</span>
+                    <MicroAyuda termino="mincer" />
                   </span>
                   <strong className={`font-black shrink-0 ${gananciaNeta10AniosMincer >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
                     {gananciaNeta10AniosMincer >= 0 ? `+${formatoMoneda(gananciaNeta10AniosMincer)}` : formatoMoneda(gananciaNeta10AniosMincer)}
                   </strong>
                 </div>
+                <p className="text-[11px] text-slate-600 leading-snug">
+                  Suma lo que pagas de estudios más el ingreso de preparatoria que dejas de percibir mientras estudias.
+                </p>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-400">
+                  <span className="text-slate-600">
                     ROI Económico Mincer (incl. {formatoMoneda(costoOportunidadNeto)} de ingresos no percibidos):
                   </span>
                   <strong className="text-slate-800 font-black shrink-0">
@@ -2514,19 +2616,19 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 type="button"
                 aria-expanded={analisisAvanzadoAbierto}
                 onClick={() => setAnalisisAvanzadoAbierto(prev => !prev)}
-                className="w-full px-3 py-2 flex items-center justify-between text-xs font-black text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
+                className="w-full px-3 py-2 min-h-[36px] flex items-center justify-between text-xs font-black text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <TrendingUp className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
                   Análisis Financiero Avanzado (VPN y TIR a 30 años vs. CETES)
                 </span>
-                <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${analisisAvanzadoAbierto ? 'rotate-180' : ''}`} aria-hidden="true" />
+                <ChevronDown className={`w-4 h-4 text-slate-600 transition-transform ${analisisAvanzadoAbierto ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
 
               {analisisAvanzadoAbierto && (
                 <div className="px-3 pb-3 pt-2 border-t border-slate-100 space-y-2.5 text-[11px] bg-slate-50/60">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-slate-600">
+                    <span className="font-bold text-slate-700">
                       Tasa real de descuento (CETES / costo capital):
                     </span>
                     <div className="flex items-center gap-2">
@@ -2538,7 +2640,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                         step={0.5}
                         value={tasaDescuentoRealPct}
                         onChange={(e) => setTasaDescuentoRealPct(Number(e.target.value))}
-                        className="w-24 accent-blue-600 cursor-pointer"
+                        className="w-24 min-h-[28px] accent-blue-600 cursor-pointer"
                       />
                       <span className="font-black text-blue-700 w-10 text-right">{tasaDescuentoRealPct.toFixed(1)}%</span>
                     </div>
@@ -2546,13 +2648,13 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
                   <div className="grid grid-cols-3 gap-2">
                     <div className="bg-white p-2 rounded-lg border border-slate-200/80">
-                      <span className="text-[10px] text-slate-400 font-bold block">VPN (30 años)</span>
+                      <span className="text-[11px] text-slate-600 font-bold block">VPN (30 años)</span>
                       <strong className={`text-xs font-black ${analisisFinanciero30A.vpn30Anios >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                         {analisisFinanciero30A.vpn30Anios >= 0 ? `+${formatoMoneda(analisisFinanciero30A.vpn30Anios)}` : formatoMoneda(analisisFinanciero30A.vpn30Anios)}
                       </strong>
                     </div>
                     <div className="bg-white p-2 rounded-lg border border-slate-200/80">
-                      <span className="text-[10px] text-slate-400 font-bold block">TIR Real Anual</span>
+                      <span className="text-[11px] text-slate-600 font-bold block">TIR Real Anual</span>
                       <strong className={`text-xs font-black ${
                         analisisFinanciero30A.tirAnualPct !== null && analisisFinanciero30A.tirAnualPct >= tasaDescuentoRealPct
                           ? 'text-emerald-700'
@@ -2562,14 +2664,14 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       </strong>
                     </div>
                     <div className="bg-white p-2 rounded-lg border border-slate-200/80">
-                      <span className="text-[10px] text-slate-400 font-bold block">Payback Descontado</span>
+                      <span className="text-[11px] text-slate-600 font-bold block">Payback Descontado</span>
                       <strong className="text-xs font-black text-slate-900">
-                        {analisisFinanciero30A.paybackDescontado !== null ? `${analisisFinanciero30A.paybackDescontado} años` : '> 30 años'}
+                        {analisisFinanciero30A.paybackDescontado !== null ? formatearAniosROI(analisisFinanciero30A.paybackDescontado) : '> 30 años'}
                       </strong>
                     </div>
                   </div>
 
-                  <p className="text-[10px] text-slate-500 leading-snug">
+                  <p className="text-[11px] text-slate-600 leading-snug">
                     Descuenta flujos futuros de 30 años posteriores al egreso ajustados por ocupación esperada ({(100 - desempleoSeguro).toFixed(1)}%) e incluye costo de oportunidad salarial durante {semestresROI} semestres.
                   </p>
                 </div>
@@ -2579,95 +2681,115 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         </div>
 
       </div>
+      </section>
 
-      {/* PISO 2: CURVA SALARIAL (65%) + HUELLA ESTRUCTURAL (35%) */}
-      <div className="print-avoid-break grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* SECCIÓN 2: CURVA SALARIAL (65%) + LOLLIPOP 6 PILARES (35%) */}
+      <section
+        id="salario-pilares"
+        className={`scroll-mt-28 print-avoid-break print-show-all ${
+          esEscritorio || enImpresion || tabMovil === 'salario-pilares' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
+        }`}
+      >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
         <div className="lg:col-span-8">
-          <GraficaPredictiva
-            cve_carrera={cve_carrera}
-            regionActiva={regionActiva}
-            modoGenero={modoGenero}
-            benchmarksPrepaExterno={benchmarksPrepa}
-            metaPipelineExterno={metaPipeline}
-            prediccionesExternas={filasPrediccionesCarrera}
-            onStatsChange={handleStatsChange}
-          />
+          {(esEscritorio || enImpresion || tabMovil === 'salario-pilares' || tabMovil === 'todas') && (
+            <GraficaPredictiva
+              cve_carrera={cve_carrera}
+              regionActiva={regionActiva}
+              modoGenero={modoGenero}
+              benchmarksPrepaExterno={benchmarksPrepa}
+              metaPipelineExterno={metaPipeline}
+              prediccionesExternas={filasPrediccionesCarrera}
+              onStatsChange={handleStatsChange}
+            />
+          )}
         </div>
 
-        <div className="lg:col-span-4 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between space-y-4">
           <div>
             <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2 mb-1">
-              <Compass className="w-5 h-5 text-blue-600" aria-hidden="true" />
-              Huella Estructural (6 Pilares)
+              <Compass className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
+              <span>Desempeño en 6 Pilares (0–100)</span>
             </h2>
-            <p className="text-xs text-slate-500 mb-2">
-              Silueta de la carrera (<strong className="text-blue-600">azul con nodos</strong>) frente al promedio dinámico de {regionCortoUI} (<strong className="text-slate-600">gris punteado</strong>).
+            <p className="text-xs text-slate-600 mb-3">
+              Nodo de la carrera frente a la marca vertical de media en {regionCortoUI}, ordenados por peso.
             </p>
           </div>
 
-          <div className="h-64 w-full overflow-hidden">
-            <ResponsiveContainer width="100%" height="100%">
-              <RadarChart cx="50%" cy="50%" outerRadius="52%" margin={{ top: 10, right: 48, bottom: 10, left: 48 }} data={datosRadar}>
-                <defs>
-                  <radialGradient id="gradienteRadarCarrera" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#3B82F6" stopOpacity={0.12} />
-                    <stop offset="100%" stopColor="#2563EB" stopOpacity={0.42} />
-                  </radialGradient>
-                </defs>
-                <PolarGrid stroke="#CBD5E1" />
-                <PolarAngleAxis dataKey="eje" tick={{ fill: '#1E293B', fontSize: 9.5, fontWeight: 800 }} />
-                <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
-                <Radar
-                  isAnimationActive={false}
-                  name="Media Contextual"
-                  dataKey="Media Contextual"
-                  stroke="#64748B"
-                  strokeWidth={2}
-                  strokeDasharray="4 4"
-                  fill="#94A3B8"
-                  fillOpacity={0.14}
-                />
-                <Radar
-                  isAnimationActive={false}
-                  name="Esta Carrera"
-                  dataKey="Carrera"
-                  stroke="#2563EB"
-                  strokeWidth={3}
-                  fill="url(#gradienteRadarCarrera)"
-                  fillOpacity={1}
-                  dot={{ r: 4, fill: '#2563EB', stroke: '#FFFFFF', strokeWidth: 1.8 }}
-                />
-                <Legend wrapperStyle={{ fontSize: '11.5px', fontWeight: 700 }} />
-                <RechartsTooltip />
-              </RadarChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 gap-2 text-center text-[11px]">
-            {datosRadar.map((d, idx) => {
-              const cardSemClass =
+          <div className="space-y-3.5">
+            {datosPilaresLollipop.map((d) => {
+              const leftTallo = Math.min(d.Carrera, d['Media Contextual']);
+              const widthTallo = Math.abs(d.Carrera - d['Media Contextual']);
+              const colorTallo =
+                d.diff >= 3 ? 'bg-emerald-700' : d.diff <= -3 ? 'bg-amber-700' : 'bg-blue-600';
+              const badgeSem =
                 d.diff >= 3
-                  ? 'bg-emerald-50/70 border-emerald-200/80 text-emerald-800'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : d.diff <= -3
-                    ? 'bg-amber-50/70 border-amber-200/80 text-amber-900'
-                    : 'bg-slate-50 border-slate-200/70 text-slate-700';
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-slate-100 text-slate-700 border-slate-200';
+
               return (
-                <div key={idx} className={`px-2 py-1.5 rounded-xl border transition-colors ${cardSemClass}`}>
-                  <span className="opacity-75 font-bold block truncate text-[10px]">{d.nombreCorto}</span>
-                  <span className="font-black">
-                    {d.diff > 0 ? `+${d.diff}` : d.diff} vs. Media
-                  </span>
+                <div key={d.key} className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+                    <span className="font-bold text-slate-800">
+                      {d.nombreCorto}{' '}
+                      <span className="text-[11px] font-semibold text-slate-600">({d.pesoPct}%)</span>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded border ${badgeSem}`}>
+                        {d.diff > 0 ? `+${d.diff}` : d.diff} vs. media
+                      </span>
+                      <span className="font-black text-slate-950 min-w-[3.2rem] text-right">
+                        {d.Carrera}/100
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="relative h-5 flex items-center">
+                    <div className="w-full h-2 rounded-full bg-slate-200/80 relative">
+                      <div
+                        className={`absolute top-0 bottom-0 rounded-full transition-all duration-500 ${colorTallo}`}
+                        style={{ left: `${leftTallo}%`, width: `${Math.max(1.5, widthTallo)}%` }}
+                      />
+                    </div>
+                    <div
+                      title={`Media contextual: ${d['Media Contextual']}/100`}
+                      className="absolute top-0 bottom-0 w-0.5 bg-slate-950 -translate-x-1/2 z-10"
+                      style={{ left: `${d['Media Contextual']}%` }}
+                    />
+                    <div
+                      title={`${d.label}: ${d.Carrera}/100`}
+                      className={`absolute w-3.5 h-3.5 rounded-full border-2 border-white shadow-xs -translate-x-1/2 z-20 ${colorTallo}`}
+                      style={{ left: `${d.Carrera}%` }}
+                    />
+                  </div>
                 </div>
               );
             })}
           </div>
+
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <span className="w-0.5 h-3 bg-slate-950 inline-block" aria-hidden="true" />
+              Marca vertical = Media contextual
+            </span>
+            <span className="font-bold text-slate-800">Score global: {scoreEnteroActual}/100</span>
+          </div>
         </div>
 
       </div>
+      </section>
 
-      {/* PISO 3: TERMÓMETROS REGIONALES + EMPLEO ESTABLE (CON CONTRASTE PREPA) Y MOSAICO BENTO */}
-      <div className="print-avoid-break grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* SECCIÓN 3: TERMÓMETROS REGIONALES + CALIDAD Y EMPLEADORES */}
+      <section
+        id="regiones-empleo"
+        className={`scroll-mt-28 print-avoid-break print-show-all ${
+          esEscritorio || enImpresion || tabMovil === 'regiones-empleo' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
+        }`}
+      >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
         <div className="lg:col-span-6 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
           <div>
@@ -2692,8 +2814,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                   type="button"
                   aria-pressed={metricaRegionalVista === 'formalidad'}
                   onClick={() => setMetricaRegionalVista('formalidad')}
-                  className={`px-3 py-1 rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
-                    metricaRegionalVista === 'formalidad' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  className={`px-3 py-1 min-h-[36px] rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
+                    metricaRegionalVista === 'formalidad' ? 'bg-emerald-700 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Vista: Formalidad (%)
@@ -2807,9 +2929,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       />
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 text-[10px] mt-1">
-                      <span className="text-slate-500 font-semibold">{textoRefPrepa}</span>
-                      <span className={`font-bold ${esVistaSueldo ? 'text-blue-600' : 'text-emerald-600'}`}>
+                    <div className="flex items-center justify-between gap-2 text-[11px] mt-1">
+                      <span className="text-slate-600 font-semibold">{textoRefPrepa}</span>
+                      <span className={`font-bold ${esVistaSueldo ? 'text-blue-700' : 'text-emerald-700'}`}>
                         {!disp ? 'Muestra insuficiente' : `Score: ${item.scoreDataROIRegional}/100`}
                       </span>
                     </div>
@@ -2923,10 +3045,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       <span className={`block text-xs font-black truncate ${esActiva ? (esVistaSueldo ? 'text-blue-700' : 'text-emerald-700') : 'text-slate-800'}`}>
                         {item.nombreCorto}
                       </span>
-                      <span className="block text-[10px] font-semibold text-slate-500 mt-0.5 truncate">
+                      <span className="block text-[11px] font-semibold text-slate-600 mt-0.5 truncate">
                         {textoRefPrepa}
                       </span>
-                      <span className={`block text-[10px] font-bold mt-0.5 truncate ${esVistaSueldo ? 'text-blue-600' : 'text-emerald-600'}`}>
+                      <span className={`block text-[11px] font-bold mt-0.5 truncate ${esVistaSueldo ? 'text-blue-700' : 'text-emerald-700'}`}>
                         {!disp ? 'Muestra insuf.' : `Score: ${item.scoreDataROIRegional}/100`}
                       </span>
                     </div>
@@ -2936,7 +3058,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             </div>
           </div>
 
-          <div className="mt-5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+          <div className="mt-5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
             <span className="flex items-center gap-1.5 font-semibold text-slate-600">
               <span className="inline-block w-3.5 h-1 bg-slate-950 rounded-full" aria-hidden="true" />
               Marca negra = Base Preparatoria en esa región ({metricaRegionalVista === 'sueldo' ? 'Salario' : 'Formalidad'})
@@ -2970,74 +3092,105 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             </p>
 
             <div
-              className="w-full h-6 rounded-xl overflow-hidden flex bg-slate-100 mb-3 p-0.5 gap-0.5 border border-slate-200/70"
+              className="w-full h-7 rounded-xl overflow-hidden flex bg-slate-100 mb-3 p-0.5 border border-slate-200/80"
               onMouseLeave={() => setSegmentoCalidadHover(null)}
             >
-              <div
+              <button
+                type="button"
+                aria-pressed={segmentoCalidadHover === 'calidad'}
+                aria-label={`Empleo Estable: ${tasaEmpleoCalidadPct}%`}
+                onClick={() => setSegmentoCalidadHover(prev => (prev === 'calidad' ? null : 'calidad'))}
                 onMouseEnter={() => setSegmentoCalidadHover('calidad')}
                 style={{ width: `${tasaEmpleoCalidadPct}%` }}
-                className={`h-full bg-gradient-to-r from-blue-700 to-blue-500 rounded-l-lg transition-all duration-300 cursor-pointer ${segmentoCalidadHover && segmentoCalidadHover !== 'calidad' ? 'opacity-45' : 'opacity-100'}`}
+                className={`h-full bg-blue-700 border-r border-white rounded-l-lg transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${segmentoCalidadHover && segmentoCalidadHover !== 'calidad' ? 'opacity-45' : 'opacity-100'}`}
               />
-              <div
+              <button
+                type="button"
+                aria-pressed={segmentoCalidadHover === 'basico'}
+                aria-label={`Formal Básico: ${tasaFormalBasicoPct}%`}
+                onClick={() => setSegmentoCalidadHover(prev => (prev === 'basico' ? null : 'basico'))}
                 onMouseEnter={() => setSegmentoCalidadHover('basico')}
                 style={{ width: `${tasaFormalBasicoPct}%` }}
-                className={`h-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-300 cursor-pointer ${segmentoCalidadHover && segmentoCalidadHover !== 'basico' ? 'opacity-45' : 'opacity-100'}`}
+                className={`h-full bg-teal-600 border-r border-white transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${segmentoCalidadHover && segmentoCalidadHover !== 'basico' ? 'opacity-45' : 'opacity-100'}`}
               />
-              <div
+              <button
+                type="button"
+                aria-pressed={segmentoCalidadHover === 'informal'}
+                aria-label={`Sector Informal: ${tasaInformalidadPct}%`}
+                onClick={() => setSegmentoCalidadHover(prev => (prev === 'informal' ? null : 'informal'))}
                 onMouseEnter={() => setSegmentoCalidadHover('informal')}
                 style={{ width: `${tasaInformalidadPct}%` }}
-                className={`h-full bg-slate-400 rounded-r-lg transition-all duration-300 cursor-pointer ${segmentoCalidadHover && segmentoCalidadHover !== 'informal' ? 'opacity-45' : 'opacity-100'}`}
+                className={`h-full bg-slate-400 rounded-r-lg transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 ${segmentoCalidadHover && segmentoCalidadHover !== 'informal' ? 'opacity-45' : 'opacity-100'}`}
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3 text-xs" onMouseLeave={() => setSegmentoCalidadHover(null)}>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs" onMouseLeave={() => setSegmentoCalidadHover(null)}>
               <div
                 onMouseEnter={() => setSegmentoCalidadHover('calidad')}
-                className={`p-3 rounded-xl border transition-all duration-200 cursor-pointer ${
+                className={`text-left p-3 rounded-xl border transition-all duration-200 ${
                   segmentoCalidadHover === 'calidad'
-                    ? 'bg-blue-50/70 border-blue-500 ring-2 ring-blue-500/15 -translate-y-0.5 shadow-xs'
-                    : segmentoCalidadHover ? 'bg-slate-50 border-slate-200/80 opacity-60' : 'bg-white border-slate-200/80 hover:border-blue-300'
+                    ? 'bg-blue-50/70 border-blue-600 ring-2 ring-blue-500/15 -translate-y-0.5 shadow-xs'
+                    : segmentoCalidadHover ? 'bg-slate-50 border-slate-200/80 opacity-65' : 'bg-white border-slate-200/80 hover:border-blue-300'
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-bold text-slate-700">
-                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shrink-0" aria-hidden="true" />
-                  Empleo Estable
+                <div className="flex items-center justify-between gap-1.5 font-bold text-slate-800">
+                  <button
+                    type="button"
+                    aria-pressed={segmentoCalidadHover === 'calidad'}
+                    onClick={() => setSegmentoCalidadHover(prev => (prev === 'calidad' ? null : 'calidad'))}
+                    className="flex-1 text-left inline-flex items-center gap-1.5 min-h-[28px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-md"
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-700 shrink-0" aria-hidden="true" />
+                    <span>Empleo Estable</span>
+                  </button>
+                  <MicroAyuda termino="empleo_estable" />
                 </div>
-                <p className="text-lg font-black text-blue-600 mt-0.5">{tasaEmpleoCalidadPct}%</p>
-                <p className="text-[11px] text-slate-400">{countCalidad.toLocaleString('es-MX')} ocupados</p>
+                <p className="text-lg font-black text-blue-700 mt-0.5">{tasaEmpleoCalidadPct}%</p>
+                <p className="text-[11px] text-slate-600">{countCalidad.toLocaleString('es-MX')} ocupados</p>
               </div>
 
               <div
                 onMouseEnter={() => setSegmentoCalidadHover('basico')}
-                className={`p-3 rounded-xl border transition-all duration-200 cursor-pointer ${
+                className={`text-left p-3 rounded-xl border transition-all duration-200 ${
                   segmentoCalidadHover === 'basico'
-                    ? 'bg-sky-50/70 border-sky-500 ring-2 ring-sky-500/15 -translate-y-0.5 shadow-xs'
-                    : segmentoCalidadHover ? 'bg-slate-50 border-slate-200/80 opacity-60' : 'bg-white border-slate-200/80 hover:border-sky-300'
+                    ? 'bg-teal-50/70 border-teal-600 ring-2 ring-teal-500/15 -translate-y-0.5 shadow-xs'
+                    : segmentoCalidadHover ? 'bg-slate-50 border-slate-200/80 opacity-65' : 'bg-white border-slate-200/80 hover:border-teal-300'
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-bold text-slate-700">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0" aria-hidden="true" />
-                  Formal Básico
+                <div className="flex items-center justify-between gap-1.5 font-bold text-slate-800">
+                  <button
+                    type="button"
+                    aria-pressed={segmentoCalidadHover === 'basico'}
+                    onClick={() => setSegmentoCalidadHover(prev => (prev === 'basico' ? null : 'basico'))}
+                    className="flex-1 text-left inline-flex items-center gap-1.5 min-h-[28px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded-md"
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full bg-teal-600 shrink-0" aria-hidden="true" />
+                    <span>Formal Básico</span>
+                  </button>
+                  <MicroAyuda termino="formalidad" />
                 </div>
                 <p className="text-lg font-black text-slate-900 mt-0.5">{tasaFormalBasicoPct}%</p>
-                <p className="text-[11px] text-slate-400">{countFormalBasico.toLocaleString('es-MX')} ocupados</p>
+                <p className="text-[11px] text-slate-600">{countFormalBasico.toLocaleString('es-MX')} ocupados</p>
               </div>
 
-              <div
+              <button
+                type="button"
+                aria-pressed={segmentoCalidadHover === 'informal'}
+                onClick={() => setSegmentoCalidadHover(prev => (prev === 'informal' ? null : 'informal'))}
                 onMouseEnter={() => setSegmentoCalidadHover('informal')}
-                className={`p-3 rounded-xl border transition-all duration-200 cursor-pointer ${
+                className={`text-left p-3 min-h-[36px] rounded-xl border transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 ${
                   segmentoCalidadHover === 'informal'
-                    ? 'bg-slate-100 border-slate-500 ring-2 ring-slate-500/15 -translate-y-0.5 shadow-xs'
-                    : segmentoCalidadHover ? 'bg-slate-50 border-slate-200/80 opacity-60' : 'bg-white border-slate-200/80 hover:border-slate-300'
+                    ? 'bg-slate-100 border-slate-600 ring-2 ring-slate-500/15 -translate-y-0.5 shadow-xs'
+                    : segmentoCalidadHover ? 'bg-slate-50 border-slate-200/80 opacity-65' : 'bg-white border-slate-200/80 hover:border-slate-300'
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-bold text-slate-700">
+                <div className="flex items-center gap-1.5 font-bold text-slate-800">
                   <span className="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0" aria-hidden="true" />
-                  Sector Informal
+                  <span>Sector Informal</span>
                 </div>
                 <p className="text-lg font-black text-slate-900 mt-0.5">{tasaInformalidadPct}%</p>
-                <p className="text-[11px] text-slate-400">{countInformal.toLocaleString('es-MX')} ocupados</p>
-              </div>
+                <p className="text-[11px] text-slate-600">{countInformal.toLocaleString('es-MX')} ocupados</p>
+              </button>
             </div>
 
             {(calidadEstablePrepa !== null || desempleoPrepa !== null) && (
@@ -3110,59 +3263,74 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           <div className="border-t border-slate-100 pt-5">
             <h3 className="text-base font-black text-slate-900 flex items-center gap-2 mb-1">
               <Building2 className="w-4 h-4 text-blue-600" aria-hidden="true" />
-              Mosaico de Empleadores (Composición 100%)
+              Distribución de Empleadores (Composición 100%)
             </h3>
-            <p className="text-xs text-slate-500 mb-3.5">
-              Unidades económicas donde ejercen los profesionistas ocupados según el tamaño y naturaleza del establecimiento.
+            <p className="text-xs text-slate-600 mb-3.5">
+              Proporción real de profesionistas ocupados según el tamaño y tipo de establecimiento donde trabajan.
             </p>
 
-            <div className="grid grid-cols-12 gap-2.5">
+            {/* Barra apilada 100% proporcional real */}
+            <div
+              role="img"
+              aria-label={`Distribución de empleadores: ${listaEmpleadores.map(e => `${e.name} ${e.value.toFixed(1)}%`).join(', ')}`}
+              className="w-full h-7 rounded-xl overflow-hidden flex bg-slate-100 border border-slate-200/80 mb-3.5"
+            >
+              {listaEmpleadores.map((item) => (
+                <div
+                  key={item.id}
+                  title={`${item.name}: ${item.value.toFixed(1)}%`}
+                  style={{ width: `${Math.max(0, item.value)}%` }}
+                  className={`h-full border-r-2 border-white last:border-r-0 transition-all duration-500 ${item.estilo.barClass}`}
+                />
+              ))}
+            </div>
+
+            {/* Lista compacta ordenada con % exacto y conteo */}
+            <ul className="space-y-2 text-xs">
               {listaEmpleadores.map((item, i) => {
-                const primeroDominante = (listaEmpleadores[0]?.value || 0) >= 55;
-                let spanClass = 'col-span-12 sm:col-span-6 p-3';
-                if (i === 0) spanClass = primeroDominante ? 'col-span-12 sm:col-span-8 p-3.5' : 'col-span-12 sm:col-span-6 p-3.5';
-                else if (i === 1) spanClass = primeroDominante ? 'col-span-12 sm:col-span-4 p-3.5' : 'col-span-12 sm:col-span-6 p-3.5';
-                else spanClass = listaEmpleadores.length === 5 ? 'col-span-12 sm:col-span-4 p-3' : 'col-span-12 sm:col-span-6 p-3';
-
                 const conteoPersonasSector = Math.round(ocupadosCount * (item.value / 100));
-
                 return (
-                  <div
-                    key={i}
-                    className={`rounded-xl border flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md min-w-0 ${spanClass} ${item.estilo.bg}`}
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/80"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5 min-w-0">
-                      <span className={`text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 min-w-0 ${item.estilo.sub}`}>
-                        {item.icon}
-                        <span>#{i + 1} Sector</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-3 h-3 rounded-sm shrink-0 ${item.estilo.dotClass}`}
+                        aria-hidden="true"
+                      />
+                      <span className={`px-1.5 py-0.5 rounded text-[11px] font-black border shrink-0 ${item.estilo.badgeClass}`}>
+                        #{i + 1}
                       </span>
-                      <span className={`text-[10px] font-bold whitespace-nowrap ${item.estilo.sub}`}>
+                      <span className="font-bold text-slate-800 truncate">{item.name}</span>
+                    </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="text-[11px] font-semibold text-slate-600">
                         {conteoPersonasSector.toLocaleString('es-MX')} prof.
                       </span>
+                      <strong className="font-black text-slate-950 min-w-[3.2rem] text-right">
+                        {item.value.toFixed(1)}%
+                      </strong>
                     </div>
-
-                    <div>
-                      <p className="text-xl font-black leading-none mb-1">{item.value.toFixed(1)}%</p>
-                      <p className="text-[11px] sm:text-xs font-bold leading-snug mb-2">{item.name}</p>
-                      <div className={`w-full h-1.5 rounded-full overflow-hidden ${item.estilo.track}`}>
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${item.estilo.bar}`}
-                          style={{ width: `${Math.max(6, Math.min(100, item.value))}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </div>
 
         </div>
 
       </div>
+      </section>
 
-      {/* PISO 4: ESCALERA DE PRESTACIONES + RIELES DIVERGENTES */}
-      <div className="print-avoid-break grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* SECCIÓN 4: ESCALERA DE PRESTACIONES + BARRERAS Y FRICCIÓN */}
+      <section
+        id="prestaciones-barreras"
+        className={`scroll-mt-28 print-avoid-break print-show-all ${
+          esEscritorio || enImpresion || tabMovil === 'prestaciones-barreras' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
+        }`}
+      >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
         <div className="lg:col-span-6 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
           <div>
@@ -3227,7 +3395,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 return (
                   <div key={idx} className="group">
                     <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className="font-bold text-slate-800 group-hover:text-blue-700 transition-colors">{item.nombre}</span>
+                      <span className="font-bold text-slate-800 group-hover:text-blue-700 transition-colors inline-flex items-center gap-1.5">
+                        <span>{item.nombre}</span>
+                        {item.nombre.includes('(SGMM)') && <MicroAyuda termino="sgmm" />}
+                      </span>
                       <div className="flex items-center gap-2">
                         <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${badgeDiffClass}`}>
                           {diff >= 0 ? `+${diff}%` : `${diff}%`} vs. {refEtiqueta} ({refVal.toFixed(1)}%)
@@ -3260,7 +3431,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             </div>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+          <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600">
             <span className="flex items-center gap-1.5 font-semibold text-slate-600">
               <svg width="10" height="14" viewBox="0 0 10 14" shapeRendering="geometricPrecision" aria-hidden="true">
                 <polygon points="5,0 9,4 5,8 1,4" fill={comparandoContraPrepa ? '#B45309' : '#0F172A'} />
@@ -3282,8 +3453,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                   <Scale className="w-5 h-5 text-blue-600" aria-hidden="true" />
                   Barreras de Entrada y Fricción Laboral
                 </h3>
-                <p className="text-xs text-slate-500">
-                  En las 5 métricas, ubicarse en la <strong className="text-emerald-700">mitad izquierda verde</strong> indica menor barrera o menor fricción que el promedio regional.
+                <p className="text-xs text-slate-600">
+                  A la izquierda de la marca = menor barrera / carga que el promedio en {regionCortoUI}.
                 </p>
               </div>
 
@@ -3325,6 +3496,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               <RielFriccionDivergente
                 titulo="Pluriempleo (Segundo Trabajo)"
                 subtitulo="Dos o más empleos simultáneos"
+                ayudaTermino="pluriempleo"
                 valor={pPluriempleo}
                 mediaContextual={benchContextual.pct_pluriempleo}
                 mediaNacional={benchNacionalFijo.pct_pluriempleo}
@@ -3338,6 +3510,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               <RielFriccionDivergente
                 titulo="Migración Forzada (Desarraigo)"
                 subtitulo="Cambio de estado para ejercer"
+                ayudaTermino="desarraigo"
                 valor={pDesarraigo}
                 mediaContextual={benchContextual.pct_desarraigo}
                 mediaNacional={benchNacionalFijo.pct_desarraigo}
@@ -3364,7 +3537,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           </div>
 
           <div className="mt-4 pt-3.5 border-t border-slate-100">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 block mb-2.5">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 block mb-2.5">
               Modalidad de Ubicación y Jornada vs. Media Contextual Dinámica
             </span>
 
@@ -3392,12 +3565,12 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     altura={20}
                   />
                 </div>
-                <div className="flex justify-between text-[10px] text-slate-400">
+                <div className="flex justify-between text-[11px] text-slate-600">
                   <span>{satPrepaActivo ? `Prepa: ${satPrepaActivo.pct_home_office}%` : '0%'}</span>
                   <span>Media Lic.: {benchContextual.pct_home_office}%</span>
                   <span>{rangosDinamicosSatelites.homeOfficeMax}%</span>
                 </div>
-                <span className="block text-[9.5px] text-slate-400 mt-1">
+                <span className="block text-[11px] text-slate-600 mt-1">
                   Observado en domicilio; no incluye esquemas híbridos corporativos.
                 </span>
               </div>
@@ -3408,7 +3581,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     <Clock className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" /> Medio Tiempo {'(<30h)'}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
                       {diffMedioTiempo >= 0 ? `+${diffMedioTiempo}%` : `${diffMedioTiempo}%`} vs. Media
                     </span>
                     <span className="text-sm font-black text-slate-900">{pMedioTiempo.toFixed(1)}%</span>
@@ -3425,7 +3598,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     altura={20}
                   />
                 </div>
-                <div className="flex justify-between text-[10px] text-slate-400">
+                <div className="flex justify-between text-[11px] text-slate-600">
                   <span>{satPrepaActivo ? `Prepa: ${satPrepaActivo.pct_medio_tiempo}%` : '0%'}</span>
                   <span>Media Lic.: {benchContextual.pct_medio_tiempo}%</span>
                   <span>{rangosDinamicosSatelites.medioTiempoMax}%</span>
@@ -3437,8 +3610,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         </div>
 
       </div>
+      </section>
 
-      <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-500 leading-relaxed">
+      <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
         <strong className="text-slate-700 font-extrabold">Nota metodológica ({metaPipeline.etiqueta_corte}):</strong>{' '}
         Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{ventanas.cierreTexto}</code>, corte <code className="text-slate-700">{metaPipeline.etiqueta_corte}</code>). <strong>Empleo Estable con Prestaciones</strong> combina contrato escrito y AFORE sin pluriempleo; <strong>Formalidad Contractual Compuesta</strong> pondera contrato escrito (45%), aguinaldo (30%) y AFORE (25%), distinta de la TIL1 oficial del INEGI. <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo CMPE.
       </footer>

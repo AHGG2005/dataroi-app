@@ -40,8 +40,10 @@ import {
   esCeldaSateliteValida,
   normalizarRegion,
   padCve,
-  numSeguro
+  numSeguro,
+  coincideBusquedaCiudadana
 } from '@/lib/dataroiEngine';
+import MicroAyuda from '@/components/MicroAyuda';
 import {
   ResponsiveContainer,
   BarChart,
@@ -386,12 +388,12 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
   );
 
   const carrerasFiltradasSelector = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
+    const q = busqueda.trim();
     if (!q) return carrerasCertificadas;
     return carrerasCertificadas.filter(c => {
       const cve = padCve(c.cve_carrera);
-      const nomEj = formatearNombreCarreraEjecutivo(cve, c.nombre_carrera).toLowerCase();
-      return cve.includes(q) || nomEj.includes(q) || c.nombre_carrera.toLowerCase().includes(q);
+      const nomEj = formatearNombreCarreraEjecutivo(cve, c.nombre_carrera);
+      return coincideBusquedaCiudadana(q, [nomEj, c.nombre_carrera, cve]);
     });
   }, [carrerasCertificadas, busqueda]);
 
@@ -770,39 +772,43 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                 <Scale className="w-6 h-6 text-blue-600 shrink-0" />
                 <span>Comparador Ejecutivo de Carreras (Versus)</span>
               </h1>
-              <p className="text-xs sm:text-sm text-slate-600 max-w-2xl">
-                Evalúa hasta 3 licenciaturas lado a lado con los 6 pilares DataROI, salarios en {resumen.metaPipeline.etiqueta_pesos_base} y tolerancia regional.
+              <p className="text-xs sm:text-sm text-slate-600 max-w-2xl inline-flex flex-wrap items-center gap-1.5">
+                <span>
+                  Evalúa hasta 3 licenciaturas lado a lado con los 6 pilares DataROI, salarios en {resumen.metaPipeline.etiqueta_pesos_base}
+                </span>
+                <MicroAyuda termino="inpc" />
+                <span>y tolerancia regional.</span>
               </p>
             </div>
 
             {perfilesComparados.length >= 2 && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="no-print flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={copiarEnlace}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                 >
-                  {enlaceCopiado ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5 text-slate-500" />}
+                  {enlaceCopiado ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Share2 className="w-3.5 h-3.5 text-slate-600" />}
                   {enlaceCopiado ? 'Enlace copiado' : 'Copiar enlace'}
                 </button>
                 <button
                   type="button"
                   onClick={exportarPDF}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[36px] rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" /> PDF Ejecutivo
                 </button>
                 <button
                   type="button"
                   onClick={exportarExcel}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100 transition-colors cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" /> Excel
                 </button>
                 <button
                   type="button"
                   onClick={exportarCSV}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   CSV
                 </button>
@@ -811,7 +817,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
           </div>
 
           {/* Controles contexto + slots */}
-          <div className="mt-5 pt-4 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="no-print mt-5 pt-4 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               {cvesSeleccionadas.map((cve, idx) => {
                 const info = catalogoMap.get(cve);
@@ -828,7 +834,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                       type="button"
                       onClick={() => toggleCarrera(cve)}
                       aria-label={`Quitar ${nom}`}
-                      className="p-0.5 rounded-full hover:bg-black/10 transition-colors cursor-pointer"
+                      className="p-1 rounded-full hover:bg-black/10 transition-colors cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -839,7 +845,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
               <button
                 type="button"
                 onClick={() => setSelectorAbierto(prev => !prev)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 <span>Editar selección ({cvesSeleccionadas.length}/3)</span>
@@ -848,13 +854,13 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
-                <MapPin className="w-3.5 h-3.5 text-slate-500" />
+              <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 min-h-[36px]">
+                <MapPin className="w-3.5 h-3.5 text-slate-600" />
                 <select
                   aria-label="Región de análisis"
                   value={regionActiva}
                   onChange={e => cambiarRegion(e.target.value as RegionClave)}
-                  className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
+                  className="bg-transparent text-xs font-bold text-slate-800 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
                 >
                   {REGIONES_ORDEN.map(r => (
                     <option key={r} value={r}>
@@ -865,7 +871,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
               </div>
 
               <div className="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1">
-                <Users className="w-3.5 h-3.5 text-slate-400 ml-1.5 mr-0.5" />
+                <Users className="w-3.5 h-3.5 text-slate-600 ml-1.5 mr-0.5" />
                 {[
                   { id: 0 as CodigoGenero, label: 'Todos' },
                   { id: 1 as CodigoGenero, label: 'Hombres' },
@@ -875,7 +881,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                     key={g.id}
                     type="button"
                     onClick={() => cambiarGenero(g.id)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 min-h-[28px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                       generoActivo === g.id
                         ? 'bg-slate-900 text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -890,20 +896,21 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
 
           {/* Selector interactivo (visible automáticamente si 0–1 carreras o al desplegar) */}
           {selectorAbierto && (
-            <div className="mt-4 pt-4 border-t border-slate-200 space-y-3">
+            <div className="no-print mt-4 pt-4 border-t border-slate-200 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="relative flex-1 max-w-md">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="search"
+                    aria-label="Buscar carrera certificada o sinónimo"
                     value={busqueda}
                     onChange={e => setBusqueda(e.target.value)}
-                    placeholder="Buscar carrera certificada o clave ANUIES (ej. Medicina, 061300)..."
-                    className="w-full pl-9 pr-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    placeholder="Buscar carrera (ej. médico, programación, 061300)..."
+                    className="w-full min-h-[38px] pl-9 pr-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 placeholder-slate-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="font-bold text-slate-500">Sugeridas:</span>
+                  <span className="font-bold text-slate-600">Sugeridas:</span>
                   {SUGERENCIAS_CLAVES.filter(c => certificadasSet.has(c)).map(c => {
                     const info = catalogoMap.get(c);
                     const sel = cvesSeleccionadas.includes(c);
@@ -913,7 +920,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                         type="button"
                         onClick={() => toggleCarrera(c)}
                         disabled={!sel && cvesSeleccionadas.length >= 3}
-                        className={`px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer disabled:opacity-40 ${
+                        className={`px-2.5 py-1 min-h-[28px] rounded-lg font-bold border transition-colors cursor-pointer disabled:opacity-40 ${
                           sel
                             ? 'bg-blue-600 text-white border-blue-600'
                             : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
@@ -941,14 +948,14 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                       type="button"
                       onClick={() => toggleCarrera(cve)}
                       disabled={deshabilitada}
-                      className={`text-left px-3 py-2 rounded-xl border text-xs transition-all flex items-center justify-between gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                      className={`text-left px-3 py-2 min-h-[36px] rounded-xl border text-xs transition-all flex items-center justify-between gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         seleccionada
                           ? `${pal?.pillSoftClass} font-bold ring-1 ${pal?.ringClass}`
                           : 'bg-white border-slate-200 text-slate-700 hover:border-blue-300 hover:bg-blue-50/30 font-semibold'
                       }`}
                     >
                       <span className="truncate">{nombreEj}</span>
-                      <span className="shrink-0 text-[10px] font-mono opacity-75 flex items-center gap-1">
+                      <span className="shrink-0 text-[11px] font-mono text-slate-600 flex items-center gap-1">
                         {cve}
                         {seleccionada ? (
                           <Check className="w-3.5 h-3.5" />
@@ -1000,7 +1007,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         {!cargando && !errorCarga && perfilesComparados.length >= 2 && (
           <>
             {/* Tarjetas resumen por slot */}
-            <section className={`grid grid-cols-1 ${perfilesComparados.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}>
+            <section className={`print-avoid-break grid grid-cols-1 ${perfilesComparados.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}>
               {perfilesComparados.map(p => (
                 <article
                   key={p.cve}
@@ -1035,20 +1042,26 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
 
                   <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100 text-xs">
                     <div className="bg-slate-50 rounded-xl p-2.5">
-                      <p className="text-[10px] font-bold text-slate-500 uppercase">Salario mensual</p>
+                      <p className="text-[11px] font-bold text-slate-600 uppercase">Salario mensual</p>
                       <p className="text-base font-black text-slate-900">{formatoMoneda(p.sueldo)}</p>
                     </div>
                     <div className="bg-slate-50 rounded-xl p-2.5">
-                      <p className="text-[10px] font-bold text-slate-500 uppercase">ROI Pública</p>
+                      <p className="text-[11px] font-bold text-slate-600 uppercase">ROI Pública</p>
                       <p className="text-base font-black text-slate-900">{p.roiPublicaTxt}</p>
                     </div>
                     <div className="bg-slate-50 rounded-xl p-2.5">
-                      <p className="text-[10px] font-bold text-slate-500 uppercase">Empleo Estable</p>
+                      <p className="text-[11px] font-bold text-slate-600 uppercase inline-flex items-center gap-1">
+                        <span>Empleo Estable</span>
+                        <MicroAyuda termino="empleo_estable" />
+                      </p>
                       <p className="text-sm font-black text-slate-900">{p.calidadEstablePct.toFixed(1)}%</p>
                     </div>
                     <div className="bg-slate-50 rounded-xl p-2.5">
-                      <p className="text-[10px] font-bold text-slate-500 uppercase">Blindaje IA</p>
-                      <p className="text-sm font-black text-slate-900">{p.blindajeIAPct}%</p>
+                      <p className="text-[11px] font-bold text-slate-600 uppercase inline-flex items-center gap-1">
+                        <span>Saturación ANUIES</span>
+                        <MicroAyuda termino="saturacion" />
+                      </p>
+                      <p className="text-sm font-black text-slate-900">{p.saturacionPct}%</p>
                     </div>
                   </div>
 
@@ -1063,13 +1076,13 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
             </section>
 
             {/* Gráfico Lollipop Horizontal de 6 Pilares (Daltonismo seguro, SIN RadarChart) */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
+            <section className="print-avoid-break bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <h2 className="text-base sm:text-lg font-black text-slate-950">
                     Desempeño en los 6 Pilares DataROI (0–100)
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-600 mt-0.5">
                     Comparación lineal directa (círculo azul, cuadrado carmín, diamante naranja) en {REGIONES_META[regionActiva].corto}.
                   </p>
                 </div>
@@ -1111,7 +1124,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span className="text-xs sm:text-sm font-black text-slate-900">{pilar.label}</span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-500">
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
                               Peso {pilar.pesoPct}%
                             </span>
                           </div>
@@ -1163,7 +1176,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                       </div>
                     );
                   })}
-                  <div className="flex justify-between text-[10px] font-mono text-slate-400 px-1">
+                  <div className="flex justify-between text-[11px] font-mono text-slate-600 px-1">
                     <span>0</span>
                     <span>25</span>
                     <span>50</span>
@@ -1175,12 +1188,12 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
             </section>
 
             {/* Gráfica regional 5 zonas */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+            <section className="print-avoid-break bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
               <div>
                 <h2 className="text-base sm:text-lg font-black text-slate-950">
                   Comparativo Salarial por Macro-Región (MXN/mes)
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-600">
                   Sueldo consolidado en las 5 regiones económicas de México según el perfil seleccionado.
                 </p>
               </div>
@@ -1221,7 +1234,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
             </section>
 
             {/* Tabla comparativa de ganadores */}
-            <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+            <section className="print-avoid-break bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
               <div className="p-5 border-b border-slate-100 flex items-center gap-2">
                 <Trophy className="w-5 h-5 text-amber-500" />
                 <h2 className="text-base sm:text-lg font-black text-slate-950">
@@ -1230,7 +1243,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-500 uppercase text-[11px] font-bold">
+                  <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold">
                     <tr>
                       <th className="px-4 py-3">Indicador</th>
                       {perfilesComparados.map(p => (

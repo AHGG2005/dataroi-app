@@ -10,6 +10,7 @@
   body {
     background-color: #ffffff !important;
     color: #0f172a !important;
+    overflow: visible !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -22,29 +23,12 @@
     display: block !important;
   }
 
+  .print-show-all {
+    display: block !important;
+  }
+
   .print-avoid-break {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
-  }
-
-  /* Si el modal global del Comparador Cara a Cara está abierto al imprimir, oculta el resto del layout */
-  body:has(.versus-print-modal) > div.flex-1 {
-    display: none !important;
-  }
-
-  .versus-print-modal {
-    position: static !important;
-    background: #ffffff !important;
-    padding: 0 !important;
-    overflow: visible !important;
-  }
-
-  .versus-print-modal > div {
-    max-height: none !important;
-    box-shadow: none !important;
-    border: none !important;
-    padding: 0 !important;
-    width: 100% !important;
-    max-width: 100% !important;
   }
 }

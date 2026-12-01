@@ -14,7 +14,8 @@ import {
 } from '@/lib/excelReportGenerator';
 import {
   EVENTO_DATOS_ACTUALIZADOS,
-  PREPA_FALLBACK_EMERGENCIA
+  PREPA_FALLBACK_EMERGENCIA,
+  coincideBusquedaCiudadana
 } from '@/lib/dataroiEngine';
 import MicroAyuda from '@/components/MicroAyuda';
 import {
@@ -207,11 +208,11 @@ export default function DirectorioClient({
 
   const carrerasFiltradas = useMemo(() => {
     const filtradas = directorio.filter((carrera) => {
-      const q = busqueda.toLowerCase().trim();
-      const coincideTexto =
-        carrera.nombre_carrera.toLowerCase().includes(q) ||
-        (carrera.nombre_oficial_inegi || '').toLowerCase().includes(q) ||
-        carrera.cve_carrera.includes(q);
+      const coincideTexto = coincideBusquedaCiudadana(busqueda, [
+        carrera.nombre_carrera,
+        carrera.nombre_oficial_inegi,
+        carrera.cve_carrera
+      ]);
 
       const pasaFiltroStem = filtroStem ? carrera.is_stem : true;
       const pasaFiltroRiesgo = filtroRiesgo ? carrera.riesgo_ia_score <= 40 : true;
@@ -390,7 +391,7 @@ export default function DirectorioClient({
                 <button
                   onClick={exportarCatalogoExcel}
                   title="Descargar libro de Excel (.xlsx) con 2 hojas"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-[11px] transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-bold text-[11px] transition-all cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" /> Excel
                 </button>
@@ -418,13 +419,13 @@ export default function DirectorioClient({
         
         <div className="relative w-full lg:w-96 shrink-0">
           <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-            <Search className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            <Search className="h-4 w-4 text-slate-500" aria-hidden="true" />
           </div>
           <input
             type="search"
-            aria-label="Buscar carrera por nombre o clave CVE"
-            className="block w-full pl-10 pr-3 py-2.5 border border-slate-200 rounded-xl text-xs md:text-sm bg-slate-50 placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-            placeholder="Buscar carrera por nombre o clave CVE (ej. 061300)..."
+            aria-label="Buscar carrera por nombre, sinónimo o clave CVE"
+            className="block w-full pl-10 pr-3 py-2.5 min-h-[38px] border border-slate-200 rounded-xl text-xs md:text-sm bg-slate-50 placeholder-slate-500 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+            placeholder="Buscar carrera (ej. médico, programación, derecho, 061300)..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
           />
@@ -435,7 +436,7 @@ export default function DirectorioClient({
             <button
               aria-pressed={filtroStem}
               onClick={() => setFiltroStem(!filtroStem)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 border cursor-pointer ${
+              className={`px-3.5 py-2 min-h-[36px] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 border cursor-pointer ${
                 filtroStem
                   ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -448,9 +449,9 @@ export default function DirectorioClient({
             <button
               aria-pressed={filtroRiesgo}
               onClick={() => setFiltroRiesgo(!filtroRiesgo)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 border cursor-pointer ${
+              className={`px-3.5 py-2 min-h-[36px] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 border cursor-pointer ${
                 filtroRiesgo
-                  ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                  ? 'bg-emerald-700 border-emerald-700 text-white shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
               }`}
             >
@@ -459,13 +460,13 @@ export default function DirectorioClient({
             </button>
           </div>
 
-          <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+          <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 min-h-[36px] rounded-xl border border-slate-200">
             <ArrowUpDown className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
             <select
               aria-label="Criterio de ordenamiento del catálogo"
               value={orden}
               onChange={(e) => setOrden(e.target.value as OrdenDirectorio)}
-              className="bg-transparent border-none text-xs font-bold text-slate-800 focus:ring-0 cursor-pointer outline-none"
+              className="bg-transparent border-none text-xs font-bold text-slate-800 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
             >
               <option value="score_desc">Mayor Calificación DataROI (0–100)</option>
               <option value="salario_desc">Mayor Salario ($ a $)</option>
@@ -482,13 +483,13 @@ export default function DirectorioClient({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 font-bold px-1">
         <span aria-live="polite" className="inline-flex flex-wrap items-center gap-1.5">
           Mostrando {carrerasFiltradas.length} de {directorio.length} carreras certificadas
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 ml-1">
-            · PEA <MicroAyuda termino="pea" /> · Saturación <MicroAyuda termino="saturacion" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 ml-1">
+            · PEA <MicroAyuda termino="pea" /> · Saturación <MicroAyuda termino="saturacion" /> · Empleo Estable <MicroAyuda termino="empleo_estable" />
           </span>
         </span>
         <div className="flex flex-wrap items-center gap-3 text-[11px]">
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" aria-hidden="true" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-700" aria-hidden="true" />
             <strong>Grado A (70–100):</strong> Sobresaliente
           </span>
           <span className="flex items-center gap-1.5">
@@ -568,13 +569,13 @@ export default function DirectorioClient({
 
                   <div className="flex items-baseline justify-between gap-2 pt-3 border-t border-slate-100">
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
                         Salario Mensual Consolidado
                       </span>
                       <span className="text-2xl font-black text-slate-900">
                         {formatoMoneda(carrera.sueldo_mensual)}
                       </span>
-                      <span className="text-[11px] text-slate-400 font-bold ml-1">/mes</span>
+                      <span className="text-[11px] text-slate-600 font-bold ml-1">/mes</span>
                     </div>
 
                     <span className={`text-xs font-black px-2.5 py-1 rounded-lg border ${
@@ -591,7 +592,7 @@ export default function DirectorioClient({
                   <div className="grid grid-cols-3 gap-2.5 text-[11px] mb-3.5">
                     <div className="bg-white p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-slate-500 font-bold text-[10px]">Empleo Estable</span>
+                        <span className="text-slate-600 font-bold text-[11px]">Estable</span>
                         <strong className="text-slate-900 font-black">{calOitEntero}%</strong>
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -604,7 +605,7 @@ export default function DirectorioClient({
 
                     <div className="bg-white p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-slate-500 font-bold text-[10px]">Saturación</span>
+                        <span className="text-slate-600 font-bold text-[11px]">Saturación</span>
                         <strong className={`font-black ${satEstado.colText}`}>{satEntero}%</strong>
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -617,14 +618,14 @@ export default function DirectorioClient({
 
                     <div className="bg-white p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-slate-500 font-bold text-[10px]">Blindaje IA</span>
+                        <span className="text-slate-600 font-bold text-[11px]">Blindaje IA</span>
                         <strong className="text-slate-900 font-black">{blindajeIA}%</strong>
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${
                             blindajeIA >= 60
-                              ? 'bg-gradient-to-r from-emerald-600 to-teal-400'
+                              ? 'bg-gradient-to-r from-emerald-700 to-teal-500'
                               : 'bg-gradient-to-r from-indigo-600 to-purple-500'
                           }`}
                           style={{ width: `${Math.max(10, Math.min(100, blindajeIA))}%` }}
@@ -639,11 +640,11 @@ export default function DirectorioClient({
                       aria-pressed={enComparador}
                       disabled={topeComparador}
                       onClick={(e) => handleToggleComparar(e, carrera.cve_carrera)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-black border transition-all active:scale-95 inline-flex items-center gap-1.5 ${
+                      className={`px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-all active:scale-95 inline-flex items-center gap-1.5 ${
                         enComparador && slotEstilo
                           ? `${slotEstilo.btnClass} cursor-pointer`
                           : topeComparador
-                            ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                            ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
                             : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-600 hover:bg-blue-50/50 shadow-2xs cursor-pointer'
                       }`}
                     >
@@ -682,7 +683,7 @@ export default function DirectorioClient({
         </div>
       )}
 
-      <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-500 leading-relaxed">
+      <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
         <strong className="text-slate-700 font-extrabold">Nota metodológica ({etiquetaCorte}):</strong>{' '}
         Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {etiquetaPesosBase}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{cierreTexto}</code>, corte <code className="text-slate-700">{etiquetaCorte}</code>). <strong>Empleo Estable con Prestaciones</strong> mide ocupación con contrato escrito y fondo AFORE sin pluriempleo. El indicador <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo de formación CMPE.
       </footer>

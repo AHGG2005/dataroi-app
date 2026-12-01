@@ -951,3 +951,85 @@ export function calcularPercentil(valores: number[], p: number): number {
   }
   return ordenados[base];
 }
+
+// ============================================================================
+// BÚSQUEDA CIUDADANA (NORMALIZACIÓN NFD SIN ACENTOS + SINÓNIMOS MX)
+// ============================================================================
+export function normalizarTextoBusqueda(texto: string | null | undefined): string {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export const SINONIMOS_CARRERAS_MX: Record<string, readonly string[]> = {
+  medico: ['medicina'],
+  medica: ['medicina'],
+  doctor: ['medicina'],
+  doctora: ['medicina'],
+  programacion: ['desarrollo de software', 'ciencias computacionales', 'informatica', 'tecnologias de la informacion', 'tic'],
+  programador: ['desarrollo de software', 'ciencias computacionales', 'informatica', 'tic'],
+  programadora: ['desarrollo de software', 'ciencias computacionales', 'informatica', 'tic'],
+  sistemas: ['desarrollo de software', 'ciencias computacionales', 'informatica', 'tic'],
+  computacion: ['desarrollo de software', 'ciencias computacionales', 'informatica', 'tic'],
+  informatico: ['desarrollo de software', 'ciencias computacionales', 'informatica', 'tic'],
+  codigo: ['desarrollo de software', 'ciencias computacionales', 'informatica', 'tic'],
+  abogado: ['derecho'],
+  abogada: ['derecho'],
+  leyes: ['derecho'],
+  contador: ['contabilidad'],
+  contadora: ['contabilidad'],
+  dentista: ['odontologia', 'estomatologia'],
+  odontologo: ['odontologia', 'estomatologia'],
+  odontologa: ['odontologia', 'estomatologia'],
+  chef: ['gastronomia'],
+  cocina: ['gastronomia'],
+  cocinero: ['gastronomia'],
+  cocinera: ['gastronomia'],
+  maestro: ['docencia', 'docente', 'educacion', 'pedagogia', 'formacion docente'],
+  maestra: ['docencia', 'docente', 'educacion', 'pedagogia', 'formacion docente'],
+  profesor: ['docencia', 'docente', 'educacion', 'pedagogia', 'formacion docente'],
+  profesora: ['docencia', 'docente', 'educacion', 'pedagogia', 'formacion docente'],
+  psicologo: ['psicologia'],
+  psicologa: ['psicologia'],
+  arquitecto: ['arquitectura'],
+  arquitecta: ['arquitectura'],
+  veterinario: ['veterinaria'],
+  veterinaria: ['veterinaria'],
+  enfermero: ['enfermeria'],
+  enfermera: ['enfermeria'],
+  disenador: ['diseno'],
+  disenadora: ['diseno']
+};
+
+export function coincideBusquedaCiudadana(
+  consultaRaw: string,
+  textosObjetivo: Array<string | null | undefined>
+): boolean {
+  const qNorm = normalizarTextoBusqueda(consultaRaw);
+  if (!qNorm) return true;
+
+  const haystack = textosObjetivo.map(t => normalizarTextoBusqueda(t)).join(' ');
+  if (haystack.includes(qNorm)) return true;
+
+  const sinonimosDirectos = SINONIMOS_CARRERAS_MX[qNorm];
+  if (sinonimosDirectos && sinonimosDirectos.some(alias => haystack.includes(alias))) {
+    return true;
+  }
+
+  const tokens = qNorm.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+
+  return tokens.every(tok => {
+    if (haystack.includes(tok)) return true;
+    const exactos = SINONIMOS_CARRERAS_MX[tok];
+    if (exactos && exactos.some(alias => haystack.includes(alias))) return true;
+    if (tok.length >= 4) {
+      return Object.entries(SINONIMOS_CARRERAS_MX).some(
+        ([k, aliases]) => k.startsWith(tok) && aliases.some(alias => haystack.includes(alias))
+      );
+    }
+    return false;
+  });
+}

@@ -756,7 +756,10 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
     p2.text(`#${i + 1} SECTOR`, bx + 10, yTopEmp + 6, 6.6, true, subCol);
     p2.text(`${personas.toLocaleString('es-MX')} prof.`, bx + bw - 10, yTopEmp + 6, 6.6, true, subCol, 'right');
     p2.text(`${emp.value.toFixed(1)}%`, bx + 10, yTopEmp + 19, 13.5, true, C_WHITE);
-    const nomCorto = emp.name.length > 34 ? emp.name.slice(0, 32) + '...' : emp.name;
+    const nomCorto =
+      emp.name.length > 34
+        ? `${emp.name.slice(0, 31).trimEnd()}...`
+        : emp.name;
     p2.text(nomCorto, bx + 10, yTopEmp + 38, 7.0, true, C_WHITE);
   });
 
@@ -776,7 +779,12 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
     p2.text(`#${i + 3} SECTOR`, bx + 8, yRestEmp + 6, 6.4, true, i === 0 ? C_BLUE : C_SLATE);
     p2.text(`${personas.toLocaleString('es-MX')} prof.`, bx + bw - 8, yRestEmp + 6, 6.3, false, C_SLATE, 'right');
     p2.text(`${emp.value.toFixed(1)}%`, bx + 8, yRestEmp + 18, 11.5, true, C_DARK);
-    const lines = wrapTextByChars(emp.name, ncol === 3 ? 21 : 32).slice(0, 2);
+    const maxC = ncol === 3 ? 21 : 32;
+    const allLines = wrapTextByChars(emp.name, maxC);
+    const lines = allLines.slice(0, 2);
+    if (allLines.length > 2 && lines[1]) {
+      lines[1] = lines[1].length > maxC - 3 ? `${lines[1].slice(0, maxC - 3).trimEnd()}...` : `${lines[1]}...`;
+    }
     lines.forEach((ln, li) => {
       p2.text(ln, bx + 8, yRestEmp + 34 + li * 8.5, 6.7, true, C_DARK);
     });
@@ -843,7 +851,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
 
   const rielesConfig = [
     {
-      label: 'Índice de Privilegio (Estrato Origen 1-4)',
+      label: 'Índice de Privilegio (Estrato 1-4)',
       val: d.barreras.estrato,
       media: d.barreras.mediaEstrato,
       maxDesv: Math.max(0.65, Math.abs(d.barreras.estrato - d.barreras.mediaEstrato) * 1.15),
@@ -853,7 +861,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
       suf: ' pts'
     },
     {
-      label: 'Ingreso por Redes Familiares (Nepotismo)',
+      label: 'Redes Familiares (Nepotismo)',
       val: d.barreras.nepotismo,
       media: d.barreras.mediaNepotismo,
       maxDesv: Math.max(18, Math.abs(d.barreras.nepotismo - d.barreras.mediaNepotismo) * 1.15),
@@ -863,7 +871,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
       suf: '%'
     },
     {
-      label: 'Pluriempleo (Dos o más empleos simultáneos)',
+      label: 'Pluriempleo (2+ empleos)',
       val: d.barreras.pluriempleo,
       media: d.barreras.mediaPluriempleo,
       maxDesv: Math.max(14, Math.abs(d.barreras.pluriempleo - d.barreras.mediaPluriempleo) * 1.15),
@@ -873,7 +881,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
       suf: '%'
     },
     {
-      label: 'Migración Forzada (Cambio de estado para ejercer)',
+      label: 'Migración Forzada (Desarraigo)',
       val: d.barreras.desarraigo,
       media: d.barreras.mediaDesarraigo,
       maxDesv: Math.max(10, Math.abs(d.barreras.desarraigo - d.barreras.mediaDesarraigo) * 1.15),
@@ -883,7 +891,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
       suf: '%'
     },
     {
-      label: 'Trabajo Doméstico No Remunerado (Doble Jornada)',
+      label: 'Trabajo Doméstico (Doble Jornada)',
       val: d.barreras.hrsHogar,
       media: d.barreras.mediaHrsHogar,
       maxDesv: Math.max(13, Math.abs(d.barreras.hrsHogar - d.barreras.mediaHrsHogar) * 1.15),

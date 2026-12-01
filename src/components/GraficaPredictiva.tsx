@@ -18,8 +18,19 @@ import {
   numSeguro
 } from '@/lib/dataroiEngine';
 import {
-  ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
+  ComposedChart,
+  Area,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  ReferenceArea,
+  LabelList
 } from 'recharts';
+import MicroAyuda from '@/components/MicroAyuda';
 import {
   TrendingUp, TrendingDown, Minus, Activity, Loader2, MapPin,
   Microscope, AlertCircle, Info
@@ -37,22 +48,31 @@ const formatoTickExacto5k = (valor: any) => {
   return `$${Math.round(n / 1000)}k`;
 };
 
-const CustomTooltip = ({ active, payload, label, etiquetaPesos }: any) => {
-  if (active && payload && payload.length) {
-    const itemLic = payload.find((p: any) => !String(p.name).includes('Preparatoria'));
-    const itemPrepa = payload.find((p: any) => String(p.name).includes('Preparatoria'));
+const formatoMonedaCorta = (valor: any) => {
+  const n = Number(valor) || 0;
+  return n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : `$${Math.round(n)}`;
+};
+
+const CustomTooltip = ({ active, payload, label, etiquetaPesos, esCorteParcial, ultimoAnio, mesesParcial }: any) => {
+  const entradasSerie = (payload || []).filter(
+    (p: any) => p.dataKey !== 'rangoPrima' && p.dataKey !== 'rangoDeficit'
+  );
+  if (active && entradasSerie.length) {
+    const itemLic = entradasSerie.find((p: any) => !String(p.name).includes('Preparatoria'));
+    const itemPrepa = entradasSerie.find((p: any) => String(p.name).includes('Preparatoria'));
     const valLic = Number(itemLic?.value || 0);
     const valPrepa = Number(itemPrepa?.value || 0);
     const diffMes = valLic - valPrepa;
     const primaPct = valPrepa > 0 && valLic > 0 ? Math.round((diffMes / valPrepa) * 100) : null;
+    const etiquetaAnio = esCorteParcial && Number(label) === ultimoAnio ? `${label}* (${mesesParcial})` : String(label);
 
     return (
       <div className="bg-slate-900/95 backdrop-blur-md p-3.5 border border-slate-700 shadow-2xl rounded-2xl z-50 min-w-[235px] text-white">
-        <p className="font-black text-slate-300 mb-2 border-b border-slate-700/80 pb-1.5 text-xs uppercase tracking-wider flex items-center justify-between gap-2">
-          <span>Corte ENOE {label}</span>
-          <span className="text-[10px] font-bold text-blue-400">{etiquetaPesos}</span>
+        <p className="font-black text-slate-200 mb-2 border-b border-slate-700/80 pb-1.5 text-xs uppercase tracking-wider flex items-center justify-between gap-2">
+          <span>Corte ENOE {etiquetaAnio}</span>
+          <span className="text-[11px] font-bold text-blue-300">{etiquetaPesos}</span>
         </p>
-        {payload.map((entry: any, index: number) => {
+        {entradasSerie.map((entry: any, index: number) => {
           if (entry.value == null) return null;
           const esPrepa = String(entry.name).includes('Preparatoria');
           return (
@@ -65,7 +85,7 @@ const CustomTooltip = ({ active, payload, label, etiquetaPesos }: any) => {
               <span className="flex items-center gap-2">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: entry.color || (esPrepa ? '#F59E0B' : '#2563EB') }}
+                  style={{ backgroundColor: entry.color || (esPrepa ? '#B45309' : '#2563EB') }}
                 />
                 {esPrepa ? 'Base Preparatoria:' : 'Salario Licenciatura:'}
               </span>
@@ -76,7 +96,7 @@ const CustomTooltip = ({ active, payload, label, etiquetaPesos }: any) => {
 
         {primaPct !== null && (
           <div className="mt-2 pt-2 border-t border-slate-800 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400 font-semibold">Prima Universitaria:</span>
+            <span className="text-slate-300 font-semibold">Prima Universitaria:</span>
             <span className={`font-black px-2 py-0.5 rounded-md ${
               diffMes >= 0 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-300'
             }`}>
@@ -240,7 +260,13 @@ export default function GraficaPredictiva({
     resumen,
     usandoFallbackNacional,
     muestraModeradaAviso,
-    ventanas
+    ventanas,
+    esCorteParcial,
+    mesesParcial,
+    indiceUltimoValido,
+    ultimoPuntoGrafica,
+    ultimoValorGrafica,
+    penultimoAnioParcial
   } = useMemo(() => {
     const targetSexo: CodigoGenero = modoGenero === 'hombres' ? 1 : modoGenero === 'mujeres' ? 2 : 0;
     const regNorm: RegionClave = normalizarRegion(regionActiva);
@@ -402,10 +428,21 @@ export default function GraficaPredictiva({
         if (sueldoAnio && sueldoAnio > maxValGrafica) maxValGrafica = sueldoAnio;
         if (prepaAnio && prepaAnio > maxValGrafica) maxValGrafica = prepaAnio;
 
+        const rangoPrima =
+          sueldoAnio != null && prepaAnio != null && sueldoAnio >= prepaAnio
+            ? [prepaAnio, sueldoAnio]
+            : null;
+        const rangoDeficit =
+          sueldoAnio != null && prepaAnio != null && sueldoAnio < prepaAnio
+            ? [sueldoAnio, prepaAnio]
+            : null;
+
         return {
           anio: item.anio,
           [etiquetaLinea]: sueldoAnio,
           'Base Preparatoria': prepaAnio,
+          rangoPrima,
+          rangoDeficit,
           _pob: item.pobTotal,
           _des: item.desTotal,
           _sat: item.pobConSat > 0 ? item.satProd / item.pobConSat : saturacionNacionalBase
@@ -473,6 +510,28 @@ export default function GraficaPredictiva({
       etiquetaPesosBase: metaActiva.etiqueta_pesos_base
     };
 
+    const esCorteParcial = metaActiva.ultimo_trimestre > 0 && metaActiva.ultimo_trimestre < 4;
+    const mesesParcial =
+      metaActiva.ultimo_trimestre === 1
+        ? 'Ene–Mar'
+        : metaActiva.ultimo_trimestre === 2
+          ? 'Ene–Jun'
+          : metaActiva.ultimo_trimestre === 3
+            ? 'Ene–Sep'
+            : 'Año completo';
+
+    let indiceUltimoValido = -1;
+    dataArray.forEach((d, idx) => {
+      if (d[etiquetaLinea] != null) indiceUltimoValido = idx;
+    });
+    const ultimoPuntoGrafica = indiceUltimoValido >= 0 ? dataArray[indiceUltimoValido] : null;
+    const ultimoValorGrafica =
+      ultimoPuntoGrafica && ultimoPuntoGrafica[etiquetaLinea] != null
+        ? Number(ultimoPuntoGrafica[etiquetaLinea])
+        : null;
+    const penultimoAnioParcial =
+      esCorteParcial && dataArray.length >= 2 ? dataArray[dataArray.length - 2].anio : null;
+
     return {
       chartData: dataArray,
       ticksEjeY: ticks5k,
@@ -482,7 +541,13 @@ export default function GraficaPredictiva({
       resumen: statsObj,
       usandoFallbackNacional: fallbackNacional,
       muestraModeradaAviso: pobActiva > 0 && pobActiva < 25000,
-      ventanas: v
+      ventanas: v,
+      esCorteParcial,
+      mesesParcial,
+      indiceUltimoValido,
+      ultimoPuntoGrafica,
+      ultimoValorGrafica,
+      penultimoAnioParcial
     };
   }, [rawData, regionActiva, modoGenero, benchPrepaMapActivo, metaActiva]);
 
@@ -521,8 +586,8 @@ export default function GraficaPredictiva({
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              El área sombreada azul representa la prima salarial acumulada sobre el ingreso base de bachillerato ({metaActiva.etiqueta_pesos_base}).
+            <p className="text-xs text-slate-600 mt-0.5">
+              La franja sombreada representa la prima salarial diferencial entre Licenciatura y Base Preparatoria ({metaActiva.etiqueta_pesos_base}).
             </p>
           </div>
 
@@ -550,6 +615,32 @@ export default function GraficaPredictiva({
           </div>
         </div>
 
+        {!loading && ultimoPuntoGrafica && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50/80 border border-blue-200/80 text-slate-900">
+              <span className="font-bold text-blue-800">
+                Último dato ({esCorteParcial && Number(ultimoPuntoGrafica.anio) === metaActiva.ultimo_anio ? `${ultimoPuntoGrafica.anio}*` : ultimoPuntoGrafica.anio}):
+              </span>
+              <strong className="font-black text-slate-950">
+                {formatoMoneda(ultimoValorGrafica ?? resumen.sueldoActivo)}/mes
+              </strong>
+              <span className={`font-black px-2 py-0.5 rounded-md text-[11px] ${
+                resumen.premioVsPrepaPct >= 0
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : 'bg-rose-100 text-rose-800'
+              }`}>
+                {resumen.premioVsPrepaPct >= 0 ? `+${resumen.premioVsPrepaPct}%` : `${resumen.premioVsPrepaPct}%`} vs. Prepa
+              </span>
+            </div>
+
+            {esCorteParcial && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">
+                <span>{metaActiva.ultimo_anio}* ({mesesParcial} · Corte parcial)</span>
+              </span>
+            )}
+          </div>
+        )}
+
         {usandoFallbackNacional && !loading && (
           <div className="mb-3 flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-600">
             <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
@@ -570,23 +661,37 @@ export default function GraficaPredictiva({
 
         {chartData.length > 0 && !loading ? (
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartData} margin={{ top: 12, right: 18, left: 2, bottom: 5 }}>
+            <ComposedChart data={chartData} margin={{ top: 24, right: 20, left: 2, bottom: 5 }}>
               <defs>
                 <linearGradient id="gradienteSalarioLic" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2563EB" stopOpacity={0.28} />
-                  <stop offset="65%" stopColor="#3B82F6" stopOpacity={0.08} />
-                  <stop offset="100%" stopColor="#60A5FA" stopOpacity={0.0} />
+                  <stop offset="0%" stopColor="#2563EB" stopOpacity={0.26} />
+                  <stop offset="100%" stopColor="#3B82F6" stopOpacity={0.08} />
                 </linearGradient>
                 <filter id="sombraCurvaLic" x="-10%" y="-10%" width="120%" height="130%">
-                  <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#2563EB" floodOpacity="0.22" />
+                  <feDropShadow dx="0" dy="3" stdDeviation="3.5" floodColor="#2563EB" floodOpacity="0.20" />
                 </filter>
               </defs>
 
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+
+              {esCorteParcial && penultimoAnioParcial !== null && (
+                <ReferenceArea
+                  x1={penultimoAnioParcial}
+                  x2={metaActiva.ultimo_anio}
+                  fill="#F1F5F9"
+                  fillOpacity={0.85}
+                  stroke="#CBD5E1"
+                  strokeDasharray="3 3"
+                />
+              )}
+
               <XAxis
                 dataKey="anio"
                 minTickGap={15}
-                tick={{ fill: '#475569', fontSize: 12, fontWeight: 700 }}
+                tickFormatter={(val) =>
+                  esCorteParcial && Number(val) === metaActiva.ultimo_anio ? `${val}*` : String(val)
+                }
+                tick={{ fill: '#334155', fontSize: 12, fontWeight: 700 }}
                 tickLine={false}
                 axisLine={false}
                 dy={8}
@@ -596,38 +701,88 @@ export default function GraficaPredictiva({
                 ticks={ticksEjeY}
                 tickFormatter={formatoTickExacto5k}
                 width={46}
-                tick={{ fill: '#64748B', fontSize: 12, fontWeight: 600 }}
+                tick={{ fill: '#475569', fontSize: 12, fontWeight: 600 }}
                 tickLine={false}
                 axisLine={false}
               />
               <Tooltip
-                content={<CustomTooltip etiquetaPesos={metaActiva.etiqueta_pesos_base} />}
+                content={
+                  <CustomTooltip
+                    etiquetaPesos={metaActiva.etiqueta_pesos_base}
+                    esCorteParcial={esCorteParcial}
+                    ultimoAnio={metaActiva.ultimo_anio}
+                    mesesParcial={mesesParcial}
+                  />
+                }
                 cursor={{ stroke: '#94A3B8', strokeWidth: 1.5, strokeDasharray: '4 4' }}
               />
               <Legend wrapperStyle={{ paddingTop: '12px', fontSize: '12px', fontWeight: 700 }} />
 
               <Area
                 type="monotone"
+                dataKey="rangoPrima"
+                stroke="none"
+                fill="url(#gradienteSalarioLic)"
+                fillOpacity={1}
+                legendType="none"
+                tooltipType="none"
+                isAnimationActive={false}
+                connectNulls={false}
+              />
+
+              <Area
+                type="monotone"
+                dataKey="rangoDeficit"
+                stroke="none"
+                fill="rgba(225, 29, 72, 0.14)"
+                fillOpacity={1}
+                legendType="none"
+                tooltipType="none"
+                isAnimationActive={false}
+                connectNulls={false}
+              />
+
+              <Line
+                type="monotone"
                 dataKey={nombreLineaActiva}
                 stroke="#2563EB"
                 strokeWidth={3.5}
-                fillOpacity={1}
-                fill="url(#gradienteSalarioLic)"
                 filter="url(#sombraCurvaLic)"
                 dot={{ r: 4.5, strokeWidth: 2.2, stroke: '#2563EB', fill: '#FFFFFF' }}
                 activeDot={{ r: 7, stroke: '#FFFFFF', strokeWidth: 2.5, fill: '#2563EB' }}
                 name={nombreLineaActiva}
                 connectNulls
-              />
+              >
+                <LabelList
+                  dataKey={nombreLineaActiva}
+                  content={(props: any) => {
+                    if (props.index !== indiceUltimoValido || props.value == null) return null;
+                    const xPos = Number(props.x || 0);
+                    const yPos = Math.max(14, Number(props.y || 0) - 10);
+                    return (
+                      <text
+                        x={xPos}
+                        y={yPos}
+                        textAnchor="end"
+                        fill="#1E3A8A"
+                        fontSize={11}
+                        fontWeight={800}
+                      >
+                        {formatoMonedaCorta(props.value)}
+                      </text>
+                    );
+                  }}
+                />
+              </Line>
 
               <Line
                 type="monotone"
                 dataKey="Base Preparatoria"
-                stroke="#F59E0B"
+                stroke="#B45309"
                 strokeWidth={2.5}
                 strokeDasharray="6 4"
-                dot={{ r: 3.5, strokeWidth: 1.8, stroke: '#D97706', fill: '#FEF3C7' }}
-                activeDot={{ r: 5.5, stroke: '#FFFFFF', strokeWidth: 2, fill: '#F59E0B' }}
+                dot={{ r: 3.5, strokeWidth: 1.8, stroke: '#B45309', fill: '#FEF3C7' }}
+                activeDot={{ r: 5.5, stroke: '#FFFFFF', strokeWidth: 2, fill: '#B45309' }}
                 name={`Base Preparatoria (Real ${ventanas.rangoTexto})`}
                 connectNulls={false}
               />
@@ -635,22 +790,27 @@ export default function GraficaPredictiva({
           </ResponsiveContainer>
         ) : (
           !loading && (
-            <div className="h-full flex flex-col items-center justify-center text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300 p-6 text-center">
-              <AlertCircle className="w-8 h-8 text-slate-400 mb-2" />
+            <div className="h-full flex flex-col items-center justify-center text-slate-600 bg-slate-50 rounded-xl border border-dashed border-slate-300 p-6 text-center">
+              <AlertCircle className="w-8 h-8 text-slate-500 mb-2" />
               <p className="text-sm font-semibold text-slate-700">Sin registros salariales para este filtro</p>
             </div>
           )
         )}
       </div>
 
-      <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+      <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
         <span className="flex items-center gap-1.5">
-          <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          {muestraModeradaAviso
-            ? 'Nota: Carrera de nicho (< 25,000 ocupados); trayectoria estabilizada actuarialmente desde el ETL.'
-            : 'Series deflactadas a pesos constantes mediante el Índice Nacional de Precios al Consumidor (INPC).'}
+          <Info className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
+          <span>
+            {muestraModeradaAviso
+              ? 'Nota: Carrera de nicho (< 25,000 ocupados); trayectoria suavizada estadísticamente para evitar saltos por muestra pequeña.'
+              : 'Series ajustadas por inflación a pesos constantes mediante el Índice Nacional de Precios al Consumidor (INPC).'}
+          </span>
+          <MicroAyuda termino="inpc" />
         </span>
-        <span>Consolidado actual: Cierre {ventanas.cierreTexto} ({metaActiva.etiqueta_corte})</span>
+        <span className="font-semibold text-slate-700">
+          Consolidado actual: Cierre {ventanas.cierreTexto} ({metaActiva.etiqueta_corte})
+        </span>
       </div>
     </div>
   );
