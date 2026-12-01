@@ -16,6 +16,7 @@ import {
   EVENTO_DATOS_ACTUALIZADOS,
   PREPA_FALLBACK_EMERGENCIA
 } from '@/lib/dataroiEngine';
+import MicroAyuda from '@/components/MicroAyuda';
 import {
   Search, Microscope, ShieldCheck, ChevronRight,
   TrendingUp, TrendingDown, Minus, Activity, Download, Share2, Check,
@@ -367,12 +368,12 @@ export default function DirectorioClient({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 shrink-0 text-xs">
-            <div className="bg-slate-800/90 p-3.5 rounded-2xl border border-slate-700/80">
+            <div className="bg-slate-800/90 p-3.5 rounded-2xl border border-slate-700/80 min-w-0">
               <span className="text-slate-400 font-bold uppercase text-[10px] block">Media Licenciatura</span>
-              <strong className="text-lg font-black text-emerald-400 mt-0.5 block">
+              <strong className="text-base sm:text-lg font-black text-emerald-400 mt-0.5 block whitespace-nowrap">
                 {formatoMoneda(mediaSalarialCatalogo)}/mes
               </strong>
-              <span className="text-[10px] text-slate-400">vs. {formatoMoneda(sueldoPrepaNacional)} Prepa</span>
+              <span className="text-[10px] text-slate-400 block truncate">vs. {formatoMoneda(sueldoPrepaNacional)} Prepa</span>
             </div>
 
             <div className="bg-slate-800/90 p-3.5 rounded-2xl border border-slate-700/80">
@@ -479,7 +480,12 @@ export default function DirectorioClient({
 
       {/* CONTADOR Y LEYENDA DEL SEMÁFORO DATAROI */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 font-bold px-1">
-        <span aria-live="polite">Mostrando {carrerasFiltradas.length} de {directorio.length} carreras certificadas</span>
+        <span aria-live="polite" className="inline-flex flex-wrap items-center gap-1.5">
+          Mostrando {carrerasFiltradas.length} de {directorio.length} carreras certificadas
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 ml-1">
+            · PEA <MicroAyuda termino="pea" /> · Saturación <MicroAyuda termino="saturacion" />
+          </span>
+        </span>
         <div className="flex flex-wrap items-center gap-3 text-[11px]">
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" aria-hidden="true" />
@@ -675,6 +681,11 @@ export default function DirectorioClient({
           </button>
         </div>
       )}
+
+      <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-500 leading-relaxed">
+        <strong className="text-slate-700 font-extrabold">Nota metodológica ({etiquetaCorte}):</strong>{' '}
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes). El salario consolidado pondera los dos últimos años de cierre (<code className="text-slate-700">2025–2026</code>, con <code className="text-slate-700">2026</code> parcial <code className="text-slate-700">Q1–Q2</code>). El indicador <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo de formación CMPE.
+      </footer>
     </div>
   );
 }

@@ -414,7 +414,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
     ? `  |  Calificación DataROI: ${Math.round(d.scoreDataROI)}/100 (${d.etiquetaScoreDataROI || 'Auditada'}${d.lugarScoreRegion ? ` · ${d.lugarScoreRegion}` : ''})`
     : '';
   p1.text(
-    `Región: ${d.regionNombre}  |  Perfil: ${d.perfilEtiqueta}  |  Muestra: ${d.nEncuestados} enc.  |  Riesgo IA: ${d.riesgoIA}%${scoreTxtHeader}`,
+    `Región: ${d.regionNombre}  |  Perfil: ${d.perfilEtiqueta}  |  Muestra: ${d.nEncuestados} enc.  |  Blindaje IA: ${100 - d.riesgoIA}% (Riesgo ${d.riesgoIA}%)${scoreTxtHeader}`,
     38,
     54,
     7.9,
@@ -930,7 +930,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
 
   const modW = 175;
   p2.roundedRect(446, 514, modW, 46, 7, C_BG, C_BORDER, 0.6);
-  p2.text('TRABAJO REMOTO (HOME OFFICE)', 454, 521, 6.8, true, C_BLUE);
+  p2.text('TRABAJO DESDE CASA (ENOE)', 454, 521, 6.8, true, C_BLUE);
   p2.text(`${d.barreras.homeOffice.toFixed(1)}%`, 613, 520, 8.5, true, C_DARK, 'right');
   p2.roundedRect(454, 533, 159, 6, 3, C_WHITE, C_BORDER, 0.4);
   p2.roundedRect(454, 533, (159 * Math.min(maxEscalaHO, d.barreras.homeOffice)) / maxEscalaHO, 6, 3, C_BLUE);
@@ -959,6 +959,7 @@ export interface ComparativaVersusPDFPayload {
   carreras: {
     cve_carrera: string;
     nombre_carrera: string;
+    sinMuestraContexto?: boolean;
     scoreDataROI?: number;
     sueldo_esperado: number;
     premioVsPrepaPct: number;
@@ -1000,16 +1001,20 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
     lines.forEach((ln, li) => {
       p.text(ln, 54, yLeg + 7 + li * 9.5, 7.3, true, C_DARK);
     });
-    const txtScore = c.scoreDataROI != null ? ` · Score: ${Math.round(c.scoreDataROI)}/100` : '';
-    const primaEnt = Math.round(c.premioVsPrepaPct);
-    p.text(
-      `${fmtMoney(c.sueldo_esperado)}/mes (${primaEnt >= 0 ? `+${primaEnt}%` : `${primaEnt}%`})${txtScore}`,
-      54,
-      yLeg + 30,
-      6.7,
-      true,
-      coloresRGB[idx]
-    );
+    if (c.sinMuestraContexto) {
+      p.text('Sin muestra en esta región', 54, yLeg + 30, 6.7, true, C_AMBER);
+    } else {
+      const txtScore = c.scoreDataROI != null ? ` · Score: ${Math.round(c.scoreDataROI)}/100` : '';
+      const primaEnt = Math.round(c.premioVsPrepaPct);
+      p.text(
+        `${fmtMoney(c.sueldo_esperado)}/mes (${primaEnt >= 0 ? `+${primaEnt}%` : `${primaEnt}%`})${txtScore}`,
+        54,
+        yLeg + 30,
+        6.7,
+        true,
+        coloresRGB[idx]
+      );
+    }
     yLeg += 52;
   });
 
@@ -1035,7 +1040,11 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
     p.text(eje, lx, ly, 6.7, true, C_DARK, al);
   });
 
-  v.carreras.forEach((c, idx) => {
+  const carrerasValidasRadar = v.carreras
+    .map((c, idx) => ({ c, idx }))
+    .filter(({ c }) => !c.sinMuestraContexto);
+
+  carrerasValidasRadar.forEach(({ c, idx }) => {
     const pts = ejes.map((eje, i) => {
       const ang = -Math.PI / 2 + i * (Math.PI / 3);
       const val = Math.max(12, Math.min(100, Number(c.pilaresRadar?.[eje] ?? 50)));
@@ -1044,6 +1053,12 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
     });
     p.polygon(pts, coloresRGB[idx], 2.0, idx === 2, coloresRGB[idx], 'GS_Alpha15');
   });
+
+  if (carrerasValidasRadar.length === 0) {
+    p.text('Sin muestra válida en esta región', cx, cy - 3, 6.8, true, C_AMBER, 'center');
+  } else if (carrerasValidasRadar.length < v.carreras.length) {
+    p.text('* Se omiten carreras sin muestra', cx, 255, 6.2, true, C_AMBER, 'center');
+  }
 
   p.roundedRect(462, 72, 356, 195, 10, C_WHITE, C_BORDER);
   p.text('COMPARATIVA SALARIAL EN LAS 5 MACRO-REGIONES', 474, 82, 9, true, C_DARK);
@@ -1192,13 +1207,17 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
     if (rIdx % 2 === 1) {
       p.rect(24, yRow, 794, rowH, C_BG);
     }
-    const validos = f.vals.filter(val => val < f.invalido);
+    const validos = f.vals.filter((val, idx) => !v.carreras[idx]?.sinMuestraContexto && val < f.invalido);
     const mejor = validos.length > 0 ? (f.mejorAlto ? Math.max(...validos) : Math.min(...validos)) : null;
 
     p.text(f.label, 34, yRow + 6, 7.6, true, C_DARK);
 
     f.vals.forEach((val, cIdx) => {
       const xCol = 24 + colIndW + cIdx * colCarW;
+      if (v.carreras[cIdx]?.sinMuestraContexto) {
+        p.text('Sin muestra en esta región', xCol + 10, yRow + 6, 7.2, true, C_AMBER);
+        return;
+      }
       const esGanador = mejor !== null && val === mejor && val < f.invalido;
       if (esGanador) {
         p.roundedRect(xCol + 2, yRow + 1.5, colCarW - 4, rowH - 3, 4, C_EMERALD_LIGHT, C_EMERALD, 0.5);
@@ -1215,7 +1234,14 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
   p.text('Sector Empleador Principal', 34, yRow + 7, 7.6, true, C_DARK);
   v.carreras.forEach((c, cIdx) => {
     const xCol = 24 + colIndW + cIdx * colCarW;
-    p.text(c.sectorPrincipal, xCol + 10, yRow + 7, 7.6, true, C_DARK);
+    p.text(
+      c.sinMuestraContexto ? 'Sin muestra en esta región' : c.sectorPrincipal,
+      xCol + 10,
+      yRow + 7,
+      7.4,
+      true,
+      c.sinMuestraContexto ? C_AMBER : C_DARK
+    );
   });
 
   buildAndDownloadPdfDocument([p], v.nombreArchivo);

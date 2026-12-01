@@ -28,6 +28,7 @@ import {
   obtenerCapExDinamico,
   calcularAniosRetornoDinamico,
   calcularPercentil,
+  calcularIndicadoresSatelite,
   numSeguro
 } from '@/lib/dataroiEngine';
 import {
@@ -170,7 +171,7 @@ const PREFERENCIAS = [
   { id: 'formalidad', label: 'Empleo de Calidad (OIT)', corto: 'Calidad OIT', icon: <ShieldCheck className="w-4 h-4" />, desc: 'Salir de la informalidad: contrato escrito y fondo de retiro AFORE.' },
   { id: 'corporativo', label: 'Mundo Corporativo', corto: 'Corporativo', icon: <Building className="w-4 h-4" />, desc: 'Alta inserción en grandes empresas y corporativos transnacionales.' },
   { id: 'emprendimiento', label: 'Independencia y PYME', corto: 'Independiente', icon: <Sparkles className="w-4 h-4" />, desc: 'Ideal para consultorio propio, despacho, agencia o autoempleo.' },
-  { id: 'remoto', label: 'Trabajo Remoto', corto: 'Home Office', icon: <Home className="w-4 h-4" />, desc: 'Alta tasa comprobada de teletrabajo profesional y digital.' },
+  { id: 'remoto', label: 'Trabajo desde casa (ENOE)', corto: 'Desde casa', icon: <Home className="w-4 h-4" />, desc: 'Observado en domicilio en la ENOE; no incluye esquemas híbridos corporativos.' },
   { id: 'movilidad', label: 'Movilidad Social', corto: 'Meritocracia', icon: <Scale className="w-4 h-4" />, desc: 'Contratación sin nepotismo, apertura socioeconómica y salto salarial.' },
   { id: 'equidad', label: 'Equidad Laboral', corto: 'Equidad', icon: <CheckCircle2 className="w-4 h-4" />, desc: 'Paridad salarial de género y cobertura de licencia parental.' },
   { id: 'ia', label: 'Blindaje ante IA', corto: 'Blindaje IA', icon: <ShieldAlert className="w-4 h-4" />, desc: 'Baja exposición al reemplazo por Inteligencia Artificial.' },
@@ -804,43 +805,38 @@ export default function DescubridorClient({
       const pPyme = numSeguro(p.pct_pyme, 0);
       const pCorp = numSeguro(p.pct_corp, 0);
       const pHomeOffice = numSeguro(p.pct_home_office, 0);
+      const sueldoEsp = numSeguro(p.sueldo_esperado, 0);
 
-      const tasaCalidadOIT = Number((((Math.min(pContrato, pAfore) * 0.70 + pContrato * 0.30) * (1 - pPluri / 200))).toFixed(1));
+      const ind = calcularIndicadoresSatelite({
+        sat: p,
+        sueldoMensual: sueldoEsp,
+        sueldoPrepa: sueldoPrepaBase,
+        mediaEstratoContexto: mediaEstratoReg,
+        mediaNepotismoContexto: mediaNepotismoReg
+      });
+
+      const tasaCalidadOIT = ind.calidadOitPct;
       const rawFormalidad = tasaCalidadOIT + pSgmm * 0.001;
-      const tasaFormalidadTotal = Number((pContrato * 0.45 + pAguinaldo * 0.30 + pAfore * 0.25).toFixed(1));
+      const tasaFormalidadTotal = ind.formalidadTotalPct;
 
       const rawCorporativo = pCorp + pSgmm * 0.001;
       const sumaIndepPyme = Number((pMicro + pPyme).toFixed(1));
       const rawEmprendimiento = sumaIndepPyme + pMicro * 0.001;
       const rawRemoto = pHomeOffice;
-
-      const nep = numSeguro(p.pct_nepotismo, mediaNepotismoReg);
-      const privRaw = numSeguro(p.indice_privilegio, mediaEstratoReg);
-      const diffEst = privRaw - mediaEstratoReg;
-      const penalizacionElitismo = diffEst > 0.05 ? (diffEst - 0.05) * 110 : diffEst * 35;
-      const inclusionOrigen = Math.max(15, Math.min(92, 70 - penalizacionElitismo));
-      const aperturaContratacion = Math.max(10, Math.min(95, 100 - (nep + numSeguro(p.pct_sindicato, 15) * 0.22)));
-      const sueldoEsp = numSeguro(p.sueldo_esperado, 0);
-      const saltoSalarialScore = sueldoPrepaBase > 0
-        ? Math.max(0, Math.min(100, ((sueldoEsp - sueldoPrepaBase) / sueldoPrepaBase) * 100))
-        : 40;
-      const impulsoAscenso = saltoSalarialScore * 0.45 + tasaCalidadOIT * 0.35 + Math.min(100, pCorp * 2.2 + pPyme * 0.6) * 0.20;
-      const rawMovilidad = Math.max(12, Math.min(96, aperturaContratacion * 0.40 + impulsoAscenso * 0.35 + inclusionOrigen * 0.25));
+      const rawMovilidad = ind.meritocraciaPct;
 
       const materno = numSeguro(p.pct_materno ?? p.pct_materno_estructural, 23);
       const brechaSal = numSeguro(p.brecha_salarial_pct, 12);
       const paridadSalarialPct = Math.max(60, Math.round(100 - brechaSal));
       const rawEquidad = materno * 0.50 + paridadSalarialPct * 0.50;
 
-      const rawIA = Math.max(0, 100 - numSeguro(p.riesgo_ia_score, 40));
-      const pctEmpleoUnico = Number(Math.max(0, 100 - pPluri).toFixed(1));
-      const pctArraigoLocal = Number(Math.max(0, 100 - pDesarr).toFixed(1));
+      const rawIA = ind.blindajeIAPct;
+      const pctEmpleoUnico = ind.pctEmpleoUnico;
+      const pctArraigoLocal = ind.pctArraigoLocal;
       const rawBalance = Math.max(0, 100 - pPluri * 5.0) * 0.55 + Math.max(0, 100 - pDesarr * 6.5) * 0.45;
       const rawPublico = numSeguro(p.pct_gobierno, 0) * 0.65 + numSeguro(p.pct_sindicato, 0) * 0.35;
 
-      const premioVsPrepaPct = sueldoPrepaBase > 0 && sueldoEsp > 0
-        ? Number((((sueldoEsp - sueldoPrepaBase) / sueldoPrepaBase) * 100).toFixed(1))
-        : 0;
+      const premioVsPrepaPct = ind.primaPrepaPct;
 
       const evalUniversal = calcularScoreDataROIUniversal({
         Prima_vs_Prepa_Pct: premioVsPrepaPct,
@@ -848,7 +844,7 @@ export default function DescubridorClient({
         Saturacion_ANUIES_Pct: Math.round(saturacion),
         Empleo_Calidad_OIT_Pct: tasaCalidadOIT,
         Formalidad_Total_Pct: tasaFormalidadTotal,
-        Meritocracia_Pct: Number(rawMovilidad.toFixed(1)),
+        Meritocracia_Pct: rawMovilidad,
         Blindaje_IA_Pct: rawIA,
         Tendencia_Codigo: p.tendencia_codigo || carrera.tendencia_codigo || 'estable',
         Empleo_Unico_Pct: pctEmpleoUnico,
@@ -962,7 +958,7 @@ export default function DescubridorClient({
         formalidad: `${Math.round(carrera.tasaCalidadOIT)}% con Empleo de Calidad OIT`,
         corporativo: `${numSeguro(p.pct_corp, 0).toFixed(1)}% en Grandes Corporativos`,
         emprendimiento: `${(numSeguro(p.pct_micro, 0) + numSeguro(p.pct_pyme, 0)).toFixed(1)}% en Independiente y PYME`,
-        remoto: `${numSeguro(p.pct_home_office, 0).toFixed(1)}% en modalidad Home Office`,
+        remoto: `${numSeguro(p.pct_home_office, 0).toFixed(1)}% en domicilio (ENOE)`,
         movilidad: `${Math.round(carrera.crudos.movilidad)}% Mérito (${sinContactosPct}% Sin Contactos · Estrato ${numSeguro(p.indice_privilegio, 2.80).toFixed(2)})`,
         equidad: `${carrera.paridadSalarialPct}% Paridad Salarial · ${numSeguro(p.pct_materno ?? p.pct_materno_estructural, 23).toFixed(0)}% Lic. Parental`,
         ia: `${(100 - numSeguro(p.riesgo_ia_score, 40)).toFixed(0)}% Blindaje Humano ante IA`,
@@ -970,7 +966,7 @@ export default function DescubridorClient({
         publico: `${numSeguro(p.pct_gobierno, 0).toFixed(1)}% Gobierno · ${numSeguro(p.pct_sindicato, 0).toFixed(1)}% Sindicato`,
         pilar_retorno: `${formatoMoneda(carrera.sueldo_esperado)}/mes (${Math.round(carrera.premioVsPrepaPct) >= 0 ? `+${Math.round(carrera.premioVsPrepaPct)}%` : `${Math.round(carrera.premioVsPrepaPct)}%`} vs. Prepa)`,
         pilar_empleo: `Desempleo ${numSeguro(p.tasa_desempleo, 0).toFixed(1)}% · Saturación ${numSeguro(p.indice_saturacion_pct, 100)}%`,
-        pilar_calidad: `${Math.round(carrera.tasaCalidadOIT)}% Calidad OIT (${Math.round(carrera.tasaFormalidadTotal)}% Formalidad)`,
+        pilar_calidad: `${Math.round(carrera.tasaCalidadOIT)}% Calidad OIT (${Math.round(carrera.tasaFormalidadTotal)}% Formalidad Contractual)`,
         pilar_merito: `${Math.round(carrera.crudos.movilidad)}% Mérito (${sinContactosPct}% Sin Contactos)`,
         pilar_futuro: `${(100 - numSeguro(p.riesgo_ia_score, 40)).toFixed(0)}% Blindaje IA · ${tendTexto}`,
         pilar_estabilidad: `${Math.round(carrera.pctEmpleoUnico)}% Empleo Único · ${Math.round(carrera.pctArraigoLocal)}% Arraigo`
@@ -981,7 +977,7 @@ export default function DescubridorClient({
         formalidad: `${carrera.tasaCalidadOIT}% Calidad OIT`,
         corporativo: `${numSeguro(p.pct_corp, 0).toFixed(1)}% Corp`,
         emprendimiento: `${(numSeguro(p.pct_micro, 0) + numSeguro(p.pct_pyme, 0)).toFixed(1)}% Indep+PYME`,
-        remoto: `${numSeguro(p.pct_home_office, 0).toFixed(1)}% Home Office`,
+        remoto: `${numSeguro(p.pct_home_office, 0).toFixed(1)}% Desde casa (ENOE)`,
         movilidad: `${carrera.crudos.movilidad.toFixed(1)}% Mérito`,
         equidad: `${carrera.paridadSalarialPct}% Paridad / ${numSeguro(p.pct_materno ?? p.pct_materno_estructural, 23).toFixed(0)}% Parental`,
         ia: `${(100 - numSeguro(p.riesgo_ia_score, 40)).toFixed(0)}% Blindaje IA`,
@@ -1344,7 +1340,7 @@ export default function DescubridorClient({
   const totalPasosWizardDinamico = modoEvaluacion === 'calificacion' && pasoWizard <= 3 ? 3 : 4;
 
   return (
-    <div className={`max-w-6xl mx-auto ${carrerasEnVersus.length > 0 ? 'pb-40' : 'pb-20'}`}>
+    <div className={`max-w-6xl mx-auto ${carrerasEnVersus.length > 0 ? 'pb-48 sm:pb-40' : 'pb-20'}`}>
       
       {/* CABECERA CONECTADA CON LA BARRA SUPERIOR GLOBAL */}
       <div className="no-print mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -1638,7 +1634,7 @@ export default function DescubridorClient({
                       Descubridor por Afinidad Personal (Tus 5 Prioridades)
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      En el siguiente paso fijarás tu meta salarial mínima y elegirás de <strong>1 a 5 prioridades</strong> específicas (ej. <em>Trabajo Remoto</em>, <em>Sector Público</em>, <em>Independencia</em> o <em>Corporativo</em>) para encontrar las carreras que mejor se adaptan a ti.
+                      En el siguiente paso fijarás tu meta salarial mínima y elegirás de <strong>1 a 5 prioridades</strong> específicas (ej. <em>Trabajo desde casa (ENOE)</em>, <em>Sector Público</em>, <em>Independencia</em> o <em>Corporativo</em>) para encontrar las carreras que mejor se adaptan a ti.
                     </p>
                   </div>
                   <div className="mt-5 pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs font-bold text-blue-700">
@@ -2275,8 +2271,8 @@ export default function DescubridorClient({
       {tieneResultadosActivos && modoVistaFiltros !== 'wizard' && (
         <div className="animate-in fade-in duration-200">
           
-          <div className="flex flex-col md:flex-row md:items-center justify-between mb-5 gap-4">
-            <div>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-5 gap-4">
+            <div className="min-w-0">
               <h2 className="text-xl md:text-2xl font-black text-slate-900 flex items-center gap-2">
                 {modoEvaluacion === 'calificacion' ? (
                   <>
@@ -2297,7 +2293,7 @@ export default function DescubridorClient({
               </p>
             </div>
 
-            <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
+            <div className="no-print flex flex-wrap items-center gap-2 min-w-0">
               <button
                 onClick={compartirRankingLink}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
@@ -2328,13 +2324,13 @@ export default function DescubridorClient({
                 Evaluando <strong>{totalFiltradas}</strong> carreras
               </span>
 
-              <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
+              <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs min-w-0 max-w-full">
                 <ArrowUpDown className="w-4 h-4 text-blue-600 shrink-0" aria-hidden="true" />
                 <select
                   aria-label="Criterio de ordenamiento del ranking"
                   value={orden}
                   onChange={(e) => setOrden(e.target.value as CriterioOrden)}
-                  className="bg-transparent border-none text-xs md:text-sm font-bold text-slate-800 focus:ring-0 cursor-pointer outline-none pr-2"
+                  className="bg-transparent border-none text-xs md:text-sm font-bold text-slate-800 focus:ring-0 cursor-pointer outline-none pr-2 min-w-0 max-w-full truncate"
                 >
                   <option value="principal_desc">
                     {modoEvaluacion === 'calificacion' ? 'Mayor Calificación DataROI (Top)' : 'Mayor Afinidad Personal (Top)'}

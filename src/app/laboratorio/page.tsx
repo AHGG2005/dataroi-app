@@ -41,6 +41,7 @@ import {
   padCve,
   numSeguro
 } from '@/lib/dataroiEngine';
+import MicroAyuda from '@/components/MicroAyuda';
 import {
   ScatterChart, Scatter, XAxis, YAxis, ZAxis, CartesianGrid,
   Tooltip as RechartsTooltip, ResponsiveContainer, ReferenceLine, Cell
@@ -74,7 +75,7 @@ const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'sueldo_mensual', nombre: 'Salario Mensual Consolidado (MXN)', corto: 'Salario Mensual', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en microdatos ENOE (pesos constantes del corte activo).' },
   { id: 'prima_prepa_pct', nombre: 'Prima Salarial vs. Preparatoria (%)', corto: 'Prima vs. Prepa', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Diferencial porcentual del salario universitario sobre el sueldo base de bachillerato en la región.' },
   { id: 'calidad_oit_pct', nombre: 'Empleo de Calidad Estándar OIT (%)', corto: 'Calidad OIT', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados con contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
-  { id: 'formalidad_pct', nombre: 'Formalidad Laboral Total (%)', corto: 'Formalidad Total', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Índice compuesto de cobertura formal (contrato escrito, aguinaldo de ley y AFORE).' },
+  { id: 'formalidad_pct', nombre: 'Formalidad Contractual Compuesta (%)', corto: 'Formalidad Comp.', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Índice compuesto de contrato escrito, aguinaldo de ley y AFORE (distinto de la TIL1 oficial del INEGI).' },
   { id: 'tasa_desempleo', nombre: 'Tasa de Desempleo Abierto (%)', corto: 'Desempleo Abierto', unidad: '%', mejorAlto: false, pasoInterpretacion: 1, descripcion: 'Porcentaje de la PEA universitaria activa que se encuentra desocupada buscando trabajo.' },
   { id: 'saturacion_pct', nombre: 'Índice de Saturación ANUIES (%)', corto: 'Saturación ANUIES', unidad: '%', mejorAlto: false, pasoInterpretacion: 20, descripcion: 'Presión de egresados frente a las plazas laborales disponibles en el mercado.' },
   { id: 'riesgo_ia_score', nombre: 'Riesgo de Automatización por IA (%)', corto: 'Riesgo IA', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Porcentaje de tareas de la profesión susceptibles de reemplazo algorítmico.' },
@@ -91,7 +92,7 @@ const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'pct_pyme', nombre: 'Inserción en Sector PYME (%)', corto: 'Sector PYME', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que ejerce en pequeñas y medianas empresas (6 a 100 empleados).' },
   { id: 'pct_micro', nombre: 'Práctica Independiente y Microempresa (%)', corto: 'Independiente / Micro', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje en consultorio propio, despacho independiente, freelance o microempresa.' },
   { id: 'pct_gobierno', nombre: 'Administración Pública y Gobierno (%)', corto: 'Sector Gobierno', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que labora en instituciones gubernamentales y sector público.' },
-  { id: 'pct_home_office', nombre: 'Trabajo Remoto / Home Office (%)', corto: 'Home Office', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje comprobado que ejerce en modalidad remota o teletrabajo.' },
+  { id: 'pct_home_office', nombre: 'Trabajo desde casa (ENOE) (%)', corto: 'Desde casa (ENOE)', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje observado que trabaja desde su domicilio en la ENOE; no incluye esquemas híbridos corporativos.' },
   { id: 'pct_pluriempleo', nombre: 'Tasa de Pluriempleo / Segundo Trabajo (%)', corto: 'Pluriempleo', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que requiere tener dos o más empleos simultáneos.' },
   { id: 'pct_desarraigo', nombre: 'Migración Forzada / Desarraigo (%)', corto: 'Desarraigo', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que tuvo que emigrar de su entidad federativa para poder ejercer.' },
   { id: 'hrs_hogar', nombre: 'Trabajo Doméstico No Remunerado (Hrs/sem)', corto: 'Hrs. Hogar', unidad: 'hrs', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Horas semanales dedicadas a labores domésticas y de cuidado no remuneradas.' }
@@ -103,7 +104,7 @@ const PRESETS_CORRELACION = [
   { label: '🏥 SGMM vs. Salario', x: 'pct_sgmm', y: 'sueldo_mensual' },
   { label: '🤝 Nepotismo vs. OIT', x: 'pct_nepotismo', y: 'calidad_oit_pct' },
   { label: '📈 Saturación vs. Desemp.', x: 'saturacion_pct', y: 'tasa_desempleo' },
-  { label: '🏠 Remoto vs. Salario', x: 'pct_home_office', y: 'sueldo_mensual' }
+  { label: '🏠 Desde casa vs. Salario', x: 'pct_home_office', y: 'sueldo_mensual' }
 ];
 
 const formatoMoneda = (valor: number) =>
@@ -428,7 +429,7 @@ function LaboratorioContenido() {
 
       const sumaPea = loteEmp.reduce((a, b) => a + numSeguro(b.poblacion_activa_total, 0), 0);
       const sumaDes = loteEmp.reduce((a, b) => a + numSeguro(b.desempleados_reales, 0), 0);
-      const tasaDesempleo = sumaPea > 0 ? Number(Math.max(0.8, (sumaDes / sumaPea) * 100).toFixed(1)) : 3.2;
+      const tasaDesempleo = sumaPea > 0 ? Number(Math.max(0, (sumaDes / sumaPea) * 100).toFixed(1)) : 3.2;
 
       const filaRec =
         serieCelda.find(r => Number(r.anio) === vDefault.anioMax) ||
@@ -931,6 +932,17 @@ function LaboratorioContenido() {
         </div>
 
         {/* CINTA DE CENSO DEMOGRÁFICO Y BRECHAS ESTRUCTURALES EN VIVO */}
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3.5 pt-3.5 border-t border-slate-800/90 text-xs" aria-busy="true">
+            {[0, 1, 2, 3].map((k) => (
+              <div key={k} className="bg-slate-800/85 border border-slate-700/80 ring-1 ring-white/5 rounded-2xl p-3 space-y-2 animate-pulse">
+                <div className="h-2.5 w-28 bg-slate-700 rounded" />
+                <div className="h-5 w-32 bg-slate-600 rounded" />
+                <div className="h-2.5 w-40 bg-slate-700/80 rounded" />
+              </div>
+            ))}
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3.5 pt-3.5 border-t border-slate-800/90 text-xs">
           
           <div className="bg-slate-800/85 border border-slate-700/80 ring-1 ring-white/5 rounded-2xl p-3 flex flex-col justify-between">
@@ -1010,6 +1022,7 @@ function LaboratorioContenido() {
           </div>
 
         </div>
+        )}
       </div>
 
       {/* BARRA DE FILTROS DEMOGRÁFICOS */}
@@ -1089,8 +1102,9 @@ function LaboratorioContenido() {
             <h2 className="text-base md:text-lg font-black text-slate-900">
               Matriz de Cruce Libre (Eje X vs. Eje Y)
             </h2>
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 inline-flex items-center gap-1">
               · Regresión OLS y Cuadrantes
+              <MicroAyuda termino="ols" />
             </span>
           </div>
 
@@ -1161,25 +1175,38 @@ function LaboratorioContenido() {
             </select>
           </div>
 
-          <div className="lg:col-span-4 bg-slate-900 text-white px-3.5 py-2.5 rounded-2xl border border-slate-800 flex flex-col justify-between shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-baseline gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Pearson (r):</span>
-                <strong className={`text-xl font-black leading-none ${
-                  regresionOLS.r >= 0.25 ? 'text-emerald-400' : regresionOLS.r <= -0.25 ? 'text-amber-400' : 'text-sky-400'
-                }`}>
-                  {rFormateado}
-                </strong>
-                <span className="text-[11px] font-bold text-slate-400">(R²={regresionOLS.r2Pct}%)</span>
+          <div className="lg:col-span-4 bg-slate-900 text-white px-3.5 py-2.5 rounded-2xl border border-slate-800 flex flex-col justify-between shadow-sm min-w-0">
+            {loading ? (
+              <div className="space-y-2 py-1 animate-pulse" aria-busy="true">
+                <div className="h-4 w-40 bg-slate-700 rounded" />
+                <div className="h-3 w-full bg-slate-800 rounded" />
               </div>
-              <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border whitespace-nowrap ${etiquetaFuerzaCorrelacion.clase}`}>
-                {etiquetaFuerzaCorrelacion.texto}
-              </span>
-            </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                  <div className="flex flex-wrap items-baseline gap-1.5 min-w-0">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 inline-flex items-center gap-1">
+                      Pearson (r)
+                      <MicroAyuda termino="pearson" tone="dark" />
+                      :
+                    </span>
+                    <strong className={`text-xl font-black leading-none ${
+                      regresionOLS.r >= 0.25 ? 'text-emerald-400' : regresionOLS.r <= -0.25 ? 'text-amber-400' : 'text-sky-400'
+                    }`}>
+                      {rFormateado}
+                    </strong>
+                    <span className="text-[11px] font-bold text-slate-400">(R²={regresionOLS.r2Pct}%)</span>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border whitespace-nowrap ${etiquetaFuerzaCorrelacion.clase}`}>
+                    {etiquetaFuerzaCorrelacion.texto}
+                  </span>
+                </div>
 
-            <p className="text-[10.5px] text-slate-200 font-semibold pt-1.5 mt-1.5 border-t border-slate-800 leading-tight truncate" title={textoPendienteOLS}>
-              📐 {textoPendienteOLS}.
-            </p>
+                <p className="text-[10.5px] text-slate-200 font-semibold pt-1.5 mt-1.5 border-t border-slate-800 leading-tight truncate" title={textoPendienteOLS}>
+                  📐 {textoPendienteOLS}.
+                </p>
+              </>
+            )}
           </div>
 
         </div>
@@ -1187,7 +1214,7 @@ function LaboratorioContenido() {
         {/* CUERPO PRINCIPAL: SCATTER PLOT + RADAR DE CORRELACIONES */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
           
-          <div className="lg:col-span-8 flex flex-col justify-between bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs">
+          <div className="lg:col-span-8 flex flex-col justify-between bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs min-w-0 overflow-hidden">
             
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-2 border-b border-slate-100 text-[10.5px]">
               <div className="flex flex-wrap items-center gap-1">
@@ -1243,7 +1270,7 @@ function LaboratorioContenido() {
               </div>
             </div>
 
-            <div className="h-[315px] md:h-[340px] w-full">
+            <div className="h-[315px] md:h-[340px] w-full min-w-0 overflow-hidden">
               {!loading && filasPlanoVisibles.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <ScatterChart margin={{ top: 18, right: 24, bottom: 18, left: 6 }}>
@@ -1253,6 +1280,7 @@ function LaboratorioContenido() {
                       dataKey={ejeXId}
                       name={metaEjeX.corto}
                       domain={dominioX}
+                      padding={{ left: 8, right: 12 }}
                       tickFormatter={(v) => formatearTickEje(Number(v), metaEjeX.unidad)}
                       tick={{ fill: '#475569', fontSize: 11, fontWeight: 700 }}
                       tickLine={false}
@@ -1761,6 +1789,11 @@ function LaboratorioContenido() {
           </div>
         )}
       </div>
+
+      <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-500 leading-relaxed">
+        <strong className="text-slate-700 font-extrabold">Nota metodológica ({metaPipeline.etiqueta_corte}):</strong>{' '}
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}). El consolidado salarial pondera los años <code className="text-slate-700">2025–2026</code> (con <code className="text-slate-700">2026</code> parcial <code className="text-slate-700">Q1–Q2</code>). <strong>Formalidad Contractual Compuesta</strong> combina contrato escrito, aguinaldo y AFORE (distinta de la TIL1 del INEGI); <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio y no incluye esquemas híbridos corporativos; <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo CMPE.
+      </footer>
 
     </div>
   );

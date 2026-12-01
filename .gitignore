@@ -40,5 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Historiales locales de auditoría
+# Auditoria local y archivos temporales
+AUDITORIA_MAESTRA_DATAROI.md
+auditoria_antigravity/
 historial.txt

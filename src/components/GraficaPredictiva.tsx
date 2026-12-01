@@ -267,7 +267,7 @@ export default function GraficaPredictiva({
     const loteNacEmp = filasNacEmp.length > 0 ? filasNacEmp : filasNac;
     const sumaPeaNac = loteNacEmp.reduce((a, b) => a + numSeguro(b.poblacion_activa_total, 0), 0);
     const sumaDesNac = loteNacEmp.reduce((a, b) => a + numSeguro(b.desempleados_reales, 0), 0);
-    const desempleoNacionalBase = sumaPeaNac > 0 ? Math.max(0.8, (sumaDesNac / sumaPeaNac) * 100) : 3.2;
+    const desempleoNacionalBase = sumaPeaNac > 0 ? Math.max(0, (sumaDesNac / sumaPeaNac) * 100) : 3.2;
 
     const filasNacConSat = filasNac.filter(r => numSeguro(r.indice_saturacion_pct, 0) > 5);
     const saturacionNacionalBase = filasNacConSat.length > 0
@@ -287,7 +287,7 @@ export default function GraficaPredictiva({
 
       const sumaPeaZ = lotePeaZ.reduce((acc, c) => acc + numSeguro(c.poblacion_activa_total, 0), 0);
       const sumaDesZ = lotePeaZ.reduce((acc, c) => acc + numSeguro(c.desempleados_reales, 0), 0);
-      const tasaDesempleoZ = sumaPeaZ > 0 ? Math.max(0.8, (sumaDesZ / sumaPeaZ) * 100) : desempleoNacionalBase;
+      const tasaDesempleoZ = sumaPeaZ > 0 ? Math.max(0, (sumaDesZ / sumaPeaZ) * 100) : desempleoNacionalBase;
 
       const filaRecZ = serieZ.find(r => r.anio === v.anioMax) || serieZ[serieZ.length - 1];
       const satRawZ = numSeguro(filaRecZ?.indice_saturacion_pct, 0);
@@ -437,7 +437,7 @@ export default function GraficaPredictiva({
       : 0;
     const sumaPea = loteConsolidado.reduce((acc, d) => acc + d._pob, 0);
     const sumaDes = loteConsolidado.reduce((acc, d) => acc + d._des, 0);
-    const tasaDesempleo = sumaPea > 0 ? Math.max(0.8, (sumaDes / sumaPea) * 100) : 3.2;
+    const tasaDesempleo = sumaPea > 0 ? Math.max(0, (sumaDes / sumaPea) * 100) : 3.2;
     const desActivos = Math.round(pobActiva * (tasaDesempleo / 100));
 
     const puntoReciente = dataArray.find(d => d.anio === v.anioMax) || dataArray[dataArray.length - 1];

@@ -121,7 +121,7 @@ async function DirectorioCargador() {
     );
     const sumaPea = loteEmpleo.reduce((acc, r) => acc + numSeguro(r.poblacion_activa_total, 0), 0);
     const sumaDes = loteEmpleo.reduce((acc, r) => acc + numSeguro(r.desempleados_reales, 0), 0);
-    const desempleoPct = sumaPea > 0 ? Number(Math.max(0.8, (sumaDes / sumaPea) * 100).toFixed(1)) : 3.2;
+    const desempleoPct = sumaPea > 0 ? Number(Math.max(0, (sumaDes / sumaPea) * 100).toFixed(1)) : 3.2;
 
     const filaReciente = filas.find(r => Number(r.anio) === ventanas.anioMax) || filas[filas.length - 1];
     const saturacionPct = Math.round(numSeguro(filaReciente?.indice_saturacion_pct, 92));

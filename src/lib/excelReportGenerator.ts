@@ -32,7 +32,8 @@ export interface HojaExcelConfig {
 // ============================================================================
 export const NOMBRES_EJECUTIVOS_CARRERAS: Record<string, string> = {
   '061000': 'Innovación en TIC y Sistemas Digitales',
-  '042000': 'Administración y Gestión Empresarial',
+  '042000': 'Administración y Gestión (Multidisciplinaria)',
+  '012000': 'Formación Docente (Multidisciplinaria)',
   '071300': 'Ingeniería Electrónica y Automatización',
   '042400': 'Administración en Ingeniería y Construcción',
   '012100': 'Docencia en Educación Preescolar',
@@ -44,13 +45,13 @@ export const NOMBRES_EJECUTIVOS_CARRERAS: Record<string, string> = {
   '072400': 'Ingeniería en Minería y Metalurgia',
   '081100': 'Ingeniería Agronómica y Zootecnia',
   '042200': 'Administración Turística y Restaurantera',
-  '071500': 'Ingeniería Automotriz y Aeronáutica',
+  '071500': 'Ing. Automotriz, Naval y Aeronáutica',
   '021500': 'Diseño Gráfico y Comunicación Editorial',
   '012702': 'Docencia en Educación Especial',
   '021600': 'Diseño Industrial, de Moda e Interiores',
-  '012601': 'Docencia en Cultura Física y Deporte',
+  '012601': 'Docencia en Cultura Física',
   '093100': 'Odontología y Estomatología General',
-  '022200': 'Enseñanza y Lenguas Extranjeras',
+  '022200': 'Idiomas Extranjeros y Traducción',
   '092100': 'Enfermería y Obstetricia',
   '073200': 'Ingeniería Civil y Construcción'
 };

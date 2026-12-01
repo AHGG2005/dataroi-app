@@ -75,7 +75,9 @@ import {
   MapPin,
   Users,
   ExternalLink,
-  UploadCloud
+  UploadCloud,
+  ChevronDown,
+  AlertTriangle
 } from 'lucide-react';
 
 export const EVENTO_ABRIR_MODAL_VERSUS = 'dataroi-open-versus-modal';
@@ -173,7 +175,7 @@ function NavbarGlobalContenido() {
   const [satPrepaRows, setSatPrepaRows] = useState<SatelitePrepaRow[]>([]);
   const [metaPipeline, setMetaPipeline] = useState<MetaPipelineInfo>(META_PIPELINE_FALLBACK);
   const [mediasSatPorRegSexo, setMediasSatPorRegSexo] = useState<Record<string, { estrato: number; nepotismo: number }>>({});
-  const [percentilesSalarioGlobal, setPercentilesSalarioGlobal] = useState<{ p05: number; p95: number }>({ p05: 9500, p95: 22000 });
+  const [percentilesPorRegSexo, setPercentilesPorRegSexo] = useState<Record<string, { p05: number; p95: number }> | null>(null);
   const [reloadMetaTick, setReloadMetaTick] = useState(0);
 
   // Estado del Modal Global Independiente
@@ -183,10 +185,13 @@ function NavbarGlobalContenido() {
   const [vistaGraficoVersus, setVistaGraficoVersus] = useState<'radar' | 'regiones'>('radar');
   const [cargandoVersus, setCargandoVersus] = useState(false);
   const [copiadoVersus, setCopiadoVersus] = useState(false);
+  const [menuExportarAbierto, setMenuExportarAbierto] = useState(false);
   const [versionCache, setVersionCache] = useState(0);
 
   const cacheVersusRef = useRef<Record<string, { satelites: any[]; series: any[] }>>({});
+  const certificadasSetRef = useRef<Set<string>>(new Set());
   const contenedorPopoverRef = useRef<HTMLDivElement>(null);
+  const menuExportarRef = useRef<HTMLDivElement>(null);
 
   // Lee contexto activo priorizando parámetros de la URL (?region=...&genero=...) sobre sessionStorage
   const sincronizarContextoRegional = useCallback(() => {
@@ -272,7 +277,7 @@ function NavbarGlobalContenido() {
           esCeldaSateliteValida(s, 'nacional', 0)
       );
       setTotalCarrerasCertificadas(certificadasNac.length);
-      const setCertificadas = new Set(certificadasNac.map((s: any) => padCve(s.cve_carrera)));
+      certificadasSetRef.current = new Set(certificadasNac.map((s: any) => padCve(s.cve_carrera)));
 
       const acum: Record<string, { w: number; est: number; nep: number }> = {};
       satRes.forEach((s: any) => {
@@ -297,31 +302,6 @@ function NavbarGlobalContenido() {
         }
       });
       setMediasSatPorRegSexo(mapaMedias);
-
-      // Percentiles P05–P95 estrictamente sobre carreras certificadas (paginado determinista)
-      const ultSueldos = await descargarTodoPaginado(() =>
-        supabase
-          .from('predicciones_roi')
-          .select('cve_carrera, sueldo_promedio_mensual')
-          .eq('tipo_dato', 'Real')
-          .eq('anio', metaInfo.ultimo_anio)
-          .in('cve_ent', ['nacional', '0', '00'])
-          .eq('sexo', 0)
-          .order('cve_carrera', { ascending: true })
-      );
-
-      if (!cancelado && ultSueldos.length >= 4) {
-        const vals = ultSueldos
-          .filter((r: any) => setCertificadas.size === 0 || setCertificadas.has(padCve(r.cve_carrera)))
-          .map((r: any) => numSeguro(r.sueldo_promedio_mensual, 0))
-          .filter(v => v > 0);
-        if (vals.length >= 4) {
-          setPercentilesSalarioGlobal({
-            p05: Math.round(calcularPercentil(vals, 0.05)),
-            p95: Math.round(calcularPercentil(vals, 0.95))
-          });
-        }
-      }
     }
 
     cargarMetadatosGlobales();
@@ -330,10 +310,73 @@ function NavbarGlobalContenido() {
     };
   }, [reloadMetaTick]);
 
+  // Carga diferida P05-P95 por (region, sexo) sobre aniosCierre ponderado por PEA (paridad exacta con /carrera/[id])
+  useEffect(() => {
+    if (!modalVersusAbierto || percentilesPorRegSexo !== null) return;
+
+    let cancelado = false;
+    async function cargarPercentilesRadar() {
+      const ultAnio = metaPipeline.ultimo_anio || 2026;
+      const aniosCierre = [ultAnio - 1, ultAnio];
+      const filas = await descargarTodoPaginado(() =>
+        supabase
+          .from('predicciones_roi')
+          .select('cve_carrera, cve_ent, sexo, anio, sueldo_promedio_mensual, poblacion_activa_total')
+          .eq('tipo_dato', 'Real')
+          .in('anio', aniosCierre)
+          .order('cve_carrera', { ascending: true })
+          .order('cve_ent', { ascending: true })
+          .order('sexo', { ascending: true })
+          .order('anio', { ascending: true })
+      );
+
+      if (cancelado || filas.length === 0) return;
+
+      const setCert = certificadasSetRef.current;
+      const acumPorRegSxCar: Record<string, Record<string, { sw: number; w: number }>> = {};
+
+      filas.forEach((r: any) => {
+        const cvePad = padCve(r.cve_carrera);
+        if (setCert.size > 0 && !setCert.has(cvePad)) return;
+        const sueldo = numSeguro(r.sueldo_promedio_mensual, 0);
+        if (sueldo <= 0) return;
+        const reg = normalizarRegion(r.cve_ent);
+        const sx = Number(r.sexo ?? 0);
+        const kRegSx = `${reg}_${sx}`;
+        const w = Math.max(1, numSeguro(r.poblacion_activa_total, 1));
+        if (!acumPorRegSxCar[kRegSx]) acumPorRegSxCar[kRegSx] = {};
+        if (!acumPorRegSxCar[kRegSx][cvePad]) acumPorRegSxCar[kRegSx][cvePad] = { sw: 0, w: 0 };
+        acumPorRegSxCar[kRegSx][cvePad].sw += sueldo * w;
+        acumPorRegSxCar[kRegSx][cvePad].w += w;
+      });
+
+      const mapaPct: Record<string, { p05: number; p95: number }> = {};
+      Object.entries(acumPorRegSxCar).forEach(([kRegSx, porCar]) => {
+        const sueldosCarreras = Object.values(porCar)
+          .map(x => (x.w > 0 ? x.sw / x.w : 0))
+          .filter(v => v > 0);
+        if (sueldosCarreras.length >= 4) {
+          mapaPct[kRegSx] = {
+            p05: Math.round(calcularPercentil(sueldosCarreras, 0.05)),
+            p95: Math.round(calcularPercentil(sueldosCarreras, 0.95))
+          };
+        }
+      });
+
+      setPercentilesPorRegSexo(mapaPct);
+    }
+
+    cargarPercentilesRadar();
+    return () => {
+      cancelado = true;
+    };
+  }, [modalVersusAbierto, metaPipeline.ultimo_anio, percentilesPorRegSexo]);
+
   // Limpiar caché de Versus y recargar metadatos si llega una actualización desde /actualizar
   useEffect(() => {
     const onDataUpdated = () => {
       cacheVersusRef.current = {};
+      setPercentilesPorRegSexo(null);
       setVersionCache(v => v + 1);
       setReloadMetaTick(t => t + 1);
     };
@@ -402,10 +445,14 @@ function NavbarGlobalContenido() {
       if (contenedorPopoverRef.current && !contenedorPopoverRef.current.contains(e.target as Node)) {
         setPopoverAbierto(false);
       }
+      if (menuExportarRef.current && !menuExportarRef.current.contains(e.target as Node)) {
+        setMenuExportarAbierto(false);
+      }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (modalVersusAbierto) setModalVersusAbierto(false);
+        if (menuExportarAbierto) setMenuExportarAbierto(false);
+        else if (modalVersusAbierto) setModalVersusAbierto(false);
         else if (popoverAbierto) setPopoverAbierto(false);
       }
     };
@@ -415,7 +462,7 @@ function NavbarGlobalContenido() {
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [popoverAbierto, modalVersusAbierto]);
+  }, [popoverAbierto, modalVersusAbierto, menuExportarAbierto]);
 
   // Carga bajo demanda de las 2 o 3 carreras del Modal Global
   useEffect(() => {
@@ -564,6 +611,11 @@ function NavbarGlobalContenido() {
   const carrerasEnVersus = useMemo(() => {
     if (!modalVersusAbierto || cvesVersus.length < 2) return [];
 
+    const pctCtx =
+      percentilesPorRegSexo?.[`${regionVersus}_${generoVersus}`] ||
+      percentilesPorRegSexo?.['nacional_0'] ||
+      { p05: 9500, p95: 22000 };
+
     return cvesVersus.map(cveRaw => {
       const cvePad = padCve(cveRaw);
       const cached = cacheVersusRef.current[cvePad];
@@ -578,6 +630,7 @@ function NavbarGlobalContenido() {
           nombre_carrera: nombre,
           semestres_default: semestresDefault,
           capex_mxn: capexMxn,
+          sinMuestraContexto: false,
           sueldo_esperado: 0,
           premioVsPrepaPct: 0,
           tasaCalidadOIT: 0,
@@ -606,7 +659,6 @@ function NavbarGlobalContenido() {
       };
 
       const serieNacSx = obtenerSer('nacional', generoVersus);
-      const sueldoNacRef = calcularSueldoConsolidadoCelda(serieNacSx, ventanasVersus);
       const tendenciaNac = clasificarTendenciaRealDinamica(serieNacSx, ventanasVersus);
 
       const perfilesPorRegion: Record<string, Record<number, any>> = {};
@@ -617,7 +669,8 @@ function NavbarGlobalContenido() {
         const fRkEmp = serRk.filter((r: any) => ventanasVersus.aniosEmpleo.includes(r.anio));
         const loteEmp = fRkEmp.length > 0 ? fRkEmp : serRk;
 
-        const sueldoRk = calcularSueldoConsolidadoCelda(serRk, ventanasVersus, sueldoNacRef);
+        // Cero fallback silencioso a Nacional cuando falta serie regional
+        const sueldoRk = calcularSueldoConsolidadoCelda(serRk, ventanasVersus, 0);
 
         const pea = loteEmp.length > 0
           ? Math.round(loteEmp.reduce((a: number, b: any) => a + numSeguro(b.poblacion_activa_total, 0), 0) / loteEmp.length)
@@ -631,23 +684,57 @@ function NavbarGlobalContenido() {
         };
       });
 
+      const celdaValidaActiva = Boolean(perfilesPorRegion[regionVersus]?.[generoVersus]?.celdaValida);
+      const sinMuestraContexto = !celdaValidaActiva;
+
       const satExacto = buscarSat(regionVersus, generoVersus);
-      const satActivo = satExacto || buscarSat(regionVersus, 0) || buscarSat('nacional', generoVersus) || buscarSat('nacional', 0) || {};
+      const satActivo = satExacto || {};
       const serieAct = obtenerSer(regionVersus, generoVersus);
-      const loteAct = serieAct.length > 0 ? serieAct : serieNacSx;
+      const loteAct = serieAct;
       const fActEmp = loteAct.filter((r: any) => ventanasVersus.aniosEmpleo.includes(r.anio));
       const loteEmpAct = fActEmp.length > 0 ? fActEmp : loteAct;
 
       const sumaPea = loteEmpAct.reduce((a: number, b: any) => a + numSeguro(b.poblacion_activa_total, 0), 0);
       const sumaDes = loteEmpAct.reduce((a: number, b: any) => a + numSeguro(b.desempleados_reales, 0), 0);
-      const tasaDesempleo = sumaPea > 0 ? Number(Math.max(0.8, (sumaDes / sumaPea) * 100).toFixed(1)) : 3.2;
+      const tasaDesempleo = sumaPea > 0 ? Number(Math.max(0, (sumaDes / sumaPea) * 100).toFixed(1)) : 3.2;
 
       const filaRec = loteAct.find((r: any) => r.anio === ventanasVersus.anioMax) || loteAct[loteAct.length - 1];
       const satRaw = numSeguro(filaRec?.indice_saturacion_pct, 92);
       const saturacion = satRaw > 5 ? Math.round(satRaw) : 92;
 
       const tendAct = loteAct.length >= 4 ? clasificarTendenciaRealDinamica(loteAct, ventanasVersus) : tendenciaNac;
-      const sueldoEsp = perfilesPorRegion[regionVersus]?.[generoVersus]?.sueldo_esperado || sueldoNacRef;
+      const sueldoEsp = celdaValidaActiva
+        ? perfilesPorRegion[regionVersus]?.[generoVersus]?.sueldo_esperado || 0
+        : 0;
+
+      if (sinMuestraContexto) {
+        return {
+          cve_carrera: cvePad,
+          nombre_carrera: nombre,
+          semestres_default: semestresDefault,
+          capex_mxn: capexMxn,
+          sinMuestraContexto: true,
+          sueldo_esperado: 0,
+          premioVsPrepaPct: 0,
+          tasaCalidadOIT: 0,
+          tasaFormalidadTotal: 0,
+          pctEmpleoUnico: 0,
+          pctArraigoLocal: 0,
+          scoreDataROI: 0,
+          perfilActivo: {
+            ...satActivo,
+            n_encuestados_reales: numSeguro(satExacto?.n_encuestados_reales, 0),
+            tasa_desempleo: 0,
+            indice_saturacion_pct: saturacion,
+            tendencia_salarial: 'Sin muestra',
+            tendencia_codigo: 'estable',
+            hrs_hogar_activa: 0
+          },
+          crudos: { movilidad: 0 },
+          pilaresRadar: { Salario: 0, Formalidad: 0, Empleabilidad: 0, Meritocracia: 0, 'Blindaje IA': 0, Estabilidad: 0 },
+          perfiles: perfilesPorRegion
+        };
+      }
 
       const ind = calcularIndicadoresSatelite({
         sat: satActivo,
@@ -677,7 +764,7 @@ function NavbarGlobalContenido() {
         Arraigo_Local_Pct: ind.pctArraigoLocal
       });
 
-      const radarSalario = normalizarSalarioRadarDinamico(sueldoEsp, percentilesSalarioGlobal.p05, percentilesSalarioGlobal.p95);
+      const radarSalario = normalizarSalarioRadarDinamico(sueldoEsp, pctCtx.p05, pctCtx.p95);
       const radarEmpleo = Math.round(
         Math.max(10, Math.min(100, 100 - tasaDesempleo * 8)) * 0.60 +
         Math.max(10, Math.min(100, 168 - saturacion)) * 0.40
@@ -693,6 +780,7 @@ function NavbarGlobalContenido() {
         nombre_carrera: nombre,
         semestres_default: semestresDefault,
         capex_mxn: capexMxn,
+        sinMuestraContexto: false,
         sueldo_esperado: sueldoEsp,
         premioVsPrepaPct: ind.primaPrepaPct,
         tasaCalidadOIT: ind.calidadOitPct,
@@ -729,7 +817,7 @@ function NavbarGlobalContenido() {
     sueldoPrepaVersus,
     mediasCtxVersus,
     ventanasVersus,
-    percentilesSalarioGlobal,
+    percentilesPorRegSexo,
     mapaCatalogo
   ]);
 
@@ -790,13 +878,14 @@ function NavbarGlobalContenido() {
     const conteoVictorias = carrerasEnVersus.map(() => 0);
 
     const encontrarLider = (valores: number[], mejorAlto: boolean, invalido = Infinity) => {
-      const validos = valores.filter(v => v < invalido && v > -900);
+      const validos = valores.filter((v, i) => !carrerasEnVersus[i]?.sinMuestraContexto && v < invalido && v > -900);
       if (validos.length === 0) return 'N/D';
       const mejor = mejorAlto ? Math.max(...validos) : Math.min(...validos);
       const ganadores = carrerasEnVersus
-        .filter((_: any, i: number) => valores[i] === mejor && valores[i] < invalido)
+        .filter((c: any, i: number) => !c.sinMuestraContexto && valores[i] === mejor && valores[i] < invalido)
         .map((c: any) => c.nombre_carrera);
-      return ganadores.length === carrerasEnVersus.length ? 'Empate técnico' : ganadores.join(' / ');
+      const elegibles = carrerasEnVersus.filter((c: any) => !c.sinMuestraContexto).length;
+      return ganadores.length > 0 && ganadores.length === elegibles ? 'Empate técnico' : ganadores.join(' / ') || 'N/D';
     };
 
     const registrarFilaNumerica = (
@@ -807,10 +896,13 @@ function NavbarGlobalContenido() {
       mejorAlto: boolean,
       invalido = Infinity
     ): ValorCeldaExcel[] => {
-      const validos = vals.filter(v => v < invalido && v > -900);
+      const validos = vals.filter((v, i) => !carrerasEnVersus[i]?.sinMuestraContexto && v < invalido && v > -900);
       const mejor = validos.length > 0 ? (mejorAlto ? Math.max(...validos) : Math.min(...validos)) : null;
 
       const celdasCarreras: ValorCeldaExcel[] = vals.map((v, idx) => {
+        if (carrerasEnVersus[idx]?.sinMuestraContexto) {
+          return 'Sin muestra en esta región';
+        }
         const esGanador = mejor !== null && v === mejor && v < invalido;
         if (esGanador) conteoVictorias[idx] += 1;
         const txt = fmt(v);
@@ -827,7 +919,12 @@ function NavbarGlobalContenido() {
       fmt: (v: number) => string
     ): ValorCeldaExcel[] => {
       const mayor = encontrarLider(vals, true);
-      return [cat, ind, ...vals.map(v => fmt(v)), `Mayor inserción: ${mayor}`];
+      return [
+        cat,
+        ind,
+        ...vals.map((v, idx) => (carrerasEnVersus[idx]?.sinMuestraContexto ? 'Sin muestra en esta región' : fmt(v))),
+        `Mayor inserción: ${mayor}`
+      ];
     };
 
     const cabecerasMatriz = [
@@ -863,7 +960,7 @@ function NavbarGlobalContenido() {
       ...filasRadar,
       registrarFilaNumerica('3. Salario y Retorno (ROI)', 'Salario Mensual Consolidado', carrerasEnVersus.map((c: any) => c.sueldo_esperado), v => `${formatoMoneda(v)} / mes`, true),
       registrarFilaNumerica('3. Salario y Retorno (ROI)', 'Prima Salarial vs. Preparatoria', carrerasEnVersus.map((c: any) => c.premioVsPrepaPct), v => `${v >= 0 ? `+${v}%` : `${v}%`} vs. Prepa`, true),
-      ['3. Salario y Retorno (ROI)', `Tendencia Salarial Real (${ventanasVersus.rangoTexto})`, ...carrerasEnVersus.map((c: any) => c.perfilActivo?.tendencia_salarial || 'Estable'), 'Trayectoria INPC'],
+      ['3. Salario y Retorno (ROI)', `Tendencia Salarial Real (${ventanasVersus.rangoTexto})`, ...carrerasEnVersus.map((c: any) => (c.sinMuestraContexto ? 'Sin muestra en esta región' : (c.perfilActivo?.tendencia_salarial || 'Estable'))), 'Trayectoria INPC'],
       registrarFilaNumerica(
         '3. Salario y Retorno (ROI)',
         'Retorno Inversión Univ. Pública',
@@ -902,10 +999,10 @@ function NavbarGlobalContenido() {
       ),
       registrarFilaNumerica('3. Salario y Retorno (ROI)', 'Inversión Requerida en Equipo (CapEx)', carrerasEnVersus.map((c: any) => obtenerCapExDinamico(c.cve_carrera, c.capex_mxn).costoEquipo), v => formatoMoneda(v), false),
       registrarFilaNumerica('4. Calidad y Mercado Laboral', 'Empleo de Calidad (Estándar OIT)', carrerasEnVersus.map((c: any) => c.tasaCalidadOIT), v => `${v}%`, true),
-      registrarFilaNumerica('4. Calidad y Mercado Laboral', 'Formalidad Laboral Total', carrerasEnVersus.map((c: any) => c.tasaFormalidadTotal), v => `${v}%`, true),
+      registrarFilaNumerica('4. Calidad y Mercado Laboral', 'Formalidad Contractual Compuesta', carrerasEnVersus.map((c: any) => c.tasaFormalidadTotal), v => `${v}%`, true),
       registrarFilaNumerica('4. Calidad y Mercado Laboral', 'Tasa de Desempleo Abierto', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.tasa_desempleo, 3.5)), v => `${v.toFixed(1)}%`, false),
       registrarFilaNumerica('4. Calidad y Mercado Laboral', 'Índice de Saturación ANUIES', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.indice_saturacion_pct, 100)), v => `${v}%`, false),
-      ['4. Calidad y Mercado Laboral', 'Sector Empleador Dominante', ...carrerasEnVersus.map((c: any) => obtenerSectorDominante(c.perfilActivo)), 'Composición INEGI'],
+      ['4. Calidad y Mercado Laboral', 'Sector Empleador Dominante', ...carrerasEnVersus.map((c: any) => (c.sinMuestraContexto ? 'Sin muestra en esta región' : obtenerSectorDominante(c.perfilActivo))), 'Composición INEGI'],
       filaDescriptiva('5. Ecosistema Empleador', 'Gran Corporativo y Transnacional (>100 emp.)', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.pct_corp, 0)), v => `${v.toFixed(1)}%`),
       filaDescriptiva('5. Ecosistema Empleador', 'Sector PYME (Empresas 6–100 empleados)', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.pct_pyme, 0)), v => `${v.toFixed(1)}%`),
       filaDescriptiva('5. Ecosistema Empleador', 'Microempresa y Práctica Independiente', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.pct_micro, 0)), v => `${v.toFixed(1)}%`),
@@ -920,15 +1017,19 @@ function NavbarGlobalContenido() {
       registrarFilaNumerica('7. Movilidad, Barreras y Futuro', 'Estrato Socioeconómico de Origen (1 a 4)', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.indice_privilegio, 2.8)), v => `${v.toFixed(2)} / 4`, false),
       registrarFilaNumerica('7. Movilidad, Barreras y Futuro', 'Contratación por Contactos / Nepotismo', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.pct_nepotismo, 37)), v => `${v.toFixed(1)}%`, false),
       registrarFilaNumerica('7. Movilidad, Barreras y Futuro', 'Blindaje Humano ante IA', carrerasEnVersus.map((c: any) => 100 - numSeguro(c.perfilActivo?.riesgo_ia_score, 40)), v => `${v}%`, true),
-      registrarFilaNumerica('7. Movilidad, Barreras y Futuro', 'Trabajo Remoto / Home Office', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.pct_home_office, 0)), v => `${v.toFixed(1)}%`, true),
+      registrarFilaNumerica('7. Movilidad, Barreras y Futuro', 'Trabajo desde casa (ENOE)', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.pct_home_office, 0)), v => `${v.toFixed(1)}%`, true),
       registrarFilaNumerica('7. Movilidad, Barreras y Futuro', 'Jornada de Medio Tiempo (<30h)', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.pct_medio_tiempo, 14)), v => `${v.toFixed(1)}%`, false),
       registrarFilaNumerica('7. Movilidad, Barreras y Futuro', 'Trabajo Doméstico No Remunerado (Hrs/sem)', carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.hrs_hogar_activa, 15)), v => `${v.toFixed(1)} hrs`, false),
       registrarFilaNumerica('7. Movilidad, Barreras y Futuro', 'Empleo Único sin Pluriempleo', carrerasEnVersus.map((c: any) => c.pctEmpleoUnico), v => `${v}%`, true),
       registrarFilaNumerica('7. Movilidad, Barreras y Futuro', 'Arraigo Local sin Migrar de Estado', carrerasEnVersus.map((c: any) => c.pctArraigoLocal), v => `${v}%`, true)
     ];
 
-    const victoriasUnicas = Array.from(new Set(conteoVictorias)).sort((a, b) => b - a);
-    const celdasPodioFinal: ValorCeldaExcel[] = conteoVictorias.map(v => {
+    const victoriasValidas = conteoVictorias.filter((_, idx) => !carrerasEnVersus[idx]?.sinMuestraContexto);
+    const victoriasUnicas = Array.from(new Set(victoriasValidas)).sort((a, b) => b - a);
+    const celdasPodioFinal: ValorCeldaExcel[] = conteoVictorias.map((v, idx) => {
+      if (carrerasEnVersus[idx]?.sinMuestraContexto) {
+        return 'Sin muestra en esta región';
+      }
       const posPodio = victoriasUnicas.indexOf(v) + 1;
       const medalla = posPodio === 1 ? '🥇 1° LUGAR (ORO)' : posPodio === 2 ? '🥈 2° LUGAR (PLATA)' : '🥉 3° LUGAR (BRONCE)';
       const estilo: EstiloCeldaExcel = posPodio === 1 ? 'gold' : posPodio === 2 ? 'silver' : 'bronze';
@@ -1024,6 +1125,7 @@ function NavbarGlobalContenido() {
         return {
           cve_carrera: c.cve_carrera,
           nombre_carrera: c.nombre_carrera,
+          sinMuestraContexto: Boolean(c.sinMuestraContexto),
           scoreDataROI: Math.round(Number(c.scoreDataROI ?? 60)),
           sueldo_esperado: c.sueldo_esperado,
           premioVsPrepaPct: c.premioVsPrepaPct,
@@ -1069,22 +1171,22 @@ function NavbarGlobalContenido() {
         }`}
       >
         <div className="w-full bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
-          <div className="max-w-7xl mx-auto px-4 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             
             {/* IDENTIDAD DE MARCA + CORTE VIVO */}
-            <div className="flex items-center gap-3">
-              <Link href="/" className="flex items-center gap-2.5 group focus:outline-none">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 text-white flex items-center justify-center font-black text-sm shadow-sm ring-1 ring-slate-900/10 group-hover:scale-105 transition-transform">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0 order-1">
+              <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group focus:outline-none min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-gradient-to-br from-slate-900 via-slate-800 to-blue-900 text-white flex items-center justify-center font-black text-xs sm:text-sm shadow-sm ring-1 ring-slate-900/10 group-hover:scale-105 transition-transform shrink-0">
                   DR
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="font-black text-sm md:text-base text-slate-900 tracking-tight flex items-center gap-1.5 leading-none">
-                    DataROI México
-                    <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 text-[9.5px] font-extrabold uppercase tracking-wider">
+                    <span className="truncate">DataROI México</span>
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">
                       {metaPipeline.etiqueta_corte}
                     </span>
                   </span>
-                  <span className="block text-[10.5px] font-medium text-slate-400 leading-none mt-1">
+                  <span className="hidden sm:block text-[10.5px] font-medium text-slate-400 leading-none mt-1">
                     Auditoría de Retorno y Empleabilidad Universitaria
                   </span>
                 </div>
@@ -1094,65 +1196,71 @@ function NavbarGlobalContenido() {
             {/* CÁPSULA CENTRAL DE NAVEGACIÓN GLOBAL PERSISTENTE */}
             <nav
               aria-label="Navegación global de la plataforma"
-              className="flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80"
+              className={`order-3 sm:order-2 w-full sm:w-auto grid ${
+                MOSTRAR_NAV_ADMIN || esActualizar ? 'grid-cols-4' : 'grid-cols-3'
+              } sm:flex sm:flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80`}
             >
               <Link
                 href="/"
                 aria-current={esCatalogo ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all active:scale-95 ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-black transition-all active:scale-95 whitespace-nowrap ${
                   esCatalogo
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                 }`}
               >
-                <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{totalCarrerasCertificadas !== null ? `Catálogo (${totalCarrerasCertificadas})` : 'Catálogo'}</span>
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">Catálogo</span>
+                <span className="hidden sm:inline">{totalCarrerasCertificadas !== null ? `Catálogo (${totalCarrerasCertificadas})` : 'Catálogo'}</span>
               </Link>
 
               <Link
                 href="/descubrir"
                 aria-current={esDescubridor ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all active:scale-95 ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-black transition-all active:scale-95 whitespace-nowrap ${
                   esDescubridor
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                 }`}
               >
-                <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Descubridor y Ranking</span>
+                <Compass className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">Descubridor</span>
+                <span className="hidden sm:inline">Descubridor y Ranking</span>
               </Link>
 
               <Link
                 href="/laboratorio"
                 aria-current={esLaboratorio ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all active:scale-95 ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-black transition-all active:scale-95 whitespace-nowrap ${
                   esLaboratorio
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                 }`}
               >
-                <FlaskConical className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                <span>Laboratorio Crudo</span>
+                <FlaskConical className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">Laboratorio</span>
+                <span className="hidden sm:inline">Laboratorio Crudo</span>
               </Link>
 
               {(MOSTRAR_NAV_ADMIN || esActualizar) && (
                 <Link
                   href="/actualizar"
                   aria-current={esActualizar ? 'page' : undefined}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all active:scale-95 ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-black transition-all active:scale-95 whitespace-nowrap ${
                     esActualizar
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-blue-700 hover:bg-white/70'
                   }`}
                 >
-                  <UploadCloud className={`w-3.5 h-3.5 ${esActualizar ? 'text-white' : 'text-blue-600'}`} aria-hidden="true" />
-                  <span>Subir Corte</span>
+                  <UploadCloud className={`w-3.5 h-3.5 shrink-0 ${esActualizar ? 'text-white' : 'text-blue-600'}`} aria-hidden="true" />
+                  <span className="sm:hidden">Corte</span>
+                  <span className="hidden sm:inline">Subir Corte</span>
                 </Link>
               )}
             </nav>
 
             {/* ACCIÓN DERECHA: BOTÓN CON POPOVER DEL COMPARADOR VERSUS */}
-            <div ref={contenedorPopoverRef} className="relative flex items-center gap-2">
+            <div ref={contenedorPopoverRef} className="relative flex items-center gap-2 order-2 sm:order-3 shrink-0">
               {esCarrera && (
                 <span className="hidden xl:inline-block text-[11px] font-bold text-slate-400 mr-1">
                   Auditoría Individual
@@ -1163,7 +1271,7 @@ function NavbarGlobalContenido() {
                 type="button"
                 aria-expanded={popoverAbierto}
                 onClick={() => setPopoverAbierto(prev => !prev)}
-                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-black border transition-all active:scale-95 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-black border transition-all active:scale-95 cursor-pointer ${
                   cvesVersus.length >= 2
                     ? 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600 shadow-xs'
                     : cvesVersus.length === 1
@@ -1187,7 +1295,7 @@ function NavbarGlobalContenido() {
               </button>
 
               {popoverAbierto && (
-                <div className="absolute right-0 top-full mt-2.5 w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
+                <div className="fixed inset-x-3 top-14 z-50 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 animate-in fade-in zoom-in-95 duration-150">
                   <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
                     <span className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
                       <Scale className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
@@ -1300,14 +1408,14 @@ function NavbarGlobalContenido() {
             if (e.target === e.currentTarget) setModalVersusAbierto(false);
           }}
         >
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] overflow-y-auto p-6 md:p-8 animate-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 md:p-8 animate-in zoom-in-95 duration-200">
             
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-              <div>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 overflow-x-hidden">
+              <div className="min-w-0">
                 <span className="text-xs font-black uppercase tracking-wider text-blue-600 block mb-0.5">
                   Comparador Ejecutivo Global Cara a Cara · {infoRegVersus.corto} ({etiquetaGeneroVersus}) · Corte {metaPipeline.etiqueta_corte}
                 </span>
-                <h2 className="text-xl md:text-2xl font-black text-slate-900">
+                <h2 className="text-lg sm:text-xl md:text-2xl font-black text-slate-900">
                   Contraste Directo de Calificación DataROI, Indicadores y Retorno
                 </h2>
               </div>
@@ -1321,10 +1429,53 @@ function NavbarGlobalContenido() {
                   {copiadoVersus ? '¡Link copiado!' : 'Compartir Versus'}
                 </button>
 
+                {/* Menú agrupado móvil (< 640px) */}
+                <div ref={menuExportarRef} className="relative sm:hidden">
+                  <button
+                    type="button"
+                    aria-expanded={menuExportarAbierto}
+                    onClick={() => setMenuExportarAbierto(prev => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                    Exportar
+                    <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  {menuExportarAbierto && (
+                    <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1 z-50">
+                      <button
+                        type="button"
+                        onClick={() => { setMenuExportarAbierto(false); exportarVersusExcel(); }}
+                        className="w-full text-left px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                        Excel (.xlsx)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setMenuExportarAbierto(false); exportarVersusCSV(); }}
+                        className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
+                        CSV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setMenuExportarAbierto(false); descargarPDFVersusDirecto(); }}
+                        className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
+                        PDF Vectorial
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Botones individuales en escritorio (>= 640px) */}
                 <button
                   onClick={exportarVersusExcel}
                   title="Descargar Libro de Excel (.xlsx) con 2 Hojas"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
                   Excel (2 Hojas)
@@ -1333,7 +1484,7 @@ function NavbarGlobalContenido() {
                 <button
                   onClick={exportarVersusCSV}
                   title="Descargar comparativa en formato CSV limpio"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
                   CSV
@@ -1341,7 +1492,7 @@ function NavbarGlobalContenido() {
 
                 <button
                   onClick={descargarPDFVersusDirecto}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
                   Descargar PDF
@@ -1377,8 +1528,8 @@ function NavbarGlobalContenido() {
               </div>
             </div>
 
-            <div className="no-print my-4 px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="no-print my-4 px-3 sm:px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col xl:flex-row xl:items-center justify-between gap-3 overflow-x-hidden">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                 <span className="text-xs font-black text-slate-700 flex items-center gap-1 mr-1">
                   <MapPin className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" /> Región de contraste:
                 </span>
@@ -1399,11 +1550,11 @@ function NavbarGlobalContenido() {
                 })}
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black text-slate-700 flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="text-xs font-black text-slate-700 flex items-center gap-1 shrink-0">
                   <Users className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" /> Perfil:
                 </span>
-                <div className="inline-flex bg-white p-0.5 rounded-xl border border-slate-200">
+                <div className="inline-flex flex-wrap bg-white p-0.5 rounded-xl border border-slate-200 max-w-full">
                   {([
                     { id: 0 as CodigoGenero, label: 'Total General' },
                     { id: 2 as CodigoGenero, label: 'Solo Mujeres' },
@@ -1427,7 +1578,7 @@ function NavbarGlobalContenido() {
               </div>
             </div>
 
-            <div className="print-avoid-break grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6 items-center bg-slate-50 p-5 rounded-2xl border border-slate-200/80 relative">
+            <div className="print-avoid-break grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6 items-center bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200/80 relative overflow-x-hidden">
               {cargandoVersus && (
                 <div className="absolute inset-0 bg-white/75 backdrop-blur-[1px] z-20 rounded-2xl flex items-center justify-center gap-2 text-xs font-black text-slate-700">
                   <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
@@ -1435,7 +1586,7 @@ function NavbarGlobalContenido() {
                 </div>
               )}
 
-              <div className="lg:col-span-5 space-y-3">
+              <div className="lg:col-span-5 space-y-3 min-w-0">
                 <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
                   {vistaGraficoVersus === 'radar' ? (
                     <>
@@ -1461,82 +1612,134 @@ function NavbarGlobalContenido() {
                     return (
                       <div
                         key={c.cve_carrera}
-                        className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${COLORES_VERSUS[idx]?.light}`}
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 min-w-0 ${COLORES_VERSUS[idx]?.light}`}
                       >
-                        <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="flex items-start gap-2.5 flex-1 min-w-0">
                           <span
                             className="w-5 h-5 rounded-full text-[10px] font-black text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs"
                             style={{ backgroundColor: COLORES_VERSUS[idx]?.hex }}
                           >
                             #{idx + 1}
                           </span>
-                          <div className="min-w-0">
+                          <div className="flex-1 min-w-0">
                             <Link
                               href={`/carrera/${c.cve_carrera}?region=${regionVersus}&genero=${queryGeneroVersus}`}
                               onClick={() => setModalVersusAbierto(false)}
-                              className="text-xs font-black text-slate-900 hover:text-blue-600 leading-snug inline-flex items-center gap-1 transition-colors"
+                              className="w-full min-w-0 text-xs font-black text-slate-900 hover:text-blue-600 leading-snug inline-flex items-center gap-1 transition-colors"
                             >
-                              <span className="truncate">{c.nombre_carrera}</span>
+                              <span className="truncate block">{c.nombre_carrera}</span>
                               <ExternalLink className="w-3 h-3 shrink-0 opacity-60" aria-hidden="true" />
                             </Link>
-                            <span className="text-[11px] font-black text-emerald-700 block">
-                              {formatoMoneda(c.sueldo_esperado)}/mes ({primaEnt >= 0 ? `+${primaEnt}%` : `${primaEnt}%`} vs. Prepa)
-                            </span>
+                            {c.sinMuestraContexto ? (
+                              <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10.5px] font-black">
+                                <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                Sin muestra en esta región
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-black text-emerald-700 block truncate">
+                                {formatoMoneda(c.sueldo_esperado)}/mes ({primaEnt >= 0 ? `+${primaEnt}%` : `${primaEnt}%`} vs. Prepa)
+                              </span>
+                            )}
                           </div>
                         </div>
-                        <AnilloScoreCompactoModal score={c.scoreDataROI ?? 60} />
+                        {c.sinMuestraContexto ? (
+                          <div className="shrink-0 px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[10px] font-black text-slate-500">
+                            N/D
+                          </div>
+                        ) : (
+                          <AnilloScoreCompactoModal score={c.scoreDataROI ?? 60} />
+                        )}
                       </div>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="lg:col-span-7 h-72 w-full bg-white rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
-                <ResponsiveContainer width="100%" height="100%">
-                  {vistaGraficoVersus === 'radar' ? (
-                    <RadarChart cx="50%" cy="50%" outerRadius="78%" data={datosRadarVersus}>
-                      <PolarGrid stroke="#CBD5E1" />
-                      <PolarAngleAxis dataKey="eje" tick={{ fill: '#0F172A', fontSize: 11.5, fontWeight: 800 }} />
-                      <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
-                      {carrerasEnVersus.map((c: any, idx: number) => (
-                        <Radar
-                          key={c.cve_carrera}
-                          name={c.nombre_carrera}
-                          dataKey={c.cve_carrera}
-                          stroke={COLORES_VERSUS[idx]?.hex}
-                          strokeWidth={3}
-                          strokeDasharray={idx === 2 ? '5 3' : undefined}
-                          fill={COLORES_VERSUS[idx]?.hex}
-                          fillOpacity={0.12}
-                          dot={{ r: 4, fill: COLORES_VERSUS[idx]?.hex, strokeWidth: 1.5, stroke: '#FFFFFF' }}
-                        />
-                      ))}
-                      <RechartsTooltip />
-                    </RadarChart>
-                  ) : (
-                    <BarChart data={datosRegionesVersus} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                      <XAxis dataKey="region" tick={{ fill: '#334155', fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
-                      <YAxis
-                        tickFormatter={(v) => `$${Math.round(Number(v) / 1000)}k`}
-                        width={44}
-                        tick={{ fill: '#64748B', fontSize: 11, fontWeight: 600 }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <RechartsTooltip formatter={(value: any) => (value ? formatoMoneda(Number(value)) : 'Sin muestra')} />
-                      {carrerasEnVersus.map((c: any, idx: number) => (
-                        <Bar
-                          key={c.cve_carrera}
-                          name={c.nombre_carrera}
-                          dataKey={c.cve_carrera}
-                          fill={COLORES_VERSUS[idx]?.hex}
-                          radius={[6, 6, 0, 0]}
-                        />
-                      ))}
-                    </BarChart>
-                  )}
-                </ResponsiveContainer>
+              <div className="lg:col-span-7 min-w-0">
+                {vistaGraficoVersus === 'radar' && carrerasEnVersus.every((c: any) => c.sinMuestraContexto) ? (
+                  <div className="h-72 w-full bg-white rounded-2xl p-6 border border-amber-200 shadow-2xs flex flex-col items-center justify-center text-center">
+                    <AlertTriangle className="w-9 h-9 text-amber-500 mb-2" aria-hidden="true" />
+                    <p className="text-sm font-black text-slate-900 mb-1">
+                      Sin muestra suficiente en {infoRegVersus.nombre} ({etiquetaGeneroVersus})
+                    </p>
+                    <p className="text-xs text-slate-500 max-w-md mb-4">
+                      Ninguna de las carreras comparadas alcanza el umbral mínimo estadístico en esta región y perfil para trazar el radar de 6 pilares.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => actualizarRegionVersus('nacional')}
+                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black cursor-pointer"
+                    >
+                      Cambiar a Nacional
+                    </button>
+                  </div>
+                ) : (
+                  <div className="w-full bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/70 shadow-2xs overflow-x-hidden">
+                    {vistaGraficoVersus === 'radar' && carrerasEnVersus.some((c: any) => c.sinMuestraContexto) && (
+                      <div className="mb-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                        <span>
+                          Se omite en el radar:{' '}
+                          {carrerasEnVersus
+                            .filter((c: any) => c.sinMuestraContexto)
+                            .map((c: any) => c.nombre_carrera)
+                            .join(', ')}{' '}
+                          (sin muestra en esta región).
+                        </span>
+                      </div>
+                    )}
+                    <div className="h-64 sm:h-72 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        {vistaGraficoVersus === 'radar' ? (
+                          <RadarChart cx="50%" cy="50%" outerRadius="54%" margin={{ top: 10, right: 44, bottom: 10, left: 44 }} data={datosRadarVersus}>
+                            <PolarGrid stroke="#CBD5E1" />
+                            <PolarAngleAxis dataKey="eje" tick={{ fill: '#0F172A', fontSize: 9.5, fontWeight: 800 }} />
+                            <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
+                            {carrerasEnVersus.map((c: any, idx: number) =>
+                              c.sinMuestraContexto ? null : (
+                                <Radar
+                                  key={c.cve_carrera}
+                                  isAnimationActive={false}
+                                  name={c.nombre_carrera}
+                                  dataKey={c.cve_carrera}
+                                  stroke={COLORES_VERSUS[idx]?.hex}
+                                  strokeWidth={3}
+                                  strokeDasharray={idx === 2 ? '5 3' : undefined}
+                                  fill={COLORES_VERSUS[idx]?.hex}
+                                  fillOpacity={0.12}
+                                  dot={{ r: 4, fill: COLORES_VERSUS[idx]?.hex, strokeWidth: 1.5, stroke: '#FFFFFF' }}
+                                />
+                              )
+                            )}
+                            <RechartsTooltip />
+                          </RadarChart>
+                        ) : (
+                          <BarChart data={datosRegionesVersus} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                            <XAxis dataKey="region" tick={{ fill: '#334155', fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                            <YAxis
+                              tickFormatter={(v) => `$${Math.round(Number(v) / 1000)}k`}
+                              width={44}
+                              tick={{ fill: '#64748B', fontSize: 11, fontWeight: 600 }}
+                              axisLine={false}
+                              tickLine={false}
+                            />
+                            <RechartsTooltip formatter={(value: any) => (value ? formatoMoneda(Number(value)) : 'Sin muestra')} />
+                            {carrerasEnVersus.map((c: any, idx: number) => (
+                              <Bar
+                                key={c.cve_carrera}
+                                name={c.nombre_carrera}
+                                dataKey={c.cve_carrera}
+                                fill={COLORES_VERSUS[idx]?.hex}
+                                radius={[6, 6, 0, 0]}
+                              />
+                            ))}
+                          </BarChart>
+                        )}
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1636,6 +1839,13 @@ function NavbarGlobalContenido() {
                       invalidoSiMayorIgualA: Infinity
                     },
                     {
+                      label: 'Formalidad Contractual Compuesta',
+                      valores: carrerasEnVersus.map((c: any) => Math.round(c.tasaFormalidadTotal)),
+                      formato: (v: number) => `${v}% formalidad`,
+                      mejorAlto: true,
+                      invalidoSiMayorIgualA: Infinity
+                    },
+                    {
                       label: 'Tasa de Desempleo Abierto',
                       valores: carrerasEnVersus.map((c: any) => numSeguro(c.perfilActivo?.tasa_desempleo, 3.5)),
                       formato: (v: number) => `${v.toFixed(1)}%`,
@@ -1664,6 +1874,13 @@ function NavbarGlobalContenido() {
                       invalidoSiMayorIgualA: Infinity
                     },
                     {
+                      label: 'Trabajo desde casa (ENOE)',
+                      valores: carrerasEnVersus.map((c: any) => Number(numSeguro(c.perfilActivo?.pct_home_office, 0).toFixed(1))),
+                      formato: (v: number) => `${v.toFixed(1)}% en domicilio`,
+                      mejorAlto: true,
+                      invalidoSiMayorIgualA: Infinity
+                    },
+                    {
                       label: 'Empleo Único (Sin Pluriempleo)',
                       valores: carrerasEnVersus.map((c: any) => Math.round(c.pctEmpleoUnico)),
                       formato: (v: number) => `${v}% un solo empleo`,
@@ -1671,7 +1888,9 @@ function NavbarGlobalContenido() {
                       invalidoSiMayorIgualA: Infinity
                     }
                   ]).map((fila, rIdx) => {
-                    const valoresValidos = fila.valores.filter((v: number) => v < fila.invalidoSiMayorIgualA);
+                    const valoresValidos = fila.valores.filter(
+                      (v: number, i: number) => !carrerasEnVersus[i]?.sinMuestraContexto && v < fila.invalidoSiMayorIgualA
+                    );
                     const mejorValor = valoresValidos.length > 0
                       ? (fila.mejorAlto ? Math.max(...valoresValidos) : Math.min(...valoresValidos))
                       : null;
@@ -1680,6 +1899,15 @@ function NavbarGlobalContenido() {
                       <tr key={rIdx} className="even:bg-slate-50/60 hover:bg-slate-100/50 transition-colors">
                         <td className="py-3 px-4 font-bold text-slate-700">{fila.label}</td>
                         {fila.valores.map((val: number, cIdx: number) => {
+                          if (carrerasEnVersus[cIdx]?.sinMuestraContexto) {
+                            return (
+                              <td key={cIdx} className="py-3 px-4">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                                  Sin muestra en esta región
+                                </span>
+                              </td>
+                            );
+                          }
                           const esGanador = mejorValor !== null && val === mejorValor && val < fila.invalidoSiMayorIgualA;
                           return (
                             <td
@@ -1711,7 +1939,11 @@ function NavbarGlobalContenido() {
                     <td className="py-3 px-4 font-bold text-slate-700">Sector Empleador Principal</td>
                     {carrerasEnVersus.map((c: any) => (
                       <td key={c.cve_carrera} className="py-3 px-4 font-bold text-slate-800">
-                        {obtenerSectorDominante(c.perfilActivo)}
+                        {c.sinMuestraContexto ? (
+                          <span className="text-amber-800 font-bold text-[11px]">Sin muestra en esta región</span>
+                        ) : (
+                          obtenerSectorDominante(c.perfilActivo)
+                        )}
                       </td>
                     ))}
                   </tr>
@@ -1739,29 +1971,29 @@ function NavbarGlobalFallback() {
   return (
     <header className="no-print sticky top-0 z-40 mb-1">
       <div className="w-full bg-white/90 backdrop-blur-md border-b border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center font-black text-sm">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 order-1">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-slate-900 text-white flex items-center justify-center font-black text-xs sm:text-sm">
               DR
             </div>
             <div>
               <span className="font-black text-sm md:text-base text-slate-900 tracking-tight block leading-none">
                 DataROI México
               </span>
-              <span className="block text-[10.5px] font-medium text-slate-400 leading-none mt-1">
+              <span className="hidden sm:block text-[10.5px] font-medium text-slate-400 leading-none mt-1">
                 Auditoría de Retorno y Empleabilidad Universitaria
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 text-xs font-black text-slate-600">
-            <span className="px-3 py-1.5">Catálogo</span>
-            <span className="px-3 py-1.5">Descubridor y Ranking</span>
-            <span className="px-3 py-1.5">Laboratorio Crudo</span>
-            {MOSTRAR_NAV_ADMIN && <span className="px-3 py-1.5">Subir Corte</span>}
+          <div className={`order-3 sm:order-2 w-full sm:w-auto grid ${MOSTRAR_NAV_ADMIN ? 'grid-cols-4' : 'grid-cols-3'} sm:flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 text-[11px] sm:text-xs font-black text-slate-600`}>
+            <span className="px-2 sm:px-3 py-1.5 text-center">Catálogo</span>
+            <span className="px-2 sm:px-3 py-1.5 text-center">Descubridor</span>
+            <span className="px-2 sm:px-3 py-1.5 text-center">Laboratorio</span>
+            {MOSTRAR_NAV_ADMIN && <span className="px-2 sm:px-3 py-1.5 text-center">Subir Corte</span>}
           </div>
 
-          <div className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-slate-50 text-slate-600 border border-slate-200">
+          <div className="order-2 sm:order-3 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-black bg-slate-50 text-slate-600 border border-slate-200">
             Versus 0/3
           </div>
         </div>

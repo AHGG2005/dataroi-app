@@ -265,7 +265,9 @@ export async function cargarMetaPipeline(client: SupabaseClient): Promise<MetaPi
       ultimo_anio: numSeguro(data.ultimo_anio, 2026),
       ultimo_trimestre: numSeguro(data.ultimo_trimestre, 2),
       etiqueta_corte: String(data.etiqueta_corte || `${data.ultimo_anio || 2026} Q${data.ultimo_trimestre || 2}`),
-      etiqueta_pesos_base: String(data.etiqueta_pesos_base || `Pesos constantes ${data.ultimo_anio || 2026}`),
+      etiqueta_pesos_base: String(
+        data.etiqueta_pesos_base || `Pesos constantes ${data.ultimo_anio || 2026} Q${data.ultimo_trimestre || 2}`
+      ),
       inpc_base: data.inpc_base != null ? Number(data.inpc_base) : null,
       costos_roi: {
         publica: {
@@ -395,9 +397,8 @@ export function construirSatelitesPrepaMap(rows: SatelitePrepaRow[]): SatelitesP
     const hrsM = numSeguro(raw.hrs_doble_jornada_mujeres, 0);
 
     const formalidad_total_pct = Number((pCont * 0.45 + pAgui * 0.30 + pAfor * 0.25).toFixed(1));
-    const calidad_oit_pct = Number(
-      (((Math.min(pCont, pAfor) * 0.70 + pCont * 0.30) * (1 - pPlur / 200))).toFixed(1)
-    );
+    const rawCalidadOit = (Math.min(pCont, pAfor) * 0.70 + pCont * 0.30) * (1 - pPlur / 200);
+    const calidad_oit_pct = Number(Math.min(rawCalidadOit, formalidad_total_pct).toFixed(1));
     const hrs_hogar_activa = sx === 1 ? hrsH : sx === 2 ? hrsM : Number(((hrsH + hrsM) / 2).toFixed(1));
 
     mapa[reg][sx] = {
@@ -469,7 +470,10 @@ export function construirBenchmarksPrepaMap(
           ? filasDesemp
           : filas.filter(f => f.tasa_desempleo_pct != null && Number.isFinite(Number(f.tasa_desempleo_pct)));
         if (loteDes.length > 0) {
-          const promDes = loteDes.reduce((acc, f) => acc + Number(f.tasa_desempleo_pct), 0) / loteDes.length;
+          const sumW = loteDes.reduce((acc, f) => acc + Math.max(0, Number(f.n_encuestados || 0)), 0);
+          const promDes = sumW > 0
+            ? loteDes.reduce((acc, f) => acc + Number(f.tasa_desempleo_pct) * Math.max(0, Number(f.n_encuestados || 0)), 0) / sumW
+            : loteDes.reduce((acc, f) => acc + Number(f.tasa_desempleo_pct), 0) / loteDes.length;
           desempleo_prepa_pct[sx] = Number(promDes.toFixed(1));
         }
       }
@@ -504,13 +508,15 @@ export function construirBenchmarksPrepaMap(
 export function esCeldaSateliteValida(sat: any, region: string, sexo: CodigoGenero): boolean {
   if (!sat) return false;
   const nReal = numSeguro(sat.n_encuestados_reales, 0);
+  const hasKish = sat.n_efectivo_kish != null;
   const nKish = numSeguro(sat.n_efectivo_kish, 0);
 
   if (region === 'nacional') {
-    return sexo === 0 ? nReal >= 180 : nReal >= 25;
+    if (sexo === 0) return nReal >= 180 && (!hasKish || nKish >= 80);
+    return nReal >= 25 && (!hasKish || nKish >= 18);
   }
   const minN = sexo === 0 ? 30 : 25;
-  return nReal >= minN && (nKish === 0 || nKish >= 18);
+  return nReal >= minN && nKish >= 18;
 }
 
 // ============================================================================
@@ -678,8 +684,9 @@ export function calcularIndicadoresSatelite(params: {
   const priv = numSeguro(sat?.indice_privilegio, mediaEstratoContexto);
   const riesgoIA = numSeguro(sat?.riesgo_ia_score, 40);
 
-  const calidadOitPct = Number((((Math.min(pContrato, pAfore) * 0.70 + pContrato * 0.30) * (1 - pPluri / 200))).toFixed(1));
   const formalidadTotalPct = Number((pContrato * 0.45 + pAguinaldo * 0.30 + pAfore * 0.25).toFixed(1));
+  const rawCalidadOit = (Math.min(pContrato, pAfore) * 0.70 + pContrato * 0.30) * (1 - pPluri / 200);
+  const calidadOitPct = Number(Math.min(rawCalidadOit, formalidadTotalPct).toFixed(1));
   const primaPrepaPct = sueldoPrepa > 0 && sueldoMensual > 0
     ? Number((((sueldoMensual - sueldoPrepa) / sueldoPrepa) * 100).toFixed(1))
     : 0;

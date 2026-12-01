@@ -39,6 +39,7 @@ import {
   calcularVentanasTemporales,
   calcularSueldoConsolidadoCelda,
   clasificarTendenciaRealDinamica,
+  calcularIndicadoresSatelite,
   calcularPercentil,
   normalizarSalarioRadarDinamico,
   obtenerCapExDinamico,
@@ -53,6 +54,7 @@ import GraficaPredictiva, {
   SueldoRegionalItem,
   ModoGeneroEstricto
 } from '@/components/GraficaPredictiva';
+import MicroAyuda from '@/components/MicroAyuda';
 import {
   Tooltip as RechartsTooltip, ResponsiveContainer,
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Legend
@@ -62,7 +64,7 @@ import {
   Scale, Award, Loader2, AlertCircle,
   MapPin, Sparkles, CheckCircle2, Compass, Users, Home, Clock, Lock,
   Calculator, ThumbsUp, AlertTriangle, Share2, Download, Printer, Check,
-  FileSpreadsheet, SlidersHorizontal, Briefcase, Landmark, GraduationCap, Crown
+  FileSpreadsheet, SlidersHorizontal, Briefcase, Landmark, GraduationCap, Crown, ChevronDown
 } from 'lucide-react';
 
 type TipoUniversidadROI = 'publica' | 'privada_media' | 'privada_elite' | 'personalizada';
@@ -110,11 +112,13 @@ function calcularBenchmarkDinamicoSatelites(
   sx: CodigoGenero
 ): BenchmarkSateliteItem {
   const sub = todasFilas.filter(
-    r => normalizarRegion(r.region) === reg && Number(r.sexo ?? 0) === sx
+    r => normalizarRegion(r.region) === reg && Number(r.sexo ?? 0) === sx && esCeldaSateliteValida(r, reg, sx)
   );
   const lote = sub.length > 0
     ? sub
-    : todasFilas.filter(r => normalizarRegion(r.region) === 'nacional' && Number(r.sexo ?? 0) === 0);
+    : todasFilas.filter(
+        r => normalizarRegion(r.region) === 'nacional' && Number(r.sexo ?? 0) === 0 && esCeldaSateliteValida(r, 'nacional', 0)
+      );
 
   if (lote.length === 0) return BENCHMARK_VACIO;
 
@@ -125,7 +129,7 @@ function calcularBenchmarkDinamicoSatelites(
   };
 
   const sub0 = todasFilas.filter(
-    r => normalizarRegion(r.region) === reg && Number(r.sexo ?? 0) === 0
+    r => normalizarRegion(r.region) === reg && Number(r.sexo ?? 0) === 0 && esCeldaSateliteValida(r, reg, 0)
   );
   const lote0 = sub0.length > 0 ? sub0 : lote;
   const peso0 = lote0.reduce((acc, r) => acc + Math.max(1, numSeguro(r.volumen_muestra_nacional, 1)), 0);
@@ -256,7 +260,8 @@ function calcularMetricasSocialesContextual({
   sueldoActivo,
   sueldoPrepaActivo,
   mediaEstratoContexto,
-  mediaNepotismoContexto
+  mediaNepotismoContexto,
+  scoreMovilidadOverride
 }: {
   indicePrivilegioRaw: any;
   pctNepotismoRaw: any;
@@ -268,6 +273,7 @@ function calcularMetricasSocialesContextual({
   sueldoPrepaActivo: number;
   mediaEstratoContexto: number;
   mediaNepotismoContexto: number;
+  scoreMovilidadOverride?: number;
 }) {
   const estrato = numSeguro(indicePrivilegioRaw, 0) > 0 ? Number(indicePrivilegioRaw) : mediaEstratoContexto;
   const nepotismo = numSeguro(pctNepotismoRaw, mediaNepotismoContexto);
@@ -275,15 +281,18 @@ function calcularMetricasSocialesContextual({
   const pCorp = numSeguro(pctCorpRaw, 10);
   const pPyme = numSeguro(pctPymeRaw, 30);
 
-  const diffEst = estrato - mediaEstratoContexto;
-  const penalizacionElitismo = diffEst > 0.05 ? (diffEst - 0.05) * 110 : diffEst * 35;
-  const inclusionOrigen = Math.max(15, Math.min(92, 70 - penalizacionElitismo));
-  const aperturaContratacion = Math.max(10, Math.min(95, 100 - (nepotismo + sindicato * 0.22)));
-  const saltoSalarialScore = sueldoPrepaActivo > 0
-    ? Math.max(0, Math.min(100, ((sueldoActivo - sueldoPrepaActivo) / sueldoPrepaActivo) * 100))
-    : 40;
-  const impulsoAscenso = saltoSalarialScore * 0.45 + tasaCalidadOIT * 0.35 + Math.min(100, pCorp * 2.2 + pPyme * 0.6) * 0.20;
-  const scoreMovilidad = Math.max(12, Math.min(96, aperturaContratacion * 0.40 + impulsoAscenso * 0.35 + inclusionOrigen * 0.25));
+  let scoreMovilidad = scoreMovilidadOverride;
+  if (scoreMovilidad == null) {
+    const diffEst = estrato - mediaEstratoContexto;
+    const penalizacionElitismo = diffEst > 0.05 ? (diffEst - 0.05) * 110 : diffEst * 35;
+    const inclusionOrigen = Math.max(15, Math.min(92, 70 - penalizacionElitismo));
+    const aperturaContratacion = Math.max(10, Math.min(95, 100 - (nepotismo + sindicato * 0.22)));
+    const saltoSalarialScore = sueldoPrepaActivo > 0
+      ? Math.max(0, Math.min(100, ((sueldoActivo - sueldoPrepaActivo) / sueldoPrepaActivo) * 100))
+      : 40;
+    const impulsoAscenso = saltoSalarialScore * 0.45 + tasaCalidadOIT * 0.35 + Math.min(100, pCorp * 2.2 + pPyme * 0.6) * 0.20;
+    scoreMovilidad = Math.max(12, Math.min(96, aperturaContratacion * 0.40 + impulsoAscenso * 0.35 + inclusionOrigen * 0.25));
+  }
 
   const esBajoNepotismo = nepotismo <= (mediaNepotismoContexto + 0.3);
   const esAltoEstrato = estrato > (mediaEstratoContexto + 0.03);
@@ -471,9 +480,9 @@ function generarDiagnosticoEjecutivoV2(params: {
   }
 
   if (pHomeOffice >= benchContextual.pct_home_office) {
-    pros.push({ score: 12 + pHomeOffice, texto: `Mayor flexibilidad de ubicación (${pHomeOffice.toFixed(1)}% en modalidad Home Office vs. ${benchContextual.pct_home_office}% regional).` });
+    pros.push({ score: 12 + pHomeOffice, texto: `Mayor flexibilidad de ubicación (${pHomeOffice.toFixed(1)}% trabajando desde casa en ENOE vs. ${benchContextual.pct_home_office}% regional).` });
   } else {
-    contras.push({ score: 10 + Math.max(0, 8.0 - pHomeOffice), texto: `Alta exigencia de presencialidad física (${(100 - pHomeOffice).toFixed(1)}% presencial; solo ${pHomeOffice.toFixed(1)}% en modalidad remota).` });
+    contras.push({ score: 10 + Math.max(0, 8.0 - pHomeOffice), texto: `Alta exigencia de presencialidad física (${(100 - pHomeOffice).toFixed(1)}% presencial; solo ${pHomeOffice.toFixed(1)}% desde casa en ENOE).` });
   }
 
   if (nivelCapEx === 1) {
@@ -725,7 +734,13 @@ function CarreraPerfilContenido() {
           : 300
   );
   const [costoTitulacionROI, setCostoTitulacionROI] = useState<number>(
-    titParam && Number(titParam) >= 0 ? Number(titParam) : uniInicial === 'publica' ? 8500 : 22000
+    titParam && Number(titParam) >= 0
+      ? Number(titParam)
+      : uniInicial === 'publica'
+        ? 8500
+        : uniInicial === 'privada_elite'
+          ? 28000
+          : 22000
   );
   const [nivelTrabajoEstudio, setNivelTrabajoEstudio] = useState<NivelTrabajoEstudio>(
     trabParam === '0.5' ? 0.5 : trabParam === '1' ? 1 : 0
@@ -736,6 +751,8 @@ function CarreraPerfilContenido() {
   );
   const [cvesVersus, setCvesVersus] = useState<string[]>([]);
   const [enlaceCopiado, setEnlaceCopiado] = useState<boolean>(false);
+  const [menuExportarAbierto, setMenuExportarAbierto] = useState<boolean>(false);
+  const menuExportarRef = useRef<HTMLDivElement | null>(null);
 
   const [carreraInfo, setCarreraInfo] = useState<DimCarreraRow | null>(null);
   const [metaPipeline, setMetaPipeline] = useState<MetaPipelineInfo>(META_PIPELINE_FALLBACK);
@@ -758,11 +775,18 @@ function CarreraPerfilContenido() {
     };
     const onDataUpdated = () => setReloadTick(t => t + 1);
     syncVersus();
+    const handleOutsideExport = (e: MouseEvent) => {
+      if (menuExportarRef.current && !menuExportarRef.current.contains(e.target as Node)) {
+        setMenuExportarAbierto(false);
+      }
+    };
     window.addEventListener(EVENTO_VERSUS_SYNC, syncVersus);
     window.addEventListener(EVENTO_DATOS_ACTUALIZADOS, onDataUpdated);
+    document.addEventListener('mousedown', handleOutsideExport);
     return () => {
       window.removeEventListener(EVENTO_VERSUS_SYNC, syncVersus);
       window.removeEventListener(EVENTO_DATOS_ACTUALIZADOS, onDataUpdated);
+      document.removeEventListener('mousedown', handleOutsideExport);
     };
   }, []);
 
@@ -986,7 +1010,7 @@ function CarreraPerfilContenido() {
       const loteEmp = filasEmp.length > 0 ? filasEmp : filasRegSx;
       const sumaPea = loteEmp.reduce((a, r) => a + numSeguro(r.poblacion_activa_total, 0), 0);
       const sumaDes = loteEmp.reduce((a, r) => a + numSeguro(r.desempleados_reales, 0), 0);
-      const desempleoMedio = sumaPea > 0 ? Number(Math.max(0.8, (sumaDes / sumaPea) * 100).toFixed(1)) : 3.5;
+      const desempleoMedio = sumaPea > 0 ? Number(Math.max(0, (sumaDes / sumaPea) * 100).toFixed(1)) : 3.5;
 
       const filasUlt = filasRegSx.filter(r => r.anio === ventanas.anioMax && numSeguro(r.indice_saturacion_pct, 0) > 5);
       const pobSat = filasUlt.reduce((a, r) => a + Math.max(1, numSeguro(r.poblacion_activa_total, 1)), 0);
@@ -994,7 +1018,9 @@ function CarreraPerfilContenido() {
         ? Number((filasUlt.reduce((a, r) => a + numSeguro(r.indice_saturacion_pct, 100) * Math.max(1, numSeguro(r.poblacion_activa_total, 1)), 0) / pobSat).toFixed(1))
         : 100;
 
-      const satsReg = todosSatelitesGlobal.filter(s => normalizarRegion(s.region) === reg && Number(s.sexo ?? 0) === codigoSexo);
+      const satsReg = todosSatelitesGlobal.filter(
+        s => normalizarRegion(s.region) === reg && Number(s.sexo ?? 0) === codigoSexo && esCeldaSateliteValida(s, reg, codigoSexo)
+      );
       const benchSatR = calcularBenchmarkDinamicoSatelites(todosSatelitesGlobal, reg, codigoSexo);
       const prepaSueldoR = benchmarksPrepa[reg]?.sueldo_prepa[codigoSexo] || PREPA_FALLBACK_EMERGENCIA.sueldo_prepa[codigoSexo];
 
@@ -1008,24 +1034,15 @@ function CarreraPerfilContenido() {
           const cveS = padCve(s.cve_carrera);
           const w = Math.max(1, numSeguro(s.volumen_muestra_nacional, 1));
           const sCar = porCar[cveS] ? porCar[cveS].sw / porCar[cveS].w : sueldoLicMedio;
-          const pC = numSeguro(s.pct_contrato, 65);
-          const pA = numSeguro(s.pct_afore, 55);
-          const pPl = numSeguro(s.pct_pluriempleo, 5.5);
-          const calOit = ((Math.min(pC, pA) * 0.70 + pC * 0.30) * (1 - pPl / 200));
-          const soc = calcularMetricasSocialesContextual({
-            indicePrivilegioRaw: s.indice_privilegio,
-            pctNepotismoRaw: s.pct_nepotismo,
-            pctSindicatoRaw: s.pct_sindicato,
-            pctCorpRaw: s.pct_corp,
-            pctPymeRaw: s.pct_pyme,
-            tasaCalidadOIT: calOit,
-            sueldoActivo: sCar,
-            sueldoPrepaActivo: prepaSueldoR,
+          const indS = calcularIndicadoresSatelite({
+            sat: s,
+            sueldoMensual: sCar,
+            sueldoPrepa: prepaSueldoR,
             mediaEstratoContexto: benchSatR.indice_privilegio,
             mediaNepotismoContexto: benchSatR.pct_nepotismo
           });
           const blindaje = Math.max(10, Math.min(98, 100 - numSeguro(s.riesgo_ia_score, 40)));
-          sumMer += soc.scoreMovilidad * w;
+          sumMer += indS.meritocraciaPct * w;
           sumFut += (blindaje * 0.65 + 56 * 0.35) * w;
           sumW += w;
         });
@@ -1105,7 +1122,7 @@ function CarreraPerfilContenido() {
       const lote = fEmp.length > 0 ? fEmp : filasCandidatas.filter(r => numSeguro(r.poblacion_activa_total, 0) > 0);
       const sumaPea = lote.reduce((acc, d) => acc + numSeguro(d.poblacion_activa_total, 0), 0);
       const sumaDes = lote.reduce((acc, d) => acc + numSeguro(d.desempleados_reales, 0), 0);
-      const tasaDesempleo = sumaPea > 0 ? Math.max(0.8, (sumaDes / sumaPea) * 100) : 3.2;
+      const tasaDesempleo = sumaPea > 0 ? Math.max(0, (sumaDes / sumaPea) * 100) : 3.2;
 
       const filaRec = filasCandidatas.find(d => d.anio === ventanas.anioMax) || filasCandidatas[filasCandidatas.length - 1];
       const satVal = numSeguro(filaRec?.indice_saturacion_pct, 0);
@@ -1241,35 +1258,83 @@ function CarreraPerfilContenido() {
   const pPyme = numSeguro(sateliteActual?.pct_pyme, 0);
   const pGob = numSeguro(sateliteActual?.pct_gobierno, 0);
 
-  const tasaFormalidadPct = Number((pContrato * 0.45 + pAguinaldo * 0.30 + pAfore * 0.25).toFixed(1));
-  const tasaEmpleoCalidadPct = Number(
-    (((Math.min(pContrato, pAfore) * 0.70 + pContrato * 0.30) * (1 - pPluriempleo / 200))).toFixed(1)
+  // Fallbacks síncronos desde todasPrediccionesGlobal para evitar parpadeo inicial (PEA: 0 / sueldo: 16k)
+  const filasZonaActivaSync = (() => {
+    const dir = filasPrediccionesCarrera.filter(r => r.cve_ent === regionActiva && r.sexo === codigoSexo);
+    if (dir.length > 0) return dir;
+    if (codigoSexo === 0) {
+      const comb = filasPrediccionesCarrera.filter(r => r.cve_ent === regionActiva && (r.sexo === 1 || r.sexo === 2));
+      if (comb.length > 0) return comb;
+    }
+    const nacDir = filasPrediccionesCarrera.filter(r => r.cve_ent === 'nacional' && r.sexo === codigoSexo);
+    if (nacDir.length > 0) return nacDir;
+    return filasPrediccionesCarrera.filter(r => r.cve_ent === 'nacional' && (r.sexo === 1 || r.sexo === 2));
+  })();
+  const loteEmpSync = (() => {
+    const fEmp = filasZonaActivaSync.filter(r => ventanas.aniosEmpleo.includes(r.anio) && numSeguro(r.poblacion_activa_total, 0) > 0);
+    return fEmp.length > 0 ? fEmp : filasZonaActivaSync.filter(r => numSeguro(r.poblacion_activa_total, 0) > 0);
+  })();
+  const peaFallback = loteEmpSync.length > 0
+    ? Math.round(loteEmpSync.reduce((acc, d) => acc + numSeguro(d.poblacion_activa_total, 0), 0) / loteEmpSync.length)
+    : 0;
+  const metricasRegActiva = metricasMercadoPorRegion[regionActiva];
+  const desempleoPctSync = metricasRegActiva?.tasaDesempleo ?? mediaMercadoActiva.desempleoMedio;
+  const desempleadosFallback = Math.round(peaFallback * (desempleoPctSync / 100));
+  const sueldoObsSync = calcularSueldoConsolidadoCelda(filasZonaActivaSync, ventanas, 0);
+  const sueldoNacSync = calcularSueldoConsolidadoCelda(
+    filasPrediccionesCarrera.filter(r => r.cve_ent === 'nacional' && r.sexo === codigoSexo),
+    ventanas,
+    0
   );
+  const sueldoFallbackSync = sueldoObsSync > 0 ? sueldoObsSync : sueldoNacSync;
+
+  const peaTotal = statsMercado?.poblacionActiva ?? peaFallback;
+  const desempleadosCount = statsMercado?.desempleadosActivos ?? desempleadosFallback;
+  const ocupadosCount = Math.max(0, peaTotal - desempleadosCount);
+
+  const sueldoParaRadar =
+    statsMercado?.sueldoActivo && statsMercado.sueldoActivo > 0
+      ? statsMercado.sueldoActivo
+      : sueldoFallbackSync > 0
+        ? sueldoFallbackSync
+        : mediaMercadoActiva.sueldoLicMedio;
+  const sueldoPrepaParaROI = statsMercado?.sueldoPrepaActivo || prepaActivaReg.sueldo_prepa[codigoSexo];
+
+  const indActivo = calcularIndicadoresSatelite({
+    sat: sateliteActual,
+    sueldoMensual: sueldoParaRadar,
+    sueldoPrepa: sueldoPrepaParaROI,
+    mediaEstratoContexto: benchContextual.indice_privilegio,
+    mediaNepotismoContexto: benchContextual.pct_nepotismo
+  });
+
+  const tasaFormalidadPct = sateliteActual
+    ? indActivo.formalidadTotalPct
+    : Number((pContrato * 0.45 + pAguinaldo * 0.30 + pAfore * 0.25).toFixed(1));
+  const rawCalidadOitAct = (Math.min(pContrato, pAfore) * 0.70 + pContrato * 0.30) * (1 - pPluriempleo / 200);
+  const tasaEmpleoCalidadPct = sateliteActual
+    ? indActivo.calidadOitPct
+    : Number(Math.min(rawCalidadOitAct, tasaFormalidadPct).toFixed(1));
   const tasaFormalBasicoPct = Number(Math.max(0, tasaFormalidadPct - tasaEmpleoCalidadPct).toFixed(1));
   const tasaInformalidadPct = Number(Math.max(0, 100 - tasaEmpleoCalidadPct - tasaFormalBasicoPct).toFixed(1));
 
-  const mediaCalidadOITContexto = Number(
-    (((Math.min(benchContextual.pct_contrato, benchContextual.pct_afore) * 0.70 + benchContextual.pct_contrato * 0.30) * (1 - benchContextual.pct_pluriempleo / 200))).toFixed(1)
+  const mediaFormalidadCtx = Number(
+    (benchContextual.pct_contrato * 0.45 + benchContextual.pct_aguinaldo * 0.30 + benchContextual.pct_afore * 0.25).toFixed(1)
   );
+  const rawMediaCalOit = (Math.min(benchContextual.pct_contrato, benchContextual.pct_afore) * 0.70 + benchContextual.pct_contrato * 0.30) * (1 - benchContextual.pct_pluriempleo / 200);
+  const mediaCalidadOITContexto = Number(Math.min(rawMediaCalOit, mediaFormalidadCtx).toFixed(1));
   const diffCalidadVsMediaLic = Number((tasaEmpleoCalidadPct - mediaCalidadOITContexto).toFixed(1));
   const diffCalidadVsPrepa = calidadOitPrepa !== null ? Number((tasaEmpleoCalidadPct - calidadOitPrepa).toFixed(1)) : null;
   const diffInformalidadVsPrepa = informalidadPrepaExacta !== null ? Number((tasaInformalidadPct - informalidadPrepaExacta).toFixed(1)) : null;
-
-  const peaTotal = statsMercado?.poblacionActiva || 0;
-  const desempleadosCount = statsMercado?.desempleadosActivos || 0;
-  const ocupadosCount = Math.max(0, peaTotal - desempleadosCount);
 
   const countCalidad = Math.round(ocupadosCount * (tasaEmpleoCalidadPct / 100));
   const countFormalBasico = Math.round(ocupadosCount * (tasaFormalBasicoPct / 100));
   const countInformal = Math.max(0, ocupadosCount - countCalidad - countFormalBasico);
 
-  const sueldoParaRadar = statsMercado?.sueldoActivo || mediaMercadoActiva.sueldoLicMedio;
-  const sueldoPrepaParaROI = statsMercado?.sueldoPrepaActivo || prepaActivaReg.sueldo_prepa[codigoSexo];
   const premioVsPrepaActivo =
     statsMercado?.premioVsPrepaPct ??
     (sueldoPrepaParaROI > 0 ? Number((((sueldoParaRadar - sueldoPrepaParaROI) / sueldoPrepaParaROI) * 100).toFixed(1)) : 0);
 
-  const metricasRegActiva = metricasMercadoPorRegion[regionActiva];
   const satRaw = metricasRegActiva?.saturacion ?? statsMercado?.saturacion ?? 100;
   const saturacionSegura = satRaw > 5 ? satRaw : 100;
   const desempleoSeguro = metricasRegActiva?.tasaDesempleo ?? statsMercado?.tasaDesempleo ?? mediaMercadoActiva.desempleoMedio;
@@ -1286,7 +1351,8 @@ function CarreraPerfilContenido() {
     sueldoActivo: sueldoParaRadar,
     sueldoPrepaActivo: sueldoPrepaParaROI,
     mediaEstratoContexto: benchContextual.indice_privilegio,
-    mediaNepotismoContexto: benchContextual.pct_nepotismo
+    mediaNepotismoContexto: benchContextual.pct_nepotismo,
+    scoreMovilidadOverride: sateliteActual ? indActivo.meritocraciaPct : undefined
   });
 
   const evalScoreActual = calcularScoreDataROIUniversal({
@@ -1349,6 +1415,7 @@ function CarreraPerfilContenido() {
   const aniosRetornoBolsillo = bonoAnualROI > 0 ? Number((inversionDirectaBolsillo / bonoAnualROI).toFixed(1)) : null;
   const aniosRetornoEconomicoMincer = bonoAnualROI > 0 ? Number((inversionEconomicaTotalMincer / bonoAnualROI).toFixed(1)) : null;
   const gananciaNeta10Anios = bonoAnualROI * 10 - inversionDirectaBolsillo;
+  const gananciaNeta10AniosMincer = bonoAnualROI * 10 - inversionEconomicaTotalMincer;
 
   const invArqPublica = semestresDefaultCarrera * (costosRoi.publica.colegiatura_mensual * 6) + costosRoi.publica.titulacion + capex.costoEquipo;
   const invArqPrivMedia = semestresDefaultCarrera * (costosRoi.privada_media.colegiatura_mensual * 6) + costosRoi.privada_media.titulacion + capex.costoEquipo;
@@ -1420,7 +1487,7 @@ function CarreraPerfilContenido() {
     { id: 'micro', name: 'Microempresa y Práctica Independiente', value: pMicro, icon: <Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> },
     { id: 'corp', name: 'Gran Corporativo y Transnacional', value: pCorp, icon: <Building2 className="w-3.5 h-3.5" aria-hidden="true" /> },
     { id: 'gob', name: 'Administración Pública y Gobierno', value: pGob, icon: <Landmark className="w-3.5 h-3.5" aria-hidden="true" /> },
-    ...(pAcademiaOtros > 0.5 ? [{ id: 'acad', name: 'Academia, Investigación y ONGs', value: pAcademiaOtros, icon: <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" /> }] : [])
+    ...(pAcademiaOtros > 0.5 ? [{ id: 'acad', name: 'Otros sectores / Tamaño no especificado', value: pAcademiaOtros, icon: <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" /> }] : [])
   ]
     .sort((a, b) => b.value - a.value)
     .map((item, idx) => ({
@@ -1479,12 +1546,19 @@ function CarreraPerfilContenido() {
     const pNepR = numSeguro(satR?.pct_nepotismo, social.nepotismo);
     const pEstR = numSeguro(satR?.indice_privilegio, social.estrato);
 
-    const formR = Number((pContR * 0.45 + pAguiR * 0.30 + pAforR * 0.25).toFixed(1));
-    const calOitR = Number((((Math.min(pContR, pAforR) * 0.70 + pContR * 0.30) * (1 - pPlurR / 200))).toFixed(1));
+    const benchCtxReg = calcularBenchmarkDinamicoSatelites(todosSatelitesGlobal, regKey, codigoSexo);
+    const indR = calcularIndicadoresSatelite({
+      sat: satR,
+      sueldoMensual: sueldoCarreraReg,
+      sueldoPrepa: sueldoPrepaReg,
+      mediaEstratoContexto: benchCtxReg.indice_privilegio,
+      mediaNepotismoContexto: benchCtxReg.pct_nepotismo
+    });
+    const formR = indR.formalidadTotalPct;
+    const calOitR = indR.calidadOitPct;
     const formPrepaReg = prepaR.formalidad_prepa_pct[codigoSexo] ?? prepaR.formalidad_prepa_pct[0] ?? PREPA_FALLBACK_EMERGENCIA.formalidad_prepa_pct;
     const diffFormPts = Number((formR - formPrepaReg).toFixed(1));
 
-    const benchCtxReg = calcularBenchmarkDinamicoSatelites(todosSatelitesGlobal, regKey, codigoSexo);
     const socialReg = calcularMetricasSocialesContextual({
       indicePrivilegioRaw: pEstR,
       pctNepotismoRaw: pNepR,
@@ -1495,7 +1569,8 @@ function CarreraPerfilContenido() {
       sueldoActivo: sueldoCarreraReg,
       sueldoPrepaActivo: sueldoPrepaReg,
       mediaEstratoContexto: benchCtxReg.indice_privilegio,
-      mediaNepotismoContexto: benchCtxReg.pct_nepotismo
+      mediaNepotismoContexto: benchCtxReg.pct_nepotismo,
+      scoreMovilidadOverride: indR.meritocraciaPct
     });
 
     const metMercadoReg = metricasMercadoPorRegion[regKey];
@@ -1645,7 +1720,7 @@ function CarreraPerfilContenido() {
         { v: `${formatearAniosROI(aniosRetornoEconomicoMincer)} (Inversión económica total: ${formatoMoneda(inversionEconomicaTotalMincer)})`, s: 'bold' },
         `Incluye ${formatoMoneda(costoOportunidadNeto)} MXN de sueldos de preparatoria no percibidos durante ${mesesEstudioTotales} meses de estudio (${
           nivelTrabajoEstudio === 0 ? 'Sin trabajar al estudiar' : nivelTrabajoEstudio === 0.5 ? 'Trabajando medio tiempo 50%' : 'Trabajando tiempo completo 100%'
-        })`
+        }) · Balance económico neto a 10 años: ${formatoMoneda(gananciaNeta10AniosMincer)}`
       ]
     ];
 
@@ -1692,14 +1767,22 @@ function CarreraPerfilContenido() {
         true,
         3.0,
         calcularLugarEnRegion(
-          r => ((Math.min(numSeguro(r.pct_contrato, 0), numSeguro(r.pct_afore, 0)) * 0.70 + numSeguro(r.pct_contrato, 0) * 0.30) * (1 - numSeguro(r.pct_pluriempleo, 0) / 200)),
+          r => {
+            const pC = numSeguro(r.pct_contrato, 0);
+            const pAg = numSeguro(r.pct_aguinaldo, 0);
+            const pAf = numSeguro(r.pct_afore, 0);
+            const pPl = numSeguro(r.pct_pluriempleo, 0);
+            const form = pC * 0.45 + pAg * 0.30 + pAf * 0.25;
+            const rawOit = (Math.min(pC, pAf) * 0.70 + pC * 0.30) * (1 - pPl / 200);
+            return Math.min(rawOit, form);
+          },
           tasaEmpleoCalidadPct,
           true
         )
       ),
       filaBench(
         '2. Calidad y Mercado',
-        'Formalidad Laboral Total',
+        'Formalidad Contractual Compuesta',
         tasaFormalidadPct,
         scoreFormalidadMedia,
         formalidadPrepaExacta,
@@ -1730,7 +1813,7 @@ function CarreraPerfilContenido() {
       filaBench('5. Barreras y Modalidad', 'Pluriempleo (Segundo Trabajo)', pPluriempleo, benchContextual.pct_pluriempleo, satPrepaActivo?.pct_pluriempleo ?? 'N/D', '% con 2+ empleos', false, 2.0, calcularLugarEnRegion(r => numSeguro(r.pct_pluriempleo, 5), pPluriempleo, false)),
       filaBench('5. Barreras y Modalidad', 'Migración Forzada (Desarraigo)', pDesarraigo, benchContextual.pct_desarraigo, satPrepaActivo?.pct_desarraigo ?? 'N/D', '% que emigró de estado', false, 1.5, calcularLugarEnRegion(r => numSeguro(r.pct_desarraigo, 2.5), pDesarraigo, false)),
       filaBench('5. Barreras y Modalidad', 'Trabajo Doméstico No Remunerado', hrsHogarActiva, benchContextual.hrs_hogar, satPrepaActivo?.hrs_hogar_activa ?? 'N/D', 'Horas / semana', false, 1.8, calcularLugarEnRegion(r => numSeguro(r[colHrsCampo], 15), hrsHogarActiva, false)),
-      filaBench('5. Barreras y Modalidad', 'Trabajo Remoto (Home Office)', pHomeOffice, benchContextual.pct_home_office, satPrepaActivo?.pct_home_office ?? 'N/D', '% modalidad remota', true, 2.0, calcularLugarEnRegion(r => numSeguro(r.pct_home_office, 0), pHomeOffice, true)),
+      filaBench('5. Barreras y Modalidad', 'Trabajo desde casa (ENOE)', pHomeOffice, benchContextual.pct_home_office, satPrepaActivo?.pct_home_office ?? 'N/D', '% en domicilio', true, 2.0, calcularLugarEnRegion(r => numSeguro(r.pct_home_office, 0), pHomeOffice, true)),
       filaBench('5. Barreras y Modalidad', 'Jornada de Medio Tiempo (<30h)', pMedioTiempo, benchContextual.pct_medio_tiempo, satPrepaActivo?.pct_medio_tiempo ?? 'N/D', '% medio tiempo', false, 3.5, calcularLugarEnRegion(r => numSeguro(r.pct_medio_tiempo, 14), pMedioTiempo, false)),
       filaBench('5. Barreras y Modalidad', 'Riesgo de Automatización IA', riesgoIA, benchContextual.riesgo_ia_score, 'N/A', '% de exposición', false, 8.0, calcularLugarEnRegion(r => numSeguro(r.riesgo_ia_score, 40), riesgoIA, false))
     ];
@@ -1908,7 +1991,11 @@ function CarreraPerfilContenido() {
   const slotVersusEstilo = estaEnVersus ? COLORES_SLOTS_VERSUS[idxVersusActual] || COLORES_SLOTS_VERSUS[0] : null;
   const primaEntero = Math.round(premioVsPrepaActivo);
 
-  const pctSliderColegiatura = Math.min(100, Math.max(0, (colegiaturaMensualROI / 28000) * 100));
+  const maxSliderColegiatura = Math.max(
+    30000,
+    Math.ceil((costosRoi.privada_elite.colegiatura_mensual * 1.5) / 1000) * 1000
+  );
+  const pctSliderColegiatura = Math.min(100, Math.max(0, (colegiaturaMensualROI / maxSliderColegiatura) * 100));
   const pctSliderSemestres = Math.min(100, Math.max(0, ((semestresROI - 6) / (14 - 6)) * 100));
   const pctSliderTitulacion = Math.min(100, Math.max(0, (costoTitulacionROI / 45000) * 100));
 
@@ -1962,10 +2049,53 @@ function CarreraPerfilContenido() {
             {enlaceCopiado ? '¡Enlace copiado!' : 'Compartir vista'}
           </button>
 
+          {/* Menú agrupado en móvil (< 640px) */}
+          <div ref={menuExportarRef} className="relative sm:hidden">
+            <button
+              type="button"
+              aria-expanded={menuExportarAbierto}
+              onClick={() => setMenuExportarAbierto(prev => !prev)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-black shadow-2xs active:scale-95 transition-all cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              Exportar
+              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            {menuExportarAbierto && (
+              <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 w-48 bg-white rounded-xl border border-slate-200 shadow-xl py-1 z-50">
+                <button
+                  type="button"
+                  onClick={() => { setMenuExportarAbierto(false); exportarFichaExcel(); }}
+                  className="w-full text-left px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                  Excel (4 Hojas)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMenuExportarAbierto(false); exportarFichaCSV(); }}
+                  className="w-full text-left px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
+                  CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMenuExportarAbierto(false); descargarPDFEjecutivoCarrera(); }}
+                  className="w-full text-left px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
+                  Descargar PDF
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Botones individuales en escritorio (>= 640px) */}
           <button
             onClick={exportarFichaExcel}
             title="Descargar Libro de Excel (.xlsx) con 4 Hojas"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-2xs active:scale-95 transition-all cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-2xs active:scale-95 transition-all cursor-pointer"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
             Excel (4 Hojas)
@@ -1974,7 +2104,7 @@ function CarreraPerfilContenido() {
           <button
             onClick={exportarFichaCSV}
             title="Descargar tabla de benchmarking en formato CSV limpio (RFC 4180)"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
             CSV
@@ -1982,7 +2112,7 @@ function CarreraPerfilContenido() {
 
           <button
             onClick={descargarPDFEjecutivoCarrera}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
             Descargar PDF
@@ -2004,8 +2134,9 @@ function CarreraPerfilContenido() {
                   <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40">
                     Corte {metaPipeline.etiqueta_corte}
                   </span>
-                  <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${capex.badgeDark}`}>
+                  <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1 ${capex.badgeDark}`}>
                     {capex.etiquetaLarga}
+                    <MicroAyuda termino="capex" tone="dark" />
                   </span>
                   <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1 ${
                     riesgoIA <= 35
@@ -2015,7 +2146,7 @@ function CarreraPerfilContenido() {
                         : 'bg-rose-500/25 text-rose-200 border-rose-400/50'
                   }`}>
                     {riesgoIA <= 35 ? <ShieldCheck className="w-3 h-3" aria-hidden="true" /> : <ShieldAlert className="w-3 h-3" aria-hidden="true" />}
-                    Riesgo IA: {riesgoIA}%
+                    Blindaje IA: {100 - riesgoIA}% (Riesgo {riesgoIA}%)
                   </span>
                 </div>
 
@@ -2147,8 +2278,9 @@ function CarreraPerfilContenido() {
 
             <div className="bg-slate-800/85 border border-slate-700/90 ring-1 ring-white/10 rounded-2xl p-4 flex flex-col justify-between">
               <div>
-                <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 inline-flex items-center gap-1.5 mb-1">
                   Índice de Saturación
+                  <MicroAyuda termino="saturacion" tone="dark" />
                 </span>
                 <span className="text-2xl xl:text-3xl font-black text-white block">
                   {`${saturacionSegura.toFixed(0)}%`}
@@ -2159,7 +2291,10 @@ function CarreraPerfilContenido() {
               </div>
 
               <div className="pt-3 mt-3 border-t border-slate-700/80 text-xs flex items-center justify-between">
-                <span className="text-slate-400">PEA Activa:</span>
+                <span className="text-slate-400 inline-flex items-center gap-1">
+                  PEA Activa:
+                  <MicroAyuda termino="pea" tone="dark" />
+                </span>
                 <strong className="font-black text-white">{peaTotal.toLocaleString('es-MX')}</strong>
               </div>
             </div>
@@ -2440,7 +2575,7 @@ function CarreraPerfilContenido() {
                       type="range"
                       aria-label="Colegiatura o cuota mensual en pesos"
                       min={0}
-                      max={28000}
+                      max={maxSliderColegiatura}
                       step={100}
                       value={colegiaturaMensualROI}
                       onChange={(e) => {
@@ -2535,24 +2670,34 @@ function CarreraPerfilContenido() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2.5 mt-2 text-xs bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2 text-xs bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
               <div>
                 <span className="text-[10.5px] text-slate-400 block">Inversión Directa de Bolsillo:</span>
                 <strong className="text-slate-900 font-black">{formatoMoneda(inversionDirectaBolsillo)} MXN</strong>
               </div>
               <div>
-                <span className="text-[10.5px] text-slate-400 block">Ganancia Neta a 10 años vs. Prepa:</span>
+                <span className="text-[10.5px] text-slate-400 block">Ganancia Neta de Bolsillo (10 años):</span>
                 <strong className={`font-black ${gananciaNeta10Anios >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                   {gananciaNeta10Anios >= 0 ? `+${formatoMoneda(gananciaNeta10Anios)}` : formatoMoneda(gananciaNeta10Anios)}
                 </strong>
               </div>
-              <div className="col-span-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                <span className="text-slate-500">
-                  ROI Económico Total (incl. {formatoMoneda(costoOportunidadNeto)} de costo de oportunidad):
-                </span>
-                <strong className="text-slate-800 font-black">
-                  {formatearAniosROI(aniosRetornoEconomicoMincer)}
-                </strong>
+              <div className="sm:col-span-2 pt-2 border-t border-slate-100 space-y-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">
+                    Balance Económico Neto con Costo de Oportunidad Mincer (10 años):
+                  </span>
+                  <strong className={`font-black shrink-0 ${gananciaNeta10AniosMincer >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                    {gananciaNeta10AniosMincer >= 0 ? `+${formatoMoneda(gananciaNeta10AniosMincer)}` : formatoMoneda(gananciaNeta10AniosMincer)}
+                  </strong>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400">
+                    ROI Económico Mincer (incl. {formatoMoneda(costoOportunidadNeto)} de ingresos no percibidos):
+                  </span>
+                  <strong className="text-slate-800 font-black shrink-0">
+                    {formatearAniosROI(aniosRetornoEconomicoMincer)}
+                  </strong>
+                </div>
               </div>
             </div>
           </div>
@@ -2585,9 +2730,9 @@ function CarreraPerfilContenido() {
             </p>
           </div>
 
-          <div className="h-64 w-full">
+          <div className="h-64 w-full overflow-hidden">
             <ResponsiveContainer width="100%" height="100%">
-              <RadarChart cx="50%" cy="50%" outerRadius="70%" data={datosRadar}>
+              <RadarChart cx="50%" cy="50%" outerRadius="52%" margin={{ top: 10, right: 48, bottom: 10, left: 48 }} data={datosRadar}>
                 <defs>
                   <radialGradient id="gradienteRadarCarrera" cx="50%" cy="50%" r="50%">
                     <stop offset="0%" stopColor="#3B82F6" stopOpacity={0.12} />
@@ -2595,9 +2740,10 @@ function CarreraPerfilContenido() {
                   </radialGradient>
                 </defs>
                 <PolarGrid stroke="#CBD5E1" />
-                <PolarAngleAxis dataKey="eje" tick={{ fill: '#1E293B', fontSize: 10.5, fontWeight: 800 }} />
+                <PolarAngleAxis dataKey="eje" tick={{ fill: '#1E293B', fontSize: 9.5, fontWeight: 800 }} />
                 <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
                 <Radar
+                  isAnimationActive={false}
                   name="Media Contextual"
                   dataKey="Media Contextual"
                   stroke="#64748B"
@@ -2607,6 +2753,7 @@ function CarreraPerfilContenido() {
                   fillOpacity={0.14}
                 />
                 <Radar
+                  isAnimationActive={false}
                   name="Esta Carrera"
                   dataKey="Carrera"
                   stroke="#2563EB"
@@ -2621,7 +2768,7 @@ function CarreraPerfilContenido() {
             </ResponsiveContainer>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 grid grid-cols-3 gap-2 text-center text-[11px]">
+          <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-3 gap-2 text-center text-[11px]">
             {datosRadar.map((d, idx) => {
               const cardSemClass =
                 d.diff >= 3
@@ -2683,7 +2830,120 @@ function CarreraPerfilContenido() {
                 : 'Haz clic en cualquier región para auditarla. Los termómetros esmeralda comparan la formalidad frente a la base compuesta de Preparatoria.'}
             </p>
 
-            <div className="grid grid-cols-5 gap-2.5 sm:gap-3 pt-1">
+            {/* Móvil (< 640px): 5 filas horizontales legibles sin aplastamiento */}
+            <div className="sm:hidden space-y-2.5 pt-1">
+              {filasComparativaRegional.map((item) => {
+                const esActiva = regionActiva === item.region;
+                const esVistaSueldo = metricaRegionalVista === 'sueldo';
+                const disp = item.celdaDisponible;
+
+                const esLiderReg =
+                  disp &&
+                  (esVistaSueldo
+                    ? item.sueldoCarrera === maxSueldoLiderReg
+                    : item.formalidadPct === maxFormalidadLiderReg);
+
+                const anchoBarraPct = esVistaSueldo
+                  ? Math.max(8, Math.min(96, (item.sueldoCarrera / techoDinamicoSueldoRegional) * 100))
+                  : Math.max(8, Math.min(96, item.formalidadPct));
+
+                const posMarcaPrepaPct = esVistaSueldo
+                  ? Math.max(6, Math.min(94, (item.sueldoPrepa / techoDinamicoSueldoRegional) * 100))
+                  : Math.max(6, Math.min(94, item.formalidadPrepaPct));
+
+                const valorPrincipalTexto = !disp
+                  ? 'Sin muestra'
+                  : esVistaSueldo
+                    ? formatoMoneda(item.sueldoCarrera)
+                    : `${Math.round(item.formalidadPct)}%`;
+
+                const diffValor = esVistaSueldo ? Math.round(item.premioPct) : Math.round(item.diffFormalidadPts);
+                const textoBadgeDiff = !disp
+                  ? 'N/D'
+                  : esVistaSueldo
+                    ? `${diffValor >= 0 ? `+${diffValor}%` : `${diffValor}%`} vs. Prepa`
+                    : `${diffValor >= 0 ? `+${diffValor}` : `${diffValor}`} pts vs. Prepa`;
+
+                const textoRefPrepa = esVistaSueldo
+                  ? `Prepa: ${formatoMoneda(item.sueldoPrepa)}`
+                  : `Prepa: ${Math.round(item.formalidadPrepaPct)}%`;
+
+                const claseGradienteHorizontal = esVistaSueldo
+                  ? esActiva
+                    ? 'bg-gradient-to-r from-blue-700 via-blue-600 to-sky-400'
+                    : 'bg-gradient-to-r from-blue-600/85 to-sky-400/85'
+                  : esActiva
+                    ? 'bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-400'
+                    : 'bg-gradient-to-r from-emerald-600/85 to-teal-400/85';
+
+                return (
+                  <button
+                    key={item.region}
+                    type="button"
+                    disabled={!disp}
+                    onClick={() => disp && setRegionActiva(item.region)}
+                    className={`w-full text-left p-3 rounded-xl border transition-all ${
+                      !disp
+                        ? 'border-slate-200 bg-slate-50 opacity-55 cursor-not-allowed'
+                        : esActiva
+                          ? esVistaSueldo
+                            ? 'border-blue-600 bg-blue-50/45 ring-2 ring-blue-600/15'
+                            : 'border-emerald-600 bg-emerald-50/45 ring-2 ring-emerald-600/15'
+                          : 'border-slate-200 bg-slate-50/50 hover:bg-white cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className={`text-xs font-black ${esActiva ? (esVistaSueldo ? 'text-blue-700' : 'text-emerald-700') : 'text-slate-900'}`}>
+                          {item.nombreCorto}
+                        </span>
+                        {esLiderReg && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider">
+                            <Crown className="w-2.5 h-2.5 text-amber-600" aria-hidden="true" /> Líder
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-xs font-black text-slate-900">{valorPrincipalTexto}</span>
+                        <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded leading-none ${
+                          !disp
+                            ? 'bg-slate-200 text-slate-500'
+                            : diffValor >= 0
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                              : 'bg-amber-50 text-amber-800 border border-amber-200/70'
+                        }`}>
+                          {textoBadgeDiff}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="w-full h-3 bg-slate-100 rounded-full relative border border-slate-200/70 overflow-visible my-1.5">
+                      {disp && (
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${claseGradienteHorizontal}`}
+                          style={{ width: `${anchoBarraPct}%` }}
+                        />
+                      )}
+                      <div
+                        title={textoRefPrepa}
+                        className="absolute -top-0.5 -bottom-0.5 w-1 bg-slate-950 rounded-full z-20 shadow-xs"
+                        style={{ left: `calc(${posMarcaPrepaPct}% - 2px)` }}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[10px] mt-1">
+                      <span className="text-slate-500 font-semibold">{textoRefPrepa}</span>
+                      <span className={`font-bold ${esVistaSueldo ? 'text-blue-600' : 'text-emerald-600'}`}>
+                        {!disp ? 'Muestra insuficiente' : `Score: ${item.scoreDataROIRegional}/100`}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Escritorio / Tablet (>= 640px): 5 termómetros verticales */}
+            <div className="hidden sm:grid sm:grid-cols-5 gap-2.5 sm:gap-3 pt-1">
               {filasComparativaRegional.map((item) => {
                 const esActiva = regionActiva === item.region;
                 const esVistaSueldo = metricaRegionalVista === 'sueldo';
@@ -2803,7 +3063,7 @@ function CarreraPerfilContenido() {
           <div className="mt-5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <span className="flex items-center gap-1.5 font-semibold text-slate-600">
               <span className="inline-block w-3.5 h-1 bg-slate-950 rounded-full" aria-hidden="true" />
-              Línea negra horizontal = Base Preparatoria en esa región ({metricaRegionalVista === 'sueldo' ? 'Salario' : 'Formalidad'})
+              Marca negra = Base Preparatoria en esa región ({metricaRegionalVista === 'sueldo' ? 'Salario' : 'Formalidad'})
             </span>
             {regionActiva !== 'nacional' && (
               <button
@@ -2830,7 +3090,7 @@ function CarreraPerfilContenido() {
               </span>
             </div>
             <p className="text-xs text-slate-500 mb-3.5">
-              Pasa el cursor sobre la barra o las tarjetas para inspeccionar cada segmento (<strong className="text-slate-800">{tasaFormalidadPct}% formalidad total</strong>).
+              Pasa el cursor sobre la barra o las tarjetas para inspeccionar cada segmento (<strong className="text-slate-800">{tasaFormalidadPct}% formalidad contractual compuesta</strong>; combina contrato escrito, aguinaldo y AFORE, distinta de la TIL1 del INEGI).
             </p>
 
             <div
@@ -2984,24 +3244,24 @@ function CarreraPerfilContenido() {
             <div className="grid grid-cols-12 gap-2.5">
               {listaEmpleadores.map((item, i) => {
                 const primeroDominante = (listaEmpleadores[0]?.value || 0) >= 55;
-                let spanClass = 'col-span-6 p-3';
-                if (i === 0) spanClass = primeroDominante ? 'col-span-7 sm:col-span-8 p-3.5' : 'col-span-6 p-3.5';
-                else if (i === 1) spanClass = primeroDominante ? 'col-span-5 sm:col-span-4 p-3.5' : 'col-span-6 p-3.5';
-                else spanClass = listaEmpleadores.length === 5 ? 'col-span-4 p-3' : 'col-span-6 p-3';
+                let spanClass = 'col-span-12 sm:col-span-6 p-3';
+                if (i === 0) spanClass = primeroDominante ? 'col-span-12 sm:col-span-8 p-3.5' : 'col-span-12 sm:col-span-6 p-3.5';
+                else if (i === 1) spanClass = primeroDominante ? 'col-span-12 sm:col-span-4 p-3.5' : 'col-span-12 sm:col-span-6 p-3.5';
+                else spanClass = listaEmpleadores.length === 5 ? 'col-span-12 sm:col-span-4 p-3' : 'col-span-12 sm:col-span-6 p-3';
 
                 const conteoPersonasSector = Math.round(ocupadosCount * (item.value / 100));
 
                 return (
                   <div
                     key={i}
-                    className={`rounded-xl border flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${spanClass} ${item.estilo.bg}`}
+                    className={`rounded-xl border flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md min-w-0 ${spanClass} ${item.estilo.bg}`}
                   >
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <span className={`text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 ${item.estilo.sub}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5 min-w-0">
+                      <span className={`text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1 min-w-0 ${item.estilo.sub}`}>
                         {item.icon}
                         <span>#{i + 1} Sector</span>
                       </span>
-                      <span className={`text-[10px] font-bold ${item.estilo.sub}`}>
+                      <span className={`text-[10px] font-bold whitespace-nowrap ${item.estilo.sub}`}>
                         {conteoPersonasSector.toLocaleString('es-MX')} prof.
                       </span>
                     </div>
@@ -3234,7 +3494,7 @@ function CarreraPerfilContenido() {
               <div className="p-3 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
                 <div className="flex items-center justify-between text-xs mb-1.5">
                   <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                    <Home className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" /> Trabajo Remoto
+                    <Home className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" /> Trabajo desde casa (ENOE)
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${diffHomeOffice >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
@@ -3259,6 +3519,9 @@ function CarreraPerfilContenido() {
                   <span>Media Lic.: {benchContextual.pct_home_office}%</span>
                   <span>{rangosDinamicosSatelites.homeOfficeMax}%</span>
                 </div>
+                <span className="block text-[9.5px] text-slate-400 mt-1">
+                  Observado en domicilio; no incluye esquemas híbridos corporativos.
+                </span>
               </div>
 
               <div className="p-3 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
@@ -3296,6 +3559,11 @@ function CarreraPerfilContenido() {
         </div>
 
       </div>
+
+      <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-500 leading-relaxed">
+        <strong className="text-slate-700 font-extrabold">Nota metodológica ({metaPipeline.etiqueta_corte}):</strong>{' '}
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los dos últimos años (<code className="text-slate-700">2025–2026</code>, con <code className="text-slate-700">2026</code> parcial <code className="text-slate-700">Q1–Q2</code>). <strong>Formalidad Contractual Compuesta</strong> combina contrato escrito (45%), aguinaldo (30%) y AFORE (25%), distinta de la TIL1 oficial del INEGI. <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo CMPE.
+      </footer>
 
     </div>
   );

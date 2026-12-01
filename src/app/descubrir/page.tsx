@@ -176,7 +176,7 @@ async function RankingCargador() {
           : 0;
         const sumaPea = loteEmpleo.reduce((acc, r) => acc + numSeguro(r.poblacion_activa_total, 0), 0);
         const sumaDes = loteEmpleo.reduce((acc, r) => acc + numSeguro(r.desempleados_reales, 0), 0);
-        const tasaDesempleo = sumaPea > 0 ? Math.max(0.8, (sumaDes / sumaPea) * 100) : 3.2;
+        const tasaDesempleo = sumaPea > 0 ? Math.max(0, (sumaDes / sumaPea) * 100) : 3.2;
 
         const filaReciente = serieCelda.find(r => Number(r.anio) === ventanas.anioMax) || serieCelda[serieCelda.length - 1];
         const saturacion = numSeguro(filaReciente?.indice_saturacion_pct, 92);
