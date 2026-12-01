@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { supabase } from '@/lib/supabase';
 import {
   REGIONES_ORDEN,
   ESTADOS_POR_REGION,
@@ -11,14 +10,10 @@ import {
   MetaPipelineInfo,
   CodigoGenero,
   RegionClave,
-  cargarBenchmarksPrepaRows,
-  cargarSatelitesPrepaRows,
-  cargarMetaPipeline,
   construirBenchmarksPrepaMap,
   calcularVentanasTemporales,
   calcularSueldoConsolidadoCelda,
   clasificarTendenciaRealDinamica,
-  descargarTodoPaginado,
   normalizarRegion,
   numSeguro
 } from '@/lib/dataroiEngine';
@@ -144,6 +139,7 @@ export default function GraficaPredictiva({
   modoGenero = 'total',
   benchmarksPrepaExterno,
   metaPipelineExterno,
+  prediccionesExternas,
   onStatsChange
 }: {
   cve_carrera: string;
@@ -152,6 +148,7 @@ export default function GraficaPredictiva({
   mapaKishPorRegion?: Record<string, number>;
   benchmarksPrepaExterno?: BenchmarksPrepaMap | null;
   metaPipelineExterno?: MetaPipelineInfo | null;
+  prediccionesExternas?: any[] | null;
   onStatsChange?: (stats: ResumenMercadoRegion) => void;
 }) {
   const [rawData, setRawData] = useState<any[]>([]);
@@ -169,57 +166,67 @@ export default function GraficaPredictiva({
   }, []);
 
   useEffect(() => {
-    let cancelado = false;
-    async function fetchPredicciones() {
-      setLoading(true);
-      const cveSinCero = String(Number(cve_carrera));
-
-      const [predRows, prepaRows, satPrepaRows, metaInfo] = await Promise.all([
-        descargarTodoPaginado(() =>
-          supabase
-            .from('predicciones_roi')
-            .select(`
-              anio, cve_ent, sexo, is_stem, poblacion_activa_total, desempleados_reales,
-              indice_saturacion_pct, sueldo_promedio_mensual, tipo_dato
-            `)
-            .in('cve_carrera', [cve_carrera, cveSinCero])
-            .eq('tipo_dato', 'Real')
-            .order('anio', { ascending: true })
-            .order('cve_ent', { ascending: true })
-            .order('sexo', { ascending: true })
-        ),
-        benchmarksPrepaExterno ? Promise.resolve(null) : cargarBenchmarksPrepaRows(supabase),
-        benchmarksPrepaExterno ? Promise.resolve(null) : cargarSatelitesPrepaRows(supabase),
-        metaPipelineExterno ? Promise.resolve(metaPipelineExterno) : cargarMetaPipeline(supabase)
-      ]);
-
-      if (cancelado) return;
-
-      const datosLimpios = (predRows || []).map((row: any) => ({
+    if (Array.isArray(prediccionesExternas)) {
+      const datosLimpios = prediccionesExternas.map((row: any) => ({
         ...row,
         cve_ent: normalizarRegion(row.cve_ent),
         sexo: Number(row.sexo ?? 0),
         anio: Number(row.anio)
       }));
-
       setRawData(datosLimpios);
-      setMetaLocal(metaInfo);
-
-      if (prepaRows) {
-        const ventanasPre = calcularVentanasTemporales(
-          datosLimpios.map(r => r.anio),
-          metaInfo
-        );
-        setPrepaMapLocal(construirBenchmarksPrepaMap(prepaRows, ventanasPre, satPrepaRows || undefined));
-      }
-
       setLoading(false);
+      return;
     }
-    fetchPredicciones();
+
+    let cancelado = false;
+    async function fetchPrediccionesDesdeApi() {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/datos/carrera/${encodeURIComponent(cve_carrera)}`, {
+          cache: 'no-store'
+        });
+        if (!res.ok) {
+          if (!cancelado) setLoading(false);
+          return;
+        }
+        const data = await res.json();
+        if (cancelado) return;
+
+        const datosLimpios = (data?.prediccionesCarrera || []).map((row: any) => ({
+          ...row,
+          cve_ent: normalizarRegion(row.cve_ent),
+          sexo: Number(row.sexo ?? 0),
+          anio: Number(row.anio)
+        }));
+        const metaInfo: MetaPipelineInfo = data?.metaPipeline || META_PIPELINE_FALLBACK;
+
+        setRawData(datosLimpios);
+        setMetaLocal(metaInfo);
+
+        if (!benchmarksPrepaExterno && Array.isArray(data?.prepaRows)) {
+          const ventanasPre = calcularVentanasTemporales(
+            datosLimpios.map((r: any) => r.anio),
+            metaInfo
+          );
+          setPrepaMapLocal(
+            construirBenchmarksPrepaMap(
+              data.prepaRows,
+              ventanasPre,
+              Array.isArray(data?.satPrepaRows) ? data.satPrepaRows : undefined
+            )
+          );
+        }
+      } catch {
+        // Sin impacto crítico
+      } finally {
+        if (!cancelado) setLoading(false);
+      }
+    }
+    fetchPrediccionesDesdeApi();
     return () => {
       cancelado = true;
     };
-  }, [cve_carrera, reloadTick, benchmarksPrepaExterno, metaPipelineExterno]);
+  }, [cve_carrera, reloadTick, prediccionesExternas, benchmarksPrepaExterno]);
 
   const metaActiva = metaPipelineExterno || metaLocal;
   const benchPrepaMapActivo = benchmarksPrepaExterno || prepaMapLocal;

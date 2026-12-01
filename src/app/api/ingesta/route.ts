@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
+import { createHash, timingSafeEqual } from 'crypto';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import {
   padCve,
@@ -384,7 +385,15 @@ function sanitizarDimCarreras(rows: any[], offsetFila = 0): Record<string, any>[
   return Array.from(mapaDedup.values());
 }
 
+function verificarTokenAdmin(recibido: string, esperado: string): boolean {
+  if (!recibido || !esperado) return false;
+  const hashA = createHash('sha256').update(recibido, 'utf8').digest();
+  const hashB = createHash('sha256').update(esperado, 'utf8').digest();
+  return timingSafeEqual(hashA, hashB);
+}
+
 function revalidarTodasLasRutas() {
+  revalidateTag('dataroi-datos', { expire: 0 });
   revalidatePath('/', 'layout');
   revalidatePath('/');
   revalidatePath('/descubrir');
@@ -519,7 +528,7 @@ async function actualizarMetaPipeline(
 }
 
 // GET /api/ingesta -> Devuelve el estado actual vivo de la base de datos
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -532,10 +541,12 @@ export async function GET() {
       cargarMetaPipeline(client)
     ]);
 
-    return NextResponse.json({
+    const tokenEsperado = process.env.INGESTA_ADMIN_TOKEN || '';
+    const tokenRecibido = req.headers.get('x-ingesta-token') || '';
+    const autenticado = Boolean(tokenEsperado) && verificarTokenAdmin(tokenRecibido, tokenEsperado);
+
+    const payload: Record<string, any> = {
       ok: true,
-      serviceRoleConfigurado: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
-      adminTokenConfigurado: Boolean(process.env.INGESTA_ADMIN_TOKEN),
       meta,
       snapshot: {
         etiqueta_corte: snapshot.etiqueta_corte,
@@ -550,6 +561,17 @@ export async function GET() {
         total_filas_satelites: snapshot.total_filas_satelites,
         total_filas_prepa: snapshot.total_filas_prepa,
         total_filas_satelites_prepa: snapshot.total_filas_satelites_prepa
+      }
+    };
+
+    if (autenticado) {
+      payload.serviceRoleConfigurado = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+      payload.adminTokenConfigurado = Boolean(process.env.INGESTA_ADMIN_TOKEN);
+    }
+
+    return NextResponse.json(payload, {
+      headers: {
+        'Cache-Control': 'no-store'
       }
     });
   } catch (err: any) {
@@ -569,7 +591,7 @@ export async function POST(req: NextRequest) {
     }
 
     const tokenRecibido = req.headers.get('x-ingesta-token') || '';
-    if (tokenRecibido !== tokenEsperado) {
+    if (!verificarTokenAdmin(tokenRecibido, tokenEsperado)) {
       return NextResponse.json(
         { error: 'Clave de administrador incorrecta. Acceso denegado.' },
         { status: 401 }

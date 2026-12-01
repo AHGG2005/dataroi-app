@@ -3,7 +3,6 @@
 import React, { Suspense, useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
 import { descargarComparativaVersusPDF } from '@/lib/pdfReportGenerator';
 import {
   descargarLibroExcelXLSX,
@@ -31,10 +30,6 @@ import {
   BenchmarkPrepaRow,
   SatelitePrepaRow,
   MetaPipelineInfo,
-  cargarCatalogoCarreras,
-  cargarBenchmarksPrepaRows,
-  cargarSatelitesPrepaRows,
-  cargarMetaPipeline,
   construirBenchmarksPrepaMap,
   calcularVentanasTemporales,
   calcularSueldoConsolidadoCelda,
@@ -42,9 +37,7 @@ import {
   calcularIndicadoresSatelite,
   calcularAniosRetornoDinamico,
   obtenerCapExDinamico,
-  calcularPercentil,
   normalizarSalarioRadarDinamico,
-  descargarTodoPaginado,
   esCeldaSateliteValida,
   normalizarRegion,
   padCve,
@@ -243,65 +236,26 @@ function NavbarGlobalContenido() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [popoverAbierto, modalVersusAbierto]);
 
-  // Cargar metadatos vivos (dim_carreras, conteo certificado, benchmarks_prepa, satelites_prepa, meta_pipeline y medias)
+  // Cargar metadatos vivos desde /api/datos/navbar (cacheados en servidor, 0 egress directo de navegador)
   useEffect(() => {
     let cancelado = false;
     async function cargarMetadatosGlobales() {
-      const [catRows, metaInfo, benchRows, satPrepaData, satRes] = await Promise.all([
-        cargarCatalogoCarreras(supabase),
-        cargarMetaPipeline(supabase),
-        cargarBenchmarksPrepaRows(supabase),
-        cargarSatelitesPrepaRows(supabase),
-        descargarTodoPaginado(() =>
-          supabase
-            .from('satelites_cultura')
-            .select('cve_carrera, region, sexo, n_encuestados_reales, n_efectivo_kish, volumen_muestra_nacional, indice_privilegio, pct_nepotismo')
-            .order('cve_carrera', { ascending: true })
-            .order('region', { ascending: true })
-            .order('sexo', { ascending: true })
-        )
-      ]);
+      try {
+        const res = await fetch('/api/datos/navbar', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelado || !data) return;
 
-      if (cancelado) return;
-
-      setCatalogoCarreras(catRows);
-      setMetaPipeline(metaInfo);
-      setPrepaRows(benchRows);
-      setSatPrepaRows(satPrepaData);
-
-      const certificadasNac = satRes.filter(
-        (s: any) =>
-          padCve(s.cve_carrera) !== '999999' &&
-          normalizarRegion(s.region) === 'nacional' &&
-          Number(s.sexo ?? 0) === 0 &&
-          esCeldaSateliteValida(s, 'nacional', 0)
-      );
-      setTotalCarrerasCertificadas(certificadasNac.length);
-      certificadasSetRef.current = new Set(certificadasNac.map((s: any) => padCve(s.cve_carrera)));
-
-      const acum: Record<string, { w: number; est: number; nep: number }> = {};
-      satRes.forEach((s: any) => {
-        const reg = normalizarRegion(s.region);
-        const sx = Number(s.sexo ?? 0) as CodigoGenero;
-        if (!esCeldaSateliteValida(s, reg, sx)) return;
-        const k = `${reg}_${sx}`;
-        const w = Math.max(1, numSeguro(s.volumen_muestra_nacional, 1));
-        if (!acum[k]) acum[k] = { w: 0, est: 0, nep: 0 };
-        acum[k].w += w;
-        acum[k].est += numSeguro(s.indice_privilegio, 2.8) * w;
-        acum[k].nep += numSeguro(s.pct_nepotismo, 37.2) * w;
-      });
-
-      const mapaMedias: Record<string, { estrato: number; nepotismo: number }> = {};
-      Object.entries(acum).forEach(([k, val]) => {
-        if (val.w > 0) {
-          mapaMedias[k] = {
-            estrato: Number((val.est / val.w).toFixed(2)),
-            nepotismo: Number((val.nep / val.w).toFixed(1))
-          };
-        }
-      });
-      setMediasSatPorRegSexo(mapaMedias);
+        setCatalogoCarreras(data.catalogo || []);
+        setMetaPipeline(data.metaPipeline || META_PIPELINE_FALLBACK);
+        setPrepaRows(data.prepaRows || []);
+        setSatPrepaRows(data.satPrepaRows || []);
+        setTotalCarrerasCertificadas(Number(data.totalCertificadas || 0));
+        certificadasSetRef.current = new Set(Array.isArray(data.certificadasCves) ? data.certificadasCves : []);
+        setMediasSatPorRegSexo(data.mediasSatPorRegSexo || {});
+      } catch {
+        // Sin impacto crítico
+      }
     }
 
     cargarMetadatosGlobales();
@@ -309,68 +263,6 @@ function NavbarGlobalContenido() {
       cancelado = true;
     };
   }, [reloadMetaTick]);
-
-  // Carga diferida P05-P95 por (region, sexo) sobre aniosCierre ponderado por PEA (paridad exacta con /carrera/[id])
-  useEffect(() => {
-    if (!modalVersusAbierto || percentilesPorRegSexo !== null) return;
-
-    let cancelado = false;
-    async function cargarPercentilesRadar() {
-      const ultAnio = metaPipeline.ultimo_anio || 2026;
-      const aniosCierre = [ultAnio - 1, ultAnio];
-      const filas = await descargarTodoPaginado(() =>
-        supabase
-          .from('predicciones_roi')
-          .select('cve_carrera, cve_ent, sexo, anio, sueldo_promedio_mensual, poblacion_activa_total')
-          .eq('tipo_dato', 'Real')
-          .in('anio', aniosCierre)
-          .order('cve_carrera', { ascending: true })
-          .order('cve_ent', { ascending: true })
-          .order('sexo', { ascending: true })
-          .order('anio', { ascending: true })
-      );
-
-      if (cancelado || filas.length === 0) return;
-
-      const setCert = certificadasSetRef.current;
-      const acumPorRegSxCar: Record<string, Record<string, { sw: number; w: number }>> = {};
-
-      filas.forEach((r: any) => {
-        const cvePad = padCve(r.cve_carrera);
-        if (setCert.size > 0 && !setCert.has(cvePad)) return;
-        const sueldo = numSeguro(r.sueldo_promedio_mensual, 0);
-        if (sueldo <= 0) return;
-        const reg = normalizarRegion(r.cve_ent);
-        const sx = Number(r.sexo ?? 0);
-        const kRegSx = `${reg}_${sx}`;
-        const w = Math.max(1, numSeguro(r.poblacion_activa_total, 1));
-        if (!acumPorRegSxCar[kRegSx]) acumPorRegSxCar[kRegSx] = {};
-        if (!acumPorRegSxCar[kRegSx][cvePad]) acumPorRegSxCar[kRegSx][cvePad] = { sw: 0, w: 0 };
-        acumPorRegSxCar[kRegSx][cvePad].sw += sueldo * w;
-        acumPorRegSxCar[kRegSx][cvePad].w += w;
-      });
-
-      const mapaPct: Record<string, { p05: number; p95: number }> = {};
-      Object.entries(acumPorRegSxCar).forEach(([kRegSx, porCar]) => {
-        const sueldosCarreras = Object.values(porCar)
-          .map(x => (x.w > 0 ? x.sw / x.w : 0))
-          .filter(v => v > 0);
-        if (sueldosCarreras.length >= 4) {
-          mapaPct[kRegSx] = {
-            p05: Math.round(calcularPercentil(sueldosCarreras, 0.05)),
-            p95: Math.round(calcularPercentil(sueldosCarreras, 0.95))
-          };
-        }
-      });
-
-      setPercentilesPorRegSexo(mapaPct);
-    }
-
-    cargarPercentilesRadar();
-    return () => {
-      cancelado = true;
-    };
-  }, [modalVersusAbierto, metaPipeline.ultimo_anio, percentilesPorRegSexo]);
 
   // Limpiar caché de Versus y recargar metadatos si llega una actualización desde /actualizar
   useEffect(() => {
@@ -464,73 +356,50 @@ function NavbarGlobalContenido() {
     };
   }, [popoverAbierto, modalVersusAbierto, menuExportarAbierto]);
 
-  // Carga bajo demanda de las 2 o 3 carreras del Modal Global
+  // Carga bajo demanda de las 2 o 3 carreras del Modal Global desde /api/datos/versus
   useEffect(() => {
     if (!modalVersusAbierto || cvesVersus.length < 2) return;
 
     const faltantes = cvesVersus.filter(cve => !cacheVersusRef.current[padCve(cve)]);
-    if (faltantes.length === 0) return;
+    if (faltantes.length === 0 && percentilesPorRegSexo !== null) return;
 
     let cancelado = false;
     async function cargarDatosVersus() {
       setCargandoVersus(true);
-      const variantes = Array.from(
-        new Set(faltantes.flatMap(cve => [padCve(cve), String(Number(cve))]))
-      );
+      try {
+        const cvesParam = Array.from(new Set(faltantes.map(padCve))).join(',');
+        const res = await fetch(`/api/datos/versus?cves=${encodeURIComponent(cvesParam)}`, {
+          cache: 'no-store'
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelado || !data) return;
 
-      const [sats, sers] = await Promise.all([
-        descargarTodoPaginado(() =>
-          supabase
-            .from('satelites_cultura')
-            .select('*')
-            .in('cve_carrera', variantes)
-            .order('cve_carrera', { ascending: true })
-            .order('region', { ascending: true })
-            .order('sexo', { ascending: true })
-        ),
-        descargarTodoPaginado(() =>
-          supabase
-            .from('predicciones_roi')
-            .select('cve_carrera, cve_ent, anio, sexo, tipo_dato, poblacion_activa_total, desempleados_reales, sueldo_promedio_mensual, indice_saturacion_pct')
-            .eq('tipo_dato', 'Real')
-            .in('cve_carrera', variantes)
-            .order('cve_carrera', { ascending: true })
-            .order('cve_ent', { ascending: true })
-            .order('sexo', { ascending: true })
-            .order('anio', { ascending: true })
-        )
-      ]);
+        faltantes.forEach(cveRaw => {
+          const cvePad = padCve(cveRaw);
+          const payloadCve = data.carreras?.[cvePad];
+          cacheVersusRef.current[cvePad] = {
+            satelites: payloadCve?.satelites || [],
+            series: payloadCve?.series || []
+          };
+        });
 
-      if (cancelado) return;
-
-      faltantes.forEach(cveRaw => {
-        const cvePad = padCve(cveRaw);
-        const satsC = (sats || []).filter((r: any) => padCve(r.cve_carrera) === cvePad);
-        const sersC = (sers || [])
-          .filter((r: any) => padCve(r.cve_carrera) === cvePad)
-          .map((r: any) => ({
-            ...r,
-            cve_carrera: cvePad,
-            cve_ent: normalizarRegion(r.cve_ent),
-            sexo: Number(r.sexo ?? 0),
-            anio: Number(r.anio)
-          }));
-
-        cacheVersusRef.current[cvePad] = {
-          satelites: satsC,
-          series: sersC
-        };
-      });
-
-      setCargandoVersus(false);
-      setVersionCache(v => v + 1);
+        if (data.percentilesPorRegSexo) {
+          setPercentilesPorRegSexo(data.percentilesPorRegSexo);
+        }
+        setVersionCache(v => v + 1);
+      } catch {
+        // Sin impacto crítico
+      } finally {
+        if (!cancelado) setCargandoVersus(false);
+      }
     }
 
     cargarDatosVersus();
     return () => {
       cancelado = true;
     };
-  }, [modalVersusAbierto, cvesVersus, reloadMetaTick]);
+  }, [modalVersusAbierto, cvesVersus, reloadMetaTick, percentilesPorRegSexo]);
 
   const esCatalogo = pathname === '/';
   const esDescubridor = pathname.startsWith('/descubrir');

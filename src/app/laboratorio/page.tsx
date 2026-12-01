@@ -1,14 +1,11 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useMemo } from 'react';
+import React, { Suspense, useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { supabase } from '@/lib/supabase';
 import {
   descargarLibroExcelXLSX,
   descargarCSVEstilizado,
-  calcularScoreDataROIUniversal,
   obtenerSemaforoScoreDataROI,
-  formatearNombreCarreraEjecutivo,
   leerEstadoDescubridorGlobal,
   toggleCarreraComparadorGlobal,
   EVENTO_VERSUS_SYNC,
@@ -21,25 +18,10 @@ import {
   META_PIPELINE_FALLBACK,
   CodigoGenero,
   RegionClave,
-  DimCarreraRow,
-  BenchmarkPrepaRow,
-  SatelitePrepaRow,
   MetaPipelineInfo,
-  cargarCatalogoCarreras,
-  cargarBenchmarksPrepaRows,
-  cargarSatelitesPrepaRows,
-  cargarMetaPipeline,
-  construirBenchmarksPrepaMap,
+  VentanasTemporales,
   calcularVentanasTemporales,
-  calcularSueldoConsolidadoCelda,
-  clasificarTendenciaRealDinamica,
-  calcularIndicadoresSatelite,
-  calcularPercentil,
-  descargarTodoPaginado,
-  esCeldaSateliteValida,
-  normalizarRegion,
-  padCve,
-  numSeguro
+  calcularPercentil
 } from '@/lib/dataroiEngine';
 import MicroAyuda from '@/components/MicroAyuda';
 import {
@@ -193,22 +175,33 @@ function LaboratorioContenido() {
   const [ejeXId, setEjeXId] = useState<string>('indice_privilegio');
   const [ejeYId, setEjeYId] = useState<string>('sueldo_mensual');
 
-  const [carrerasRaw, setCarrerasRaw] = useState<DimCarreraRow[]>([]);
-  const [satelitesRaw, setSatelitesRaw] = useState<any[]>([]);
-  const [seriesRaw, setSeriesRaw] = useState<any[]>([]);
-  const [prepaRows, setPrepaRows] = useState<BenchmarkPrepaRow[]>([]);
-  const [satPrepaRows, setSatPrepaRows] = useState<SatelitePrepaRow[]>([]);
+  const [filasActivas, setFilasActivas] = useState<any[]>([]);
+  const [mediaVariables, setMediaVariables] = useState<Record<string, number>>({});
+  const [ventanas, setVentanas] = useState<VentanasTemporales>(() =>
+    calcularVentanasTemporales([], META_PIPELINE_FALLBACK)
+  );
+  const [censoGeneroPorStem, setCensoGeneroPorStem] = useState<{
+    all: { pctMujeresReg: number; pctHombresReg: number; sueldoMedioHombres: number; sueldoMedioMujeres: number; brechaGeneroPct: number };
+    stem: { pctMujeresReg: number; pctHombresReg: number; sueldoMedioHombres: number; sueldoMedioMujeres: number; brechaGeneroPct: number };
+  }>({
+    all: { pctMujeresReg: 50, pctHombresReg: 50, sueldoMedioHombres: 0, sueldoMedioMujeres: 0, brechaGeneroPct: 0 },
+    stem: { pctMujeresReg: 50, pctHombresReg: 50, sueldoMedioHombres: 0, sueldoMedioMujeres: 0, brechaGeneroPct: 0 }
+  });
   const [metaPipeline, setMetaPipeline] = useState<MetaPipelineInfo>(META_PIPELINE_FALLBACK);
   const [loading, setLoading] = useState<boolean>(true);
   const [reloadTick, setReloadTick] = useState<number>(0);
   const [cvesVersus, setCvesVersus] = useState<string[]>([]);
+  const cacheCeldasRef = useRef<Record<string, any>>({});
 
   useEffect(() => {
     const sync = () => {
       const nueva = leerEstadoDescubridorGlobal().carrerasCompararCves || [];
       setCvesVersus(prev => (prev.join(',') === nueva.join(',') ? prev : nueva));
     };
-    const onDataUpdated = () => setReloadTick(t => t + 1);
+    const onDataUpdated = () => {
+      cacheCeldasRef.current = {};
+      setReloadTick(t => t + 1);
+    };
     sync();
     window.addEventListener(EVENTO_VERSUS_SYNC, sync);
     window.addEventListener(EVENTO_DATOS_ACTUALIZADOS, onDataUpdated);
@@ -225,342 +218,85 @@ function LaboratorioContenido() {
 
   useEffect(() => {
     let cancelado = false;
-    async function cargarDatosCrudos() {
-      setLoading(true);
-      const [resCar, resMeta, resPrepa, resSatPrepa, resSat, resSer] = await Promise.all([
-        cargarCatalogoCarreras(supabase),
-        cargarMetaPipeline(supabase),
-        cargarBenchmarksPrepaRows(supabase),
-        cargarSatelitesPrepaRows(supabase),
-        descargarTodoPaginado(() =>
-          supabase
-            .from('satelites_cultura')
-            .select('*')
-            .order('cve_carrera', { ascending: true })
-            .order('region', { ascending: true })
-            .order('sexo', { ascending: true })
-        ),
-        descargarTodoPaginado(() =>
-          supabase
-            .from('predicciones_roi')
-            .select('cve_carrera, cve_ent, anio, sexo, poblacion_activa_total, desempleados_reales, sueldo_promedio_mensual, indice_saturacion_pct, is_stem, tipo_dato')
-            .eq('tipo_dato', 'Real')
-            .order('cve_carrera', { ascending: true })
-            .order('cve_ent', { ascending: true })
-            .order('sexo', { ascending: true })
-            .order('anio', { ascending: true })
-        )
-      ]);
+    const keyCelda = `${regionActiva}_${generoActivo}`;
 
-      if (cancelado) return;
-      setCarrerasRaw(resCar);
-      setMetaPipeline(resMeta);
-      setPrepaRows(resPrepa);
-      setSatPrepaRows(resSatPrepa);
-      setSatelitesRaw(resSat);
-      setSeriesRaw(resSer);
+    const aplicarPayload = (payload: any) => {
+      setMetaPipeline(payload.metaPipeline || META_PIPELINE_FALLBACK);
+      setVentanas(payload.ventanas || calcularVentanasTemporales([], META_PIPELINE_FALLBACK));
+      setFilasActivas(payload.filasActivas || []);
+      setMediaVariables(payload.mediaVariables || {});
+      if (payload.censoGeneroPorStem) {
+        setCensoGeneroPorStem(payload.censoGeneroPorStem);
+      }
       setLoading(false);
+    };
+
+    if (cacheCeldasRef.current[keyCelda]) {
+      aplicarPayload(cacheCeldasRef.current[keyCelda]);
+      return;
     }
 
-    cargarDatosCrudos();
+    async function cargarDatasetLaboratorio() {
+      setLoading(true);
+      try {
+        const res = await fetch(
+          `/api/datos/laboratorio?region=${encodeURIComponent(regionActiva)}&sexo=${generoActivo}`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok) return;
+        const payload = await res.json();
+        if (cancelado || !payload) return;
+        cacheCeldasRef.current[keyCelda] = payload;
+        aplicarPayload(payload);
+      } catch {
+        // Sin impacto crítico
+      } finally {
+        if (!cancelado) setLoading(false);
+      }
+    }
+
+    cargarDatasetLaboratorio();
     return () => {
       cancelado = true;
     };
-  }, [reloadTick]);
+  }, [regionActiva, generoActivo, reloadTick]);
 
   useEffect(() => {
     setFiltroCuadrante('todos');
   }, [ejeXId, ejeYId, regionActiva, generoActivo]);
 
-  const { filasActivas, mediaVariables, censoDemografico, ventanas } = useMemo(() => {
-    const vDefault = calcularVentanasTemporales(
-      seriesRaw.map(r => Number(r.anio)),
-      metaPipeline
-    );
-    const censoVacio = {
-      encuestadosTotalFiltro: 0,
-      peaTotalFiltro: 0,
-      pctMujeresReg: 50,
-      pctHombresReg: 50,
-      sueldoMedioHombres: 0,
-      sueldoMedioMujeres: 0,
-      brechaGeneroPct: 0,
-      sueldoMedioStem: 0,
-      sueldoMedioNoStem: 0,
-      premioStemPct: 0
-    };
-
-    if (carrerasRaw.length === 0 || satelitesRaw.length === 0) {
-      return {
-        filasActivas: [],
-        mediaVariables: {} as Record<string, number>,
-        censoDemografico: censoVacio,
-        ventanas: vDefault
-      };
-    }
-
-    const benchPrepaMap = construirBenchmarksPrepaMap(prepaRows, vDefault, satPrepaRows);
-    const sueldoPrepaRef =
-      benchPrepaMap[regionActiva]?.sueldo_prepa[generoActivo] ??
-      benchPrepaMap.nacional.sueldo_prepa[0];
-
-    const mapaSat: Record<string, any> = {};
-    satelitesRaw.forEach(s => {
-      const k = `${padCve(s.cve_carrera)}_${normalizarRegion(s.region)}_${Number(s.sexo ?? 0)}`;
-      mapaSat[k] = s;
-    });
-
-    const mapaSeries: Record<string, any[]> = {};
-    seriesRaw.forEach(r => {
-      const cve = padCve(r.cve_carrera);
-      const regDest = normalizarRegion(r.cve_ent);
-      const sx = Number(r.sexo ?? 0);
-      const k = `${cve}_${regDest}_${sx}`;
-      if (!mapaSeries[k]) mapaSeries[k] = [];
-      mapaSeries[k].push(r);
-    });
-
-    const obtenerSerie = (cve: string, reg: RegionClave, sx: CodigoGenero) => {
-      const dir = mapaSeries[`${cve}_${reg}_${sx}`];
-      if (dir && dir.length > 0) return dir;
-      if (sx === 0) {
-        return [...(mapaSeries[`${cve}_${reg}_1`] || []), ...(mapaSeries[`${cve}_${reg}_2`] || [])];
-      }
-      return [];
-    };
-
-    // Medias dinámicas reales de estrato y nepotismo para esta región y género (cero 2.80 hardcodeado)
-    const satsValidosCelda = carrerasRaw
-      .map(c => {
-        const cve = padCve(c.cve_carrera);
-        const satNac0 = mapaSat[`${cve}_nacional_0`];
-        const satC = mapaSat[`${cve}_${regionActiva}_${generoActivo}`];
-        if (!esCeldaSateliteValida(satNac0, 'nacional', 0)) return null;
-        if (!esCeldaSateliteValida(satC, regionActiva, generoActivo)) return null;
-        return satC;
-      })
-      .filter(Boolean);
-
-    const pesoSatCelda = satsValidosCelda.reduce((a, s) => a + Math.max(1, numSeguro(s.volumen_muestra_nacional, 1)), 0);
-    const mediaEstratoCelda = pesoSatCelda > 0
-      ? Number((satsValidosCelda.reduce((a, s) => a + numSeguro(s.indice_privilegio, 2.8) * Math.max(1, numSeguro(s.volumen_muestra_nacional, 1)), 0) / pesoSatCelda).toFixed(2))
-      : 2.80;
-    const mediaNepotismoCelda = pesoSatCelda > 0
-      ? Number((satsValidosCelda.reduce((a, s) => a + numSeguro(s.pct_nepotismo, 37.2) * Math.max(1, numSeguro(s.volumen_muestra_nacional, 1)), 0) / pesoSatCelda).toFixed(1))
-      : 37.2;
-
-    // Composición demográfica y salarial Hombres vs Mujeres en la región activa
-    let peaAcumHombres = 0;
-    let prodSueldoHombres = 0;
-    let peaAcumMujeres = 0;
-    let prodSueldoMujeres = 0;
-
-    carrerasRaw.forEach(c => {
-      const cve = padCve(c.cve_carrera);
-      const satNac0 = mapaSat[`${cve}_nacional_0`];
-      if (!esCeldaSateliteValida(satNac0, 'nacional', 0)) return;
-
-      const sRef0 = obtenerSerie(cve, regionActiva, 0);
-      const filaRefStem = sRef0[sRef0.length - 1];
-      const esStemCve = filaRefStem?.is_stem != null
-        ? Boolean(filaRefStem.is_stem)
-        : (cve.startsWith('05') || cve.startsWith('06') || cve.startsWith('07'));
-      if (soloStem && !esStemCve) return;
-
-      const sH = obtenerSerie(cve, regionActiva, 1);
-      const sM = obtenerSerie(cve, regionActiva, 2);
-
-      const sHEmp = sH.filter(r => vDefault.aniosEmpleo.includes(Number(r.anio)));
-      const sMEmp = sM.filter(r => vDefault.aniosEmpleo.includes(Number(r.anio)));
-
-      if (sHEmp.length > 0) {
-        const pH = sHEmp.reduce((a, b) => a + numSeguro(b.poblacion_activa_total, 0), 0) / sHEmp.length;
-        const salH = calcularSueldoConsolidadoCelda(sH, vDefault);
-        if (pH > 0 && salH > 0) {
-          peaAcumHombres += pH;
-          prodSueldoHombres += salH * pH;
-        }
-      }
-      if (sMEmp.length > 0) {
-        const pM = sMEmp.reduce((a, b) => a + numSeguro(b.poblacion_activa_total, 0), 0) / sMEmp.length;
-        const salM = calcularSueldoConsolidadoCelda(sM, vDefault);
-        if (pM > 0 && salM > 0) {
-          peaAcumMujeres += pM;
-          prodSueldoMujeres += salM * pM;
-        }
-      }
-    });
-
-    const sumaGeneroPea = peaAcumHombres + peaAcumMujeres;
-    const pctMujeresReg = sumaGeneroPea > 0 ? Math.round((peaAcumMujeres / sumaGeneroPea) * 100) : 50;
-    const pctHombresReg = 100 - pctMujeresReg;
-    const sueldoMedioHombres = peaAcumHombres > 0 ? Math.round(prodSueldoHombres / peaAcumHombres) : 0;
-    const sueldoMedioMujeres = peaAcumMujeres > 0 ? Math.round(prodSueldoMujeres / peaAcumMujeres) : 0;
-    const brechaGeneroPct = sueldoMedioHombres > 0 && sueldoMedioMujeres > 0
-      ? Number((((sueldoMedioHombres - sueldoMedioMujeres) / sueldoMedioHombres) * 100).toFixed(1))
-      : 0;
-
-    const listaProcesada: any[] = [];
-
-    carrerasRaw.forEach(c => {
-      const cve = padCve(c.cve_carrera);
-      const satNac0 = mapaSat[`${cve}_nacional_0`];
-      if (!esCeldaSateliteValida(satNac0, 'nacional', 0)) return;
-
-      const satCelda = mapaSat[`${cve}_${regionActiva}_${generoActivo}`];
-      if (!esCeldaSateliteValida(satCelda, regionActiva, generoActivo)) return;
-
-      const nEnc = numSeguro(satCelda.n_encuestados_reales, 0);
-
-      const serieNacSx = obtenerSerie(cve, 'nacional', generoActivo);
-      const sueldoNacRef = calcularSueldoConsolidadoCelda(serieNacSx, vDefault);
-
-      const serieCelda = obtenerSerie(cve, regionActiva, generoActivo);
-      const fEmp = serieCelda.filter(r => vDefault.aniosEmpleo.includes(Number(r.anio)));
-      const loteEmp = fEmp.length > 0 ? fEmp : serieCelda;
-
-      // Cero Doble Bühlmann: promedio ponderado directo de predicciones_roi
-      const sueldoMensual = calcularSueldoConsolidadoCelda(serieCelda, vDefault, sueldoNacRef);
-      if (sueldoMensual <= 0) return;
-
-      const peaActiva = loteEmp.length > 0
-        ? Math.round(loteEmp.reduce((a, b) => a + numSeguro(b.poblacion_activa_total, 0), 0) / loteEmp.length)
-        : numSeguro(satCelda.volumen_muestra_nacional, 1000);
-
-      const sumaPea = loteEmp.reduce((a, b) => a + numSeguro(b.poblacion_activa_total, 0), 0);
-      const sumaDes = loteEmp.reduce((a, b) => a + numSeguro(b.desempleados_reales, 0), 0);
-      const tasaDesempleo = sumaPea > 0 ? Number(Math.max(0, (sumaDes / sumaPea) * 100).toFixed(1)) : 3.2;
-
-      const filaRec =
-        serieCelda.find(r => Number(r.anio) === vDefault.anioMax) ||
-        serieCelda[serieCelda.length - 1] ||
-        serieNacSx[serieNacSx.length - 1];
-      const saturacionPct = Math.round(numSeguro(filaRec?.indice_saturacion_pct, 92));
-      const isStem = filaRec?.is_stem != null
-        ? Boolean(filaRec.is_stem)
-        : (cve.startsWith('05') || cve.startsWith('06') || cve.startsWith('07'));
-
-      const pCont = numSeguro(satCelda.pct_contrato, 65);
-      const pAgui = numSeguro(satCelda.pct_aguinaldo, 63);
-      const pAfor = numSeguro(satCelda.pct_afore, 55);
-      const pPlur = numSeguro(satCelda.pct_pluriempleo, 5.6);
-      const pDesa = numSeguro(satCelda.pct_desarraigo, 2.7);
-      const pPyme = numSeguro(satCelda.pct_pyme, 30);
-      const pCorp = numSeguro(satCelda.pct_corp, 12);
-      const pMicro = numSeguro(satCelda.pct_micro, 25);
-      const pGob = numSeguro(satCelda.pct_gobierno, 18);
-      const pSind = numSeguro(satCelda.pct_sindicato, 15);
-      const pSgmm = numSeguro(satCelda.pct_sgmm, 8);
-      const pMat = numSeguro(satCelda.pct_materno ?? satNac0.pct_materno, 23);
-      const pHo = numSeguro(satCelda.pct_home_office, 3.5);
-      const pNep = numSeguro(satCelda.pct_nepotismo, mediaNepotismoCelda);
-      const priv = numSeguro(satCelda.indice_privilegio, mediaEstratoCelda);
-      const riesgoIA = numSeguro(satCelda.riesgo_ia_score, 40);
-
-      const hrsH = numSeguro(satCelda.hrs_doble_jornada_hombres, 9.6);
-      const hrsM = numSeguro(satCelda.hrs_doble_jornada_mujeres, 21.1);
-      const hrsHogar = generoActivo === 1 ? hrsH : generoActivo === 2 ? hrsM : Number(((hrsH + hrsM) / 2).toFixed(1));
-
-      const ind = calcularIndicadoresSatelite({
-        sat: satCelda,
-        sueldoMensual,
-        sueldoPrepa: sueldoPrepaRef,
-        mediaEstratoContexto: mediaEstratoCelda,
-        mediaNepotismoContexto: mediaNepotismoCelda
-      });
-
-      const tendencia = clasificarTendenciaRealDinamica(
-        serieCelda.length >= 4 ? serieCelda : serieNacSx,
-        vDefault
-      );
-
-      const evalScore = calcularScoreDataROIUniversal({
-        Prima_vs_Prepa_Pct: ind.primaPrepaPct,
-        Desempleo_Abierto_Pct: tasaDesempleo,
-        Saturacion_ANUIES_Pct: saturacionPct,
-        Empleo_Calidad_OIT_Pct: ind.calidadOitPct,
-        Formalidad_Total_Pct: ind.formalidadTotalPct,
-        Meritocracia_Pct: ind.meritocraciaPct,
-        Blindaje_IA_Pct: ind.blindajeIAPct,
-        Tendencia_Codigo: tendencia.codigo,
-        Empleo_Unico_Pct: ind.pctEmpleoUnico,
-        Arraigo_Local_Pct: ind.pctArraigoLocal
-      });
-
-      listaProcesada.push({
-        cve_carrera: cve,
-        nombre_carrera: c.nombre_ejecutivo || formatearNombreCarreraEjecutivo(cve, c.nombre_carrera),
-        nombre_oficial: c.nombre_carrera,
-        is_stem: isStem,
-        n_encuestados: nEnc,
-        pea_activa: peaActiva,
-        score_dataroi: Math.round(evalScore.score),
-        sueldo_mensual: sueldoMensual,
-        prima_prepa_pct: ind.primaPrepaPct,
-        calidad_oit_pct: ind.calidadOitPct,
-        formalidad_pct: ind.formalidadTotalPct,
-        tasa_desempleo: tasaDesempleo,
-        saturacion_pct: saturacionPct,
-        riesgo_ia_score: riesgoIA,
-        blindaje_ia_pct: ind.blindajeIAPct,
-        indice_privilegio: Number(priv.toFixed(2)),
-        pct_nepotismo: Number(pNep.toFixed(1)),
-        pct_contrato: Number(pCont.toFixed(1)),
-        pct_aguinaldo: Number(pAgui.toFixed(1)),
-        pct_afore: Number(pAfor.toFixed(1)),
-        pct_sgmm: Number(pSgmm.toFixed(1)),
-        pct_sindicato: Number(pSind.toFixed(1)),
-        pct_materno: Number(pMat.toFixed(1)),
-        pct_corp: Number(pCorp.toFixed(1)),
-        pct_pyme: Number(pPyme.toFixed(1)),
-        pct_micro: Number(pMicro.toFixed(1)),
-        pct_gobierno: Number(pGob.toFixed(1)),
-        pct_home_office: Number(pHo.toFixed(1)),
-        pct_pluriempleo: Number(pPlur.toFixed(1)),
-        pct_desarraigo: Number(pDesa.toFixed(1)),
-        hrs_hogar: hrsHogar
-      });
-    });
-
-    const medias: Record<string, number> = {};
-    if (listaProcesada.length > 0) {
-      const sumaPesos = listaProcesada.reduce((a, b) => a + Math.max(1, b.pea_activa), 0);
-      CATALOGO_VARIABLES_CRUDAS.forEach(v => {
-        const prod = listaProcesada.reduce((a, b) => a + Number(b[v.id] || 0) * Math.max(1, b.pea_activa), 0);
-        medias[v.id] = Number((prod / sumaPesos).toFixed(v.unidad === 'MXN' ? 0 : 2));
-      });
-    }
-
-    const loteFiltroStem = soloStem ? listaProcesada.filter(f => f.is_stem) : listaProcesada;
+  const censoDemografico = useMemo(() => {
+    const generoBranch = soloStem ? censoGeneroPorStem.stem : censoGeneroPorStem.all;
+    const loteFiltroStem = soloStem ? filasActivas.filter(f => f.is_stem) : filasActivas;
     const encuestadosTotalFiltro = loteFiltroStem.reduce((a, b) => a + b.n_encuestados, 0);
     const peaTotalFiltro = loteFiltroStem.reduce((a, b) => a + b.pea_activa, 0);
 
-    const carrerasStem = listaProcesada.filter(f => f.is_stem);
-    const carrerasNoStem = listaProcesada.filter(f => !f.is_stem);
+    const carrerasStem = filasActivas.filter(f => f.is_stem);
+    const carrerasNoStem = filasActivas.filter(f => !f.is_stem);
     const peaStem = carrerasStem.reduce((a, b) => a + Math.max(1, b.pea_activa), 0);
     const peaNoStem = carrerasNoStem.reduce((a, b) => a + Math.max(1, b.pea_activa), 0);
-    const sueldoMedioStem = peaStem > 0 ? Math.round(carrerasStem.reduce((a, b) => a + b.sueldo_mensual * Math.max(1, b.pea_activa), 0) / peaStem) : 0;
-    const sueldoMedioNoStem = peaNoStem > 0 ? Math.round(carrerasNoStem.reduce((a, b) => a + b.sueldo_mensual * Math.max(1, b.pea_activa), 0) / peaNoStem) : 0;
-    const premioStemPct = sueldoMedioNoStem > 0 ? Number((((sueldoMedioStem - sueldoMedioNoStem) / sueldoMedioNoStem) * 100).toFixed(1)) : 0;
+    const sueldoMedioStem =
+      peaStem > 0 ? Math.round(carrerasStem.reduce((a, b) => a + b.sueldo_mensual * Math.max(1, b.pea_activa), 0) / peaStem) : 0;
+    const sueldoMedioNoStem =
+      peaNoStem > 0
+        ? Math.round(carrerasNoStem.reduce((a, b) => a + b.sueldo_mensual * Math.max(1, b.pea_activa), 0) / peaNoStem)
+        : 0;
+    const premioStemPct =
+      sueldoMedioNoStem > 0 ? Number((((sueldoMedioStem - sueldoMedioNoStem) / sueldoMedioNoStem) * 100).toFixed(1)) : 0;
 
     return {
-      filasActivas: listaProcesada,
-      mediaVariables: medias,
-      ventanas: vDefault,
-      censoDemografico: {
-        encuestadosTotalFiltro,
-        peaTotalFiltro,
-        pctMujeresReg,
-        pctHombresReg,
-        sueldoMedioHombres,
-        sueldoMedioMujeres,
-        brechaGeneroPct,
-        sueldoMedioStem,
-        sueldoMedioNoStem,
-        premioStemPct
-      }
+      encuestadosTotalFiltro,
+      peaTotalFiltro,
+      pctMujeresReg: generoBranch.pctMujeresReg,
+      pctHombresReg: generoBranch.pctHombresReg,
+      sueldoMedioHombres: generoBranch.sueldoMedioHombres,
+      sueldoMedioMujeres: generoBranch.sueldoMedioMujeres,
+      brechaGeneroPct: generoBranch.brechaGeneroPct,
+      sueldoMedioStem,
+      sueldoMedioNoStem,
+      premioStemPct
     };
-  }, [carrerasRaw, satelitesRaw, seriesRaw, prepaRows, satPrepaRows, metaPipeline, regionActiva, generoActivo, soloStem]);
+  }, [filasActivas, soloStem, censoGeneroPorStem]);
 
   const metaVarRanking = CATALOGO_VARIABLES_CRUDAS.find(v => v.id === varRankingId) || CATALOGO_VARIABLES_CRUDAS[0];
   const metaEjeX = CATALOGO_VARIABLES_CRUDAS.find(v => v.id === ejeXId) || CATALOGO_VARIABLES_CRUDAS[8];

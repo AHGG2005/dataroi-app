@@ -153,10 +153,19 @@ export default function ActualizarDatosPage() {
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [resultadoIngesta, setResultadoIngesta] = useState<any>(null);
 
-  const cargarEstadoBD = useCallback(async () => {
+  const cargarEstadoBD = useCallback(async (tokenOverride?: unknown) => {
     setCargandoEstado(true);
     try {
-      const res = await fetch('/api/ingesta', { cache: 'no-store' });
+      let tokenHeader = typeof tokenOverride === 'string' ? tokenOverride.trim() : '';
+      if (!tokenHeader && typeof window !== 'undefined') {
+        try {
+          tokenHeader = (sessionStorage.getItem('dataroi_ingesta_token') || '').trim();
+        } catch {
+          // Sin impacto
+        }
+      }
+      const headers: HeadersInit = tokenHeader ? { 'x-ingesta-token': tokenHeader } : {};
+      const res = await fetch('/api/ingesta', { cache: 'no-store', headers });
       const data = await res.json();
       if (data?.ok) {
         setEstadoActual(data);
@@ -176,13 +185,14 @@ export default function ActualizarDatosPage() {
   }, []);
 
   useEffect(() => {
-    cargarEstadoBD();
+    let guardado = '';
     try {
-      const guardado = sessionStorage.getItem('dataroi_ingesta_token');
+      guardado = sessionStorage.getItem('dataroi_ingesta_token') || '';
       if (guardado) setAdminToken(guardado);
     } catch {
       // Sin impacto
     }
+    cargarEstadoBD(guardado);
   }, [cargarEstadoBD]);
 
   const manejarCSV = async (
@@ -445,7 +455,7 @@ export default function ActualizarDatosPage() {
 
           <button
             type="button"
-            onClick={cargarEstadoBD}
+            onClick={() => cargarEstadoBD(adminToken)}
             disabled={cargandoEstado}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-black text-white self-start lg:self-center cursor-pointer active:scale-95 transition-all"
           >
@@ -507,7 +517,10 @@ export default function ActualizarDatosPage() {
           </div>
         </div>
 
-        {estadoActual && (!estadoActual.serviceRoleConfigurado || !estadoActual.adminTokenConfigurado) && (
+        {estadoActual &&
+          estadoActual.serviceRoleConfigurado !== undefined &&
+          estadoActual.adminTokenConfigurado !== undefined &&
+          (!estadoActual.serviceRoleConfigurado || !estadoActual.adminTokenConfigurado) && (
           <div className="mt-4 p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <div>

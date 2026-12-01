@@ -3,7 +3,6 @@
 import React, { Suspense, useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { supabase } from '@/lib/supabase';
 import { descargarReporteCarreraPDF } from '@/lib/pdfReportGenerator';
 import {
   descargarLibroExcelXLSX,
@@ -31,24 +30,26 @@ import {
   BenchmarkPrepaRow,
   SatelitePrepaRow,
   MetaPipelineInfo,
-  cargarBenchmarksPrepaRows,
-  cargarSatelitesPrepaRows,
-  cargarMetaPipeline,
+  VentanasTemporales,
   construirBenchmarksPrepaMap,
   construirSatelitesPrepaMap,
   calcularVentanasTemporales,
   calcularSueldoConsolidadoCelda,
   clasificarTendenciaRealDinamica,
   calcularIndicadoresSatelite,
-  calcularPercentil,
   normalizarSalarioRadarDinamico,
   obtenerCapExDinamico,
-  descargarTodoPaginado,
   esCeldaSateliteValida,
   normalizarRegion,
   padCve,
   numSeguro
 } from '@/lib/dataroiEngine';
+import type {
+  BenchmarkSateliteItem,
+  MediaMercadoRegionItem,
+  RangosDinamicosSatelites,
+  LugaresRankingCarreraCell
+} from '@/lib/dataroiServerData';
 import GraficaPredictiva, {
   ResumenMercadoRegion,
   SueldoRegionalItem,
@@ -78,86 +79,12 @@ const COLORES_SLOTS_VERSUS = [
   { hex: '#EA580C', btnClass: 'bg-orange-600 text-white border-orange-600 shadow-xs' }
 ];
 
-interface BenchmarkSateliteItem {
-  pct_contrato: number;
-  pct_aguinaldo: number;
-  pct_afore: number;
-  pct_materno: number;
-  pct_sindicato: number;
-  pct_sgmm: number;
-  pct_home_office: number;
-  pct_medio_tiempo: number;
-  pct_pluriempleo: number;
-  pct_desarraigo: number;
-  pct_nepotismo: number;
-  indice_privilegio: number;
-  pct_micro: number;
-  pct_pyme: number;
-  pct_corp: number;
-  pct_gobierno: number;
-  hrs_hogar: number;
-  riesgo_ia_score: number;
-}
-
 const BENCHMARK_VACIO: BenchmarkSateliteItem = {
   pct_contrato: 65, pct_aguinaldo: 63, pct_afore: 55, pct_materno: 23,
   pct_sindicato: 15, pct_sgmm: 8, pct_home_office: 3.5, pct_medio_tiempo: 14,
   pct_pluriempleo: 5.5, pct_desarraigo: 2.7, pct_nepotismo: 37, indice_privilegio: 2.8,
   pct_micro: 28, pct_pyme: 30, pct_corp: 12, pct_gobierno: 19, hrs_hogar: 15, riesgo_ia_score: 45
 };
-
-function calcularBenchmarkDinamicoSatelites(
-  todasFilas: any[],
-  reg: RegionClave,
-  sx: CodigoGenero
-): BenchmarkSateliteItem {
-  const sub = todasFilas.filter(
-    r => normalizarRegion(r.region) === reg && Number(r.sexo ?? 0) === sx && esCeldaSateliteValida(r, reg, sx)
-  );
-  const lote = sub.length > 0
-    ? sub
-    : todasFilas.filter(
-        r => normalizarRegion(r.region) === 'nacional' && Number(r.sexo ?? 0) === 0 && esCeldaSateliteValida(r, 'nacional', 0)
-      );
-
-  if (lote.length === 0) return BENCHMARK_VACIO;
-
-  const sumaPeso = lote.reduce((acc, r) => acc + Math.max(1, numSeguro(r.volumen_muestra_nacional, 1)), 0);
-  const mediaPond = (campo: string, dec = 1) => {
-    const prod = lote.reduce((acc, r) => acc + numSeguro(r[campo], 0) * Math.max(1, numSeguro(r.volumen_muestra_nacional, 1)), 0);
-    return Number((prod / sumaPeso).toFixed(dec));
-  };
-
-  const sub0 = todasFilas.filter(
-    r => normalizarRegion(r.region) === reg && Number(r.sexo ?? 0) === 0 && esCeldaSateliteValida(r, reg, 0)
-  );
-  const lote0 = sub0.length > 0 ? sub0 : lote;
-  const peso0 = lote0.reduce((acc, r) => acc + Math.max(1, numSeguro(r.volumen_muestra_nacional, 1)), 0);
-  const hMed = lote0.reduce((acc, r) => acc + numSeguro(r.hrs_doble_jornada_hombres, 0) * Math.max(1, numSeguro(r.volumen_muestra_nacional, 1)), 0) / peso0;
-  const mMed = lote0.reduce((acc, r) => acc + numSeguro(r.hrs_doble_jornada_mujeres, 0) * Math.max(1, numSeguro(r.volumen_muestra_nacional, 1)), 0) / peso0;
-  const hrsHogar = sx === 0 ? Number(((hMed + mMed) / 2).toFixed(1)) : sx === 1 ? Number(hMed.toFixed(1)) : Number(mMed.toFixed(1));
-
-  return {
-    pct_contrato: mediaPond('pct_contrato', 1),
-    pct_aguinaldo: mediaPond('pct_aguinaldo', 1),
-    pct_afore: mediaPond('pct_afore', 1),
-    pct_materno: mediaPond('pct_materno', 1),
-    pct_sindicato: mediaPond('pct_sindicato', 1),
-    pct_sgmm: mediaPond('pct_sgmm', 1),
-    pct_home_office: mediaPond('pct_home_office', 1),
-    pct_medio_tiempo: mediaPond('pct_medio_tiempo', 1),
-    pct_pluriempleo: mediaPond('pct_pluriempleo', 1),
-    pct_desarraigo: mediaPond('pct_desarraigo', 1),
-    pct_nepotismo: mediaPond('pct_nepotismo', 1),
-    indice_privilegio: mediaPond('indice_privilegio', 2),
-    pct_micro: mediaPond('pct_micro', 1),
-    pct_pyme: mediaPond('pct_pyme', 1),
-    pct_corp: mediaPond('pct_corp', 1),
-    pct_gobierno: mediaPond('pct_gobierno', 1),
-    hrs_hogar: hrsHogar,
-    riesgo_ia_score: mediaPond('riesgo_ia_score', 1)
-  };
-}
 
 const ESTILOS_MOSAICO_EMPLEADORES = [
   { bg: 'bg-gradient-to-br from-blue-600 to-indigo-700 text-white border-blue-700 shadow-xs', sub: 'text-blue-100', track: 'bg-blue-950/35', bar: 'bg-white' },
@@ -758,8 +685,25 @@ function CarreraPerfilContenido() {
   const [metaPipeline, setMetaPipeline] = useState<MetaPipelineInfo>(META_PIPELINE_FALLBACK);
   const [prepaRows, setPrepaRows] = useState<BenchmarkPrepaRow[]>([]);
   const [satPrepaRows, setSatPrepaRows] = useState<SatelitePrepaRow[]>([]);
-  const [todosSatelitesGlobal, setTodosSatelitesGlobal] = useState<any[]>([]);
-  const [todasPrediccionesGlobal, setTodasPrediccionesGlobal] = useState<any[]>([]);
+  const [ventanas, setVentanas] = useState<VentanasTemporales>(() =>
+    calcularVentanasTemporales([], META_PIPELINE_FALLBACK)
+  );
+  const [satelitesCarrera, setSatelitesCarrera] = useState<any[]>([]);
+  const [filasPrediccionesCarrera, setFilasPrediccionesCarrera] = useState<any[]>([]);
+  const [benchmarksSatPorRegSexo, setBenchmarksSatPorRegSexo] = useState<Record<string, BenchmarkSateliteItem>>({});
+  const [mediasMercadoPorRegionPorSexo, setMediasMercadoPorRegionPorSexo] = useState<
+    Record<CodigoGenero, Record<RegionClave, MediaMercadoRegionItem>> | null
+  >(null);
+  const [rangosDinamicosSatelites, setRangosDinamicosSatelites] = useState<RangosDinamicosSatelites>({
+    estrato: { min: 1.8, max: 3.7 },
+    nepotismo: { min: 15, max: 68 },
+    pluriempleo: { min: 0, max: 35 },
+    desarraigo: { min: 0, max: 28 },
+    hrsHogar: { min: 4, max: 32 },
+    homeOfficeMax: 20,
+    medioTiempoMax: 46
+  });
+  const [lugaresRankingPorRegSexo, setLugaresRankingPorRegSexo] = useState<Record<string, LugaresRankingCarreraCell>>({});
   const [statsMercado, setStatsMercado] = useState<ResumenMercadoRegion | null>(null);
   const [loading, setLoading] = useState(true);
   const [reloadTick, setReloadTick] = useState(0);
@@ -876,69 +820,55 @@ function CarreraPerfilContenido() {
     async function cargarPerfilYBenchmarks() {
       if (!rawId) return;
       setLoading(true);
-      const cveSinCero = String(Number(rawId));
+      try {
+        const res = await fetch(`/api/datos/carrera/${encodeURIComponent(rawId)}`, {
+          cache: 'no-store'
+        });
 
-      const [resCar, resMeta, resPrepa, resSatPrepa, todasFilasSat, todasFilasPred] = await Promise.all([
-        supabase
-          .from('dim_carreras')
-          .select('cve_carrera, nombre_carrera, cve_4_digitos, nombre_ejecutivo, semestres_default, capex_mxn')
-          .in('cve_carrera', [cve_carrera, cveSinCero])
-          .limit(1),
-        cargarMetaPipeline(supabase),
-        cargarBenchmarksPrepaRows(supabase),
-        cargarSatelitesPrepaRows(supabase),
-        descargarTodoPaginado(() =>
-          supabase
-            .from('satelites_cultura')
-            .select('*')
-            .order('cve_carrera', { ascending: true })
-            .order('region', { ascending: true })
-            .order('sexo', { ascending: true })
-        ),
-        descargarTodoPaginado(() =>
-          supabase
-            .from('predicciones_roi')
-            .select('cve_carrera, anio, cve_ent, sexo, poblacion_activa_total, desempleados_reales, indice_saturacion_pct, sueldo_promedio_mensual, tipo_dato')
-            .eq('tipo_dato', 'Real')
-            .order('cve_carrera', { ascending: true })
-            .order('cve_ent', { ascending: true })
-            .order('sexo', { ascending: true })
-            .order('anio', { ascending: true })
-        )
-      ]);
+        if (!res.ok) {
+          if (!cancelado) {
+            setCarreraInfo(null);
+            setLoading(false);
+          }
+          return;
+        }
 
-      if (cancelado) return;
+        const data = await res.json();
+        if (cancelado || !data) return;
 
-      const carRow = resCar.data?.[0]
-        ? { ...(resCar.data[0] as any), cve_carrera: padCve(resCar.data[0].cve_carrera) }
-        : null;
+        const carRow = data.carreraInfo
+          ? { ...data.carreraInfo, cve_carrera: padCve(data.carreraInfo.cve_carrera) }
+          : null;
+        const metaResp: MetaPipelineInfo = data.metaPipeline || META_PIPELINE_FALLBACK;
 
-      const predNorm = (todasFilasPred || []).map((row: any) => ({
-        ...row,
-        cve_carrera: padCve(row.cve_carrera),
-        cve_ent: normalizarRegion(row.cve_ent),
-        sexo: Number(row.sexo ?? 0),
-        anio: Number(row.anio)
-      }));
+        setCarreraInfo(carRow);
+        setMetaPipeline(metaResp);
+        setPrepaRows(data.prepaRows || []);
+        setSatPrepaRows(data.satPrepaRows || []);
+        setVentanas(data.ventanas || calcularVentanasTemporales([], metaResp));
+        setSatelitesCarrera(data.satelitesCarrera || []);
+        setFilasPrediccionesCarrera(data.prediccionesCarrera || []);
+        setBenchmarksSatPorRegSexo(data.benchmarksSatPorRegSexo || {});
+        setMediasMercadoPorRegionPorSexo(data.mediasMercadoPorRegionPorSexo || null);
+        if (data.rangosDinamicosSatelites) {
+          setRangosDinamicosSatelites(data.rangosDinamicosSatelites);
+        }
+        setLugaresRankingPorRegSexo(data.lugaresRankingPorRegSexo || {});
 
-      setCarreraInfo(carRow);
-      setMetaPipeline(resMeta);
-      setPrepaRows(resPrepa);
-      setSatPrepaRows(resSatPrepa);
-      setTodosSatelitesGlobal(todasFilasSat);
-      setTodasPrediccionesGlobal(predNorm);
-
-      const { semParam: semInit, colParam: colInit, titParam: titInit, uniInicial: uniInit } = roiInicialUrlRef.current;
-      if (!semInit && carRow?.semestres_default) {
-        setSemestresROI(carRow.semestres_default);
+        const { semParam: semInit, colParam: colInit, titParam: titInit, uniInicial: uniInit } = roiInicialUrlRef.current;
+        if (!semInit && carRow?.semestres_default) {
+          setSemestresROI(carRow.semestres_default);
+        }
+        if (!colInit && !titInit && uniInit !== 'personalizada') {
+          const cfg = metaResp.costos_roi[uniInit];
+          setColegiaturaMensualROI(cfg.colegiatura_mensual);
+          setCostoTitulacionROI(cfg.titulacion);
+        }
+      } catch {
+        if (!cancelado) setCarreraInfo(null);
+      } finally {
+        if (!cancelado) setLoading(false);
       }
-      if (!colInit && !titInit && uniInit !== 'personalizada') {
-        const cfg = resMeta.costos_roi[uniInit];
-        setColegiaturaMensualROI(cfg.colegiatura_mensual);
-        setCostoTitulacionROI(cfg.titulacion);
-      }
-
-      setLoading(false);
     }
 
     cargarPerfilYBenchmarks();
@@ -946,11 +876,6 @@ function CarreraPerfilContenido() {
       cancelado = true;
     };
   }, [rawId, cve_carrera, reloadTick]);
-
-  const ventanas = useMemo(
-    () => calcularVentanasTemporales(todasPrediccionesGlobal.map(r => r.anio), metaPipeline),
-    [todasPrediccionesGlobal, metaPipeline]
-  );
 
   const benchmarksPrepa = useMemo(
     () => construirBenchmarksPrepaMap(prepaRows, ventanas, satPrepaRows),
@@ -962,133 +887,25 @@ function CarreraPerfilContenido() {
     [satPrepaRows]
   );
 
-  const filasPrediccionesCarrera = useMemo(
-    () => todasPrediccionesGlobal.filter(r => r.cve_carrera === cve_carrera),
-    [todasPrediccionesGlobal, cve_carrera]
-  );
-
-  const satelitesCarrera = useMemo(
-    () => todosSatelitesGlobal.filter(s => padCve(s.cve_carrera) === cve_carrera),
-    [todosSatelitesGlobal, cve_carrera]
-  );
-
   const codigoSexo: CodigoGenero = modoGenero === 'hombres' ? 1 : modoGenero === 'mujeres' ? 2 : 0;
 
-  const { mediasMercadoPorRegion, rangosDinamicosSatelites } = useMemo(() => {
-    const mediasReg = {} as Record<RegionClave, {
-      sueldoLicMedio: number;
-      desempleoMedio: number;
-      saturacionMedia: number;
-      pisoRadarSalario: number;
-      techoRadarSalario: number;
-      meritocraciaMedia: number;
-      futuroMedia: number;
-    }>;
-
+  const mediasMercadoPorRegion = useMemo(() => {
+    const precalc = mediasMercadoPorRegionPorSexo?.[codigoSexo];
+    if (precalc) return precalc;
+    const fallback = {} as Record<RegionClave, MediaMercadoRegionItem>;
     REGIONES_ORDEN.forEach(reg => {
-      const filasRegSx = todasPrediccionesGlobal.filter(r => r.cve_ent === reg && r.sexo === codigoSexo);
-      const filasCierre = filasRegSx.filter(r => ventanas.aniosCierre.includes(r.anio) && r.sueldo_promedio_mensual > 0);
-      const loteSal = filasCierre.length > 0 ? filasCierre : filasRegSx.filter(r => r.sueldo_promedio_mensual > 0);
-
-      const pobSal = loteSal.reduce((a, r) => a + Math.max(1, numSeguro(r.poblacion_activa_total, 1)), 0);
-      const sueldoLicMedio = pobSal > 0
-        ? Math.round(loteSal.reduce((a, r) => a + numSeguro(r.sueldo_promedio_mensual, 0) * Math.max(1, numSeguro(r.poblacion_activa_total, 1)), 0) / pobSal)
-        : 15500;
-
-      const porCar: Record<string, { sw: number; w: number }> = {};
-      loteSal.forEach(r => {
-        const w = Math.max(1, numSeguro(r.poblacion_activa_total, 1));
-        if (!porCar[r.cve_carrera]) porCar[r.cve_carrera] = { sw: 0, w: 0 };
-        porCar[r.cve_carrera].sw += numSeguro(r.sueldo_promedio_mensual, 0) * w;
-        porCar[r.cve_carrera].w += w;
-      });
-      const sueldosCarreras = Object.values(porCar).map(x => x.sw / x.w).filter(v => v > 0);
-      const pisoRadarSalario = sueldosCarreras.length >= 4 ? Math.round(calcularPercentil(sueldosCarreras, 0.05)) : 9500;
-      const techoRadarSalario = sueldosCarreras.length >= 4 ? Math.round(calcularPercentil(sueldosCarreras, 0.95)) : 22000;
-
-      const filasEmp = filasRegSx.filter(r => ventanas.aniosEmpleo.includes(r.anio));
-      const loteEmp = filasEmp.length > 0 ? filasEmp : filasRegSx;
-      const sumaPea = loteEmp.reduce((a, r) => a + numSeguro(r.poblacion_activa_total, 0), 0);
-      const sumaDes = loteEmp.reduce((a, r) => a + numSeguro(r.desempleados_reales, 0), 0);
-      const desempleoMedio = sumaPea > 0 ? Number(Math.max(0, (sumaDes / sumaPea) * 100).toFixed(1)) : 3.5;
-
-      const filasUlt = filasRegSx.filter(r => r.anio === ventanas.anioMax && numSeguro(r.indice_saturacion_pct, 0) > 5);
-      const pobSat = filasUlt.reduce((a, r) => a + Math.max(1, numSeguro(r.poblacion_activa_total, 1)), 0);
-      const saturacionMedia = pobSat > 0
-        ? Number((filasUlt.reduce((a, r) => a + numSeguro(r.indice_saturacion_pct, 100) * Math.max(1, numSeguro(r.poblacion_activa_total, 1)), 0) / pobSat).toFixed(1))
-        : 100;
-
-      const satsReg = todosSatelitesGlobal.filter(
-        s => normalizarRegion(s.region) === reg && Number(s.sexo ?? 0) === codigoSexo && esCeldaSateliteValida(s, reg, codigoSexo)
-      );
-      const benchSatR = calcularBenchmarkDinamicoSatelites(todosSatelitesGlobal, reg, codigoSexo);
-      const prepaSueldoR = benchmarksPrepa[reg]?.sueldo_prepa[codigoSexo] || PREPA_FALLBACK_EMERGENCIA.sueldo_prepa[codigoSexo];
-
-      let meritoMedio = 58;
-      let futuroMedio = 60;
-      if (satsReg.length > 0) {
-        let sumW = 0;
-        let sumMer = 0;
-        let sumFut = 0;
-        satsReg.forEach(s => {
-          const cveS = padCve(s.cve_carrera);
-          const w = Math.max(1, numSeguro(s.volumen_muestra_nacional, 1));
-          const sCar = porCar[cveS] ? porCar[cveS].sw / porCar[cveS].w : sueldoLicMedio;
-          const indS = calcularIndicadoresSatelite({
-            sat: s,
-            sueldoMensual: sCar,
-            sueldoPrepa: prepaSueldoR,
-            mediaEstratoContexto: benchSatR.indice_privilegio,
-            mediaNepotismoContexto: benchSatR.pct_nepotismo
-          });
-          const blindaje = Math.max(10, Math.min(98, 100 - numSeguro(s.riesgo_ia_score, 40)));
-          sumMer += indS.meritocraciaPct * w;
-          sumFut += (blindaje * 0.65 + 56 * 0.35) * w;
-          sumW += w;
-        });
-        if (sumW > 0) {
-          meritoMedio = Math.round(sumMer / sumW);
-          futuroMedio = Math.round(sumFut / sumW);
-        }
-      }
-
-      mediasReg[reg] = {
-        sueldoLicMedio,
-        desempleoMedio,
-        saturacionMedia,
-        pisoRadarSalario,
-        techoRadarSalario,
-        meritocraciaMedia: meritoMedio,
-        futuroMedia: futuroMedio
+      fallback[reg] = {
+        sueldoLicMedio: 15500,
+        desempleoMedio: 3.5,
+        saturacionMedia: 100,
+        pisoRadarSalario: 9500,
+        techoRadarSalario: 22000,
+        meritocraciaMedia: 58,
+        futuroMedia: 60
       };
     });
-
-    const rangoCol = (col: string, fbMin: number, fbMax: number, paso: number) => {
-      const vals = todosSatelitesGlobal.map(s => Number(s[col])).filter(v => Number.isFinite(v));
-      if (vals.length === 0) return { min: fbMin, max: fbMax };
-      const rMin = Math.min(...vals);
-      const rMax = Math.max(...vals);
-      return {
-        min: Math.max(0, Math.floor(rMin / paso) * paso),
-        max: Math.ceil(rMax / paso) * paso
-      };
-    };
-
-    const rangos = {
-      estrato: rangoCol('indice_privilegio', 1.8, 3.7, 0.1),
-      nepotismo: rangoCol('pct_nepotismo', 15, 68, 5),
-      pluriempleo: rangoCol('pct_pluriempleo', 0, 35, 5),
-      desarraigo: rangoCol('pct_desarraigo', 0, 28, 2),
-      hrsHogar: {
-        min: Math.max(0, Math.floor(Math.min(...todosSatelitesGlobal.map(s => numSeguro(s.hrs_doble_jornada_hombres, 6)), 4) / 2) * 2),
-        max: Math.ceil(Math.max(...todosSatelitesGlobal.map(s => numSeguro(s.hrs_doble_jornada_mujeres, 32)), 32) / 2) * 2
-      },
-      homeOfficeMax: Math.max(20, Math.ceil(Math.max(...todosSatelitesGlobal.map(s => numSeguro(s.pct_home_office, 0)), 18) / 5) * 5),
-      medioTiempoMax: Math.max(46, Math.ceil(Math.max(...todosSatelitesGlobal.map(s => numSeguro(s.pct_medio_tiempo, 0)), 46) / 5) * 5)
-    };
-
-    return { mediasMercadoPorRegion: mediasReg, rangosDinamicosSatelites: rangos };
-  }, [todasPrediccionesGlobal, todosSatelitesGlobal, codigoSexo, ventanas, benchmarksPrepa]);
+    return fallback;
+  }, [mediasMercadoPorRegionPorSexo, codigoSexo]);
 
   const metricasMercadoPorRegion = useMemo(() => {
     const extraerSerieZona = (zona: RegionClave, sx: CodigoGenero) => {
@@ -1140,9 +957,9 @@ function CarreraPerfilContenido() {
   }, [filasPrediccionesCarrera, codigoSexo, ventanas]);
 
   const { benchContextual, benchNacionalFijo } = useMemo(() => ({
-    benchContextual: calcularBenchmarkDinamicoSatelites(todosSatelitesGlobal, regionActiva, codigoSexo),
-    benchNacionalFijo: calcularBenchmarkDinamicoSatelites(todosSatelitesGlobal, 'nacional', codigoSexo)
-  }), [todosSatelitesGlobal, regionActiva, codigoSexo]);
+    benchContextual: benchmarksSatPorRegSexo[`${regionActiva}_${codigoSexo}`] || BENCHMARK_VACIO,
+    benchNacionalFijo: benchmarksSatPorRegSexo[`nacional_${codigoSexo}`] || BENCHMARK_VACIO
+  }), [benchmarksSatPorRegSexo, regionActiva, codigoSexo]);
 
   const {
     sateliteActual,
@@ -1546,7 +1363,7 @@ function CarreraPerfilContenido() {
     const pNepR = numSeguro(satR?.pct_nepotismo, social.nepotismo);
     const pEstR = numSeguro(satR?.indice_privilegio, social.estrato);
 
-    const benchCtxReg = calcularBenchmarkDinamicoSatelites(todosSatelitesGlobal, regKey, codigoSexo);
+    const benchCtxReg = benchmarksSatPorRegSexo[`${regKey}_${codigoSexo}`] || BENCHMARK_VACIO;
     const indR = calcularIndicadoresSatelite({
       sat: satR,
       sueldoMensual: sueldoCarreraReg,
@@ -1657,20 +1474,7 @@ function CarreraPerfilContenido() {
   };
 
   const construirHojasFichaCarrera = () => {
-    const cohortRegSx = todosSatelitesGlobal.filter(
-      r => normalizarRegion(r.region) === regionActiva && Number(r.sexo ?? 0) === codigoSexo
-    );
-    const loteRanking = cohortRegSx.length > 5
-      ? cohortRegSx
-      : todosSatelitesGlobal.filter(r => normalizarRegion(r.region) === 'nacional' && Number(r.sexo ?? 0) === 0);
-
-    const calcularLugarEnRegion = (extractor: (row: any) => number, valorActual: number, mejorAlto: boolean): string => {
-      if (loteRanking.length === 0) return '#1';
-      const valores = loteRanking.map(extractor).filter(v => Number.isFinite(v));
-      if (valores.length === 0) return '#1';
-      const mejores = valores.filter(v => (mejorAlto ? v > valorActual + 0.001 : v < valorActual - 0.001)).length;
-      return `#${mejores + 1} de ${valores.length}`;
-    };
+    const lugaresActivos = lugaresRankingPorRegSexo[`${regionActiva}_${codigoSexo}`];
 
     const filasHoja1: ValorCeldaExcel[][] = [
       [{ v: 'Nombre de la Licenciatura Auditada', s: 'bold' }, { v: `${nombreEjecutivoCarrera} (CVE: ${cve_carrera})`, s: 'section' }, carreraInfo.nombre_carrera],
@@ -1753,8 +1557,6 @@ function CarreraPerfilContenido() {
       return [cat, ind, { v: valCar, s: estiloValor }, valMed, valPrepa, signo, lugarReg, { v: veredictoTxt, s: estiloValor === 'bold' ? 'default' : estiloValor }, unidad];
     };
 
-    const colHrsCampo = codigoSexo === 1 ? 'hrs_doble_jornada_hombres' : 'hrs_doble_jornada_mujeres';
-
     const filasHoja2: ValorCeldaExcel[][] = [
       filaBench('1. Remuneración', 'Salario Mensual Consolidado vs. Media Lic.', sueldoParaRadar, mediaMercadoActiva.sueldoLicMedio, sueldoPrepaParaROI, 'MXN / mes', true, 800, 'Dinámico ENOE'),
       filaBench(
@@ -1766,19 +1568,7 @@ function CarreraPerfilContenido() {
         '% de ocupados',
         true,
         3.0,
-        calcularLugarEnRegion(
-          r => {
-            const pC = numSeguro(r.pct_contrato, 0);
-            const pAg = numSeguro(r.pct_aguinaldo, 0);
-            const pAf = numSeguro(r.pct_afore, 0);
-            const pPl = numSeguro(r.pct_pluriempleo, 0);
-            const form = pC * 0.45 + pAg * 0.30 + pAf * 0.25;
-            const rawOit = (Math.min(pC, pAf) * 0.70 + pC * 0.30) * (1 - pPl / 200);
-            return Math.min(rawOit, form);
-          },
-          tasaEmpleoCalidadPct,
-          true
-        )
+        lugaresActivos?.calidadOIT ?? '#1'
       ),
       filaBench(
         '2. Calidad y Mercado',
@@ -1789,33 +1579,29 @@ function CarreraPerfilContenido() {
         '% de ocupados',
         true,
         3.0,
-        calcularLugarEnRegion(
-          r => numSeguro(r.pct_contrato, 0) * 0.45 + numSeguro(r.pct_aguinaldo, 0) * 0.30 + numSeguro(r.pct_afore, 0) * 0.25,
-          tasaFormalidadPct,
-          true
-        )
+        lugaresActivos?.formalidad ?? '#1'
       ),
       filaBench('2. Calidad y Mercado', 'Tasa de Desempleo Abierto', Number(desempleoSeguro.toFixed(1)), mediaMercadoActiva.desempleoMedio, desempleoPrepa ?? 'N/D', '% de la PEA', false, 1.2, 'Media ventana ENOE'),
       filaBench('2. Calidad y Mercado', 'Índice de Saturación ANUIES', Number(saturacionSegura.toFixed(0)), mediaMercadoActiva.saturacionMedia, 'N/A', `% (${diagSat.texto})`, false, 12, 'Balance Egresados/Plazas'),
-      filaBench('3. Ecosistema Empleador', 'PYME (Empresas 6–100 empleados)', pPyme, benchContextual.pct_pyme, satPrepaActivo?.pct_pyme ?? 'N/D', '% de ocupados', true, 4.0, calcularLugarEnRegion(r => numSeguro(r.pct_pyme, 0), pPyme, true)),
-      filaBench('3. Ecosistema Empleador', 'Microempresa y Práctica Independiente', pMicro, benchContextual.pct_micro, satPrepaActivo?.pct_micro ?? 'N/D', '% de ocupados', true, 4.0, calcularLugarEnRegion(r => numSeguro(r.pct_micro, 0), pMicro, true)),
-      filaBench('3. Ecosistema Empleador', 'Gran Corporativo y Transnacional', pCorp, benchContextual.pct_corp, satPrepaActivo?.pct_corp ?? 'N/D', '% de ocupados', true, 3.0, calcularLugarEnRegion(r => numSeguro(r.pct_corp, 0), pCorp, true)),
-      filaBench('3. Ecosistema Empleador', 'Administración Pública y Gobierno', pGob, benchContextual.pct_gobierno, satPrepaActivo?.pct_gobierno ?? 'N/D', '% de ocupados', true, 4.0, calcularLugarEnRegion(r => numSeguro(r.pct_gobierno, 0), pGob, true)),
-      filaBench('4. Escalera de Prestaciones', 'Contrato Escrito Estable', pContrato, benchContextual.pct_contrato, satPrepaActivo?.pct_contrato ?? 'N/D', '% de cobertura', true, 3.0, calcularLugarEnRegion(r => numSeguro(r.pct_contrato, 0), pContrato, true)),
-      filaBench('4. Escalera de Prestaciones', 'Aguinaldo de Ley', pAguinaldo, benchContextual.pct_aguinaldo, satPrepaActivo?.pct_aguinaldo ?? 'N/D', '% de cobertura', true, 3.0, calcularLugarEnRegion(r => numSeguro(r.pct_aguinaldo, 0), pAguinaldo, true)),
-      filaBench('4. Escalera de Prestaciones', 'Fondo de Retiro (AFORE)', pAfore, benchContextual.pct_afore, satPrepaActivo?.pct_afore ?? 'N/D', '% de cobertura', true, 3.0, calcularLugarEnRegion(r => numSeguro(r.pct_afore, 0), pAfore, true)),
-      filaBench('4. Escalera de Prestaciones', 'Protección Materna / Paterna', numSeguro(sateliteActual?.pct_materno, 0), benchContextual.pct_materno, satPrepaActivo?.pct_materno ?? 'N/D', '% de cobertura', true, 3.0, calcularLugarEnRegion(r => numSeguro(r.pct_materno, 0), numSeguro(sateliteActual?.pct_materno, 0), true)),
-      filaBench('4. Escalera de Prestaciones', 'Afiliación Sindical / Gremial', pSindicato, benchContextual.pct_sindicato, satPrepaActivo?.pct_sindicato ?? 'N/D', '% de cobertura', true, 3.0, calcularLugarEnRegion(r => numSeguro(r.pct_sindicato, 0), pSindicato, true)),
-      filaBench('4. Escalera de Prestaciones', 'Seguro Médico Privado (SGMM)', pSgmm, benchContextual.pct_sgmm, satPrepaActivo?.pct_sgmm ?? 'N/D', '% de cobertura', true, 2.0, calcularLugarEnRegion(r => numSeguro(r.pct_sgmm, 0), pSgmm, true)),
-      filaBench('5. Barreras y Modalidad', 'Índice de Privilegio (Estrato Origen 1–4)', social.estrato, benchContextual.indice_privilegio, satPrepaActivo?.indice_privilegio ?? 'N/D', 'Escala INEGI 1 a 4', false, 0.12, calcularLugarEnRegion(r => numSeguro(r.indice_privilegio, 2.8), social.estrato, false)),
-      filaBench('5. Barreras y Modalidad', 'Ingreso por Redes Familiares (Nepotismo)', social.nepotismo, benchContextual.pct_nepotismo, satPrepaActivo?.pct_nepotismo ?? 'N/D', '% por contactos', false, 3.0, calcularLugarEnRegion(r => numSeguro(r.pct_nepotismo, 37), social.nepotismo, false)),
+      filaBench('3. Ecosistema Empleador', 'PYME (Empresas 6–100 empleados)', pPyme, benchContextual.pct_pyme, satPrepaActivo?.pct_pyme ?? 'N/D', '% de ocupados', true, 4.0, lugaresActivos?.pct_pyme ?? '#1'),
+      filaBench('3. Ecosistema Empleador', 'Microempresa y Práctica Independiente', pMicro, benchContextual.pct_micro, satPrepaActivo?.pct_micro ?? 'N/D', '% de ocupados', true, 4.0, lugaresActivos?.pct_micro ?? '#1'),
+      filaBench('3. Ecosistema Empleador', 'Gran Corporativo y Transnacional', pCorp, benchContextual.pct_corp, satPrepaActivo?.pct_corp ?? 'N/D', '% de ocupados', true, 3.0, lugaresActivos?.pct_corp ?? '#1'),
+      filaBench('3. Ecosistema Empleador', 'Administración Pública y Gobierno', pGob, benchContextual.pct_gobierno, satPrepaActivo?.pct_gobierno ?? 'N/D', '% de ocupados', true, 4.0, lugaresActivos?.pct_gobierno ?? '#1'),
+      filaBench('4. Escalera de Prestaciones', 'Contrato Escrito Estable', pContrato, benchContextual.pct_contrato, satPrepaActivo?.pct_contrato ?? 'N/D', '% de cobertura', true, 3.0, lugaresActivos?.pct_contrato ?? '#1'),
+      filaBench('4. Escalera de Prestaciones', 'Aguinaldo de Ley', pAguinaldo, benchContextual.pct_aguinaldo, satPrepaActivo?.pct_aguinaldo ?? 'N/D', '% de cobertura', true, 3.0, lugaresActivos?.pct_aguinaldo ?? '#1'),
+      filaBench('4. Escalera de Prestaciones', 'Fondo de Retiro (AFORE)', pAfore, benchContextual.pct_afore, satPrepaActivo?.pct_afore ?? 'N/D', '% de cobertura', true, 3.0, lugaresActivos?.pct_afore ?? '#1'),
+      filaBench('4. Escalera de Prestaciones', 'Protección Materna / Paterna', numSeguro(sateliteActual?.pct_materno, 0), benchContextual.pct_materno, satPrepaActivo?.pct_materno ?? 'N/D', '% de cobertura', true, 3.0, lugaresActivos?.pct_materno ?? '#1'),
+      filaBench('4. Escalera de Prestaciones', 'Afiliación Sindical / Gremial', pSindicato, benchContextual.pct_sindicato, satPrepaActivo?.pct_sindicato ?? 'N/D', '% de cobertura', true, 3.0, lugaresActivos?.pct_sindicato ?? '#1'),
+      filaBench('4. Escalera de Prestaciones', 'Seguro Médico Privado (SGMM)', pSgmm, benchContextual.pct_sgmm, satPrepaActivo?.pct_sgmm ?? 'N/D', '% de cobertura', true, 2.0, lugaresActivos?.pct_sgmm ?? '#1'),
+      filaBench('5. Barreras y Modalidad', 'Índice de Privilegio (Estrato Origen 1–4)', social.estrato, benchContextual.indice_privilegio, satPrepaActivo?.indice_privilegio ?? 'N/D', 'Escala INEGI 1 a 4', false, 0.12, lugaresActivos?.indice_privilegio ?? '#1'),
+      filaBench('5. Barreras y Modalidad', 'Ingreso por Redes Familiares (Nepotismo)', social.nepotismo, benchContextual.pct_nepotismo, satPrepaActivo?.pct_nepotismo ?? 'N/D', '% por contactos', false, 3.0, lugaresActivos?.pct_nepotismo ?? '#1'),
       filaBench('5. Barreras y Modalidad', 'Índice de Ascensor Meritocrático', social.scoreMovilidad, mediaMercadoActiva.meritocraciaMedia, 'N/A', `% (${social.cuadrante.nombre})`, true, 2.5, 'Modelo Chetty/CEEY'),
-      filaBench('5. Barreras y Modalidad', 'Pluriempleo (Segundo Trabajo)', pPluriempleo, benchContextual.pct_pluriempleo, satPrepaActivo?.pct_pluriempleo ?? 'N/D', '% con 2+ empleos', false, 2.0, calcularLugarEnRegion(r => numSeguro(r.pct_pluriempleo, 5), pPluriempleo, false)),
-      filaBench('5. Barreras y Modalidad', 'Migración Forzada (Desarraigo)', pDesarraigo, benchContextual.pct_desarraigo, satPrepaActivo?.pct_desarraigo ?? 'N/D', '% que emigró de estado', false, 1.5, calcularLugarEnRegion(r => numSeguro(r.pct_desarraigo, 2.5), pDesarraigo, false)),
-      filaBench('5. Barreras y Modalidad', 'Trabajo Doméstico No Remunerado', hrsHogarActiva, benchContextual.hrs_hogar, satPrepaActivo?.hrs_hogar_activa ?? 'N/D', 'Horas / semana', false, 1.8, calcularLugarEnRegion(r => numSeguro(r[colHrsCampo], 15), hrsHogarActiva, false)),
-      filaBench('5. Barreras y Modalidad', 'Trabajo desde casa (ENOE)', pHomeOffice, benchContextual.pct_home_office, satPrepaActivo?.pct_home_office ?? 'N/D', '% en domicilio', true, 2.0, calcularLugarEnRegion(r => numSeguro(r.pct_home_office, 0), pHomeOffice, true)),
-      filaBench('5. Barreras y Modalidad', 'Jornada de Medio Tiempo (<30h)', pMedioTiempo, benchContextual.pct_medio_tiempo, satPrepaActivo?.pct_medio_tiempo ?? 'N/D', '% medio tiempo', false, 3.5, calcularLugarEnRegion(r => numSeguro(r.pct_medio_tiempo, 14), pMedioTiempo, false)),
-      filaBench('5. Barreras y Modalidad', 'Riesgo de Automatización IA', riesgoIA, benchContextual.riesgo_ia_score, 'N/A', '% de exposición', false, 8.0, calcularLugarEnRegion(r => numSeguro(r.riesgo_ia_score, 40), riesgoIA, false))
+      filaBench('5. Barreras y Modalidad', 'Pluriempleo (Segundo Trabajo)', pPluriempleo, benchContextual.pct_pluriempleo, satPrepaActivo?.pct_pluriempleo ?? 'N/D', '% con 2+ empleos', false, 2.0, lugaresActivos?.pct_pluriempleo ?? '#1'),
+      filaBench('5. Barreras y Modalidad', 'Migración Forzada (Desarraigo)', pDesarraigo, benchContextual.pct_desarraigo, satPrepaActivo?.pct_desarraigo ?? 'N/D', '% que emigró de estado', false, 1.5, lugaresActivos?.pct_desarraigo ?? '#1'),
+      filaBench('5. Barreras y Modalidad', 'Trabajo Doméstico No Remunerado', hrsHogarActiva, benchContextual.hrs_hogar, satPrepaActivo?.hrs_hogar_activa ?? 'N/D', 'Horas / semana', false, 1.8, lugaresActivos?.hrs_hogar ?? '#1'),
+      filaBench('5. Barreras y Modalidad', 'Trabajo desde casa (ENOE)', pHomeOffice, benchContextual.pct_home_office, satPrepaActivo?.pct_home_office ?? 'N/D', '% en domicilio', true, 2.0, lugaresActivos?.pct_home_office ?? '#1'),
+      filaBench('5. Barreras y Modalidad', 'Jornada de Medio Tiempo (<30h)', pMedioTiempo, benchContextual.pct_medio_tiempo, satPrepaActivo?.pct_medio_tiempo ?? 'N/D', '% medio tiempo', false, 3.5, lugaresActivos?.pct_medio_tiempo ?? '#1'),
+      filaBench('5. Barreras y Modalidad', 'Riesgo de Automatización IA', riesgoIA, benchContextual.riesgo_ia_score, 'N/A', '% de exposición', false, 8.0, lugaresActivos?.riesgo_ia_score ?? '#1')
     ];
 
     const dispRegs = filasComparativaRegional.filter(r => r.celdaDisponible);
@@ -2715,6 +2501,7 @@ function CarreraPerfilContenido() {
             modoGenero={modoGenero}
             benchmarksPrepaExterno={benchmarksPrepa}
             metaPipelineExterno={metaPipeline}
+            prediccionesExternas={filasPrediccionesCarrera}
             onStatsChange={handleStatsChange}
           />
         </div>
