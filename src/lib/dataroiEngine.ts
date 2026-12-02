@@ -97,11 +97,15 @@ export interface DimCarreraRow {
   capex_mxn?: number | null;
 }
 
+export type TipoExposicionIA = 'automatizacion' | 'aumentacion' | 'resiliente';
+
 export interface BenchmarkPrepaRow {
   anio: number;
   region: string;
   sexo: number;
   sueldo_promedio_mensual: number;
+  sueldo_joven_22_29?: number | null;
+  sueldo_30_mas?: number | null;
   formalidad_pct: number | null;
   tasa_desempleo_pct?: number | null;
   n_encuestados?: number | null;
@@ -128,10 +132,58 @@ export interface SatelitePrepaRow {
   pct_afore: number;
   pct_sgmm: number;
   pct_materno: number;
+  pct_formalidad_inegi?: number | null;
   indice_privilegio: number;
   hrs_doble_jornada_hombres: number;
   hrs_doble_jornada_mujeres: number;
   brecha_genero_hogar_hrs: number;
+}
+
+export interface PerfilEdadAnuiesRow {
+  cve_carrera: string;
+  region: string;
+  sexo: number;
+  sueldo_joven_22_29: number | null;
+  sueldo_consolidado_30_40: number | null;
+  sueldo_senior_41_mas: number | null;
+  n_joven_22_29: number;
+  n_consolidado_30_40: number;
+  n_senior_41_mas: number;
+  factor_salario_joven: number | null;
+  lugares_ofertados_anual: number | null;
+  solicitudes_anual: number | null;
+  nuevo_ingreso_anual: number | null;
+  egresados_anual: number | null;
+  titulados_anual: number | null;
+  tasa_admision_pct: number | null;
+  tasa_titulacion_pct: number | null;
+  pct_matricula_publica: number | null;
+}
+
+export interface CostoOcultoCarreraRow {
+  cve_carrera: string;
+  indice_carga_oculta: number;
+  categoria_carga: string;
+  inversion_inicial_min_mxn: number;
+  inversion_inicial_max_mxn: number;
+  gasto_semestral_min_mxn: number;
+  gasto_semestral_max_mxn: number;
+  total_estandar_min_mxn: number;
+  total_estandar_max_mxn: number;
+  total_supervivencia_min_mxn: number;
+  total_supervivencia_max_mxn: number;
+  etapa_pico_gasto: string;
+  sensibilidad_macro: string;
+  req_tecnologia_software: string;
+  req_materiales_instrumental: string;
+  req_uniformes_epp_bioseguridad: string;
+  req_practicas_salidas_otros: string;
+  gastos_trampa: string;
+  estrategias_ahorro_mx: string;
+  explicacion_extendida: string;
+  categoria_riesgo_ia: string;
+  tipo_exposicion_ia: TipoExposicionIA;
+  justificacion_ia_mx: string;
 }
 
 export interface SatelitePrepaComputado extends SatelitePrepaRow {
@@ -156,6 +208,11 @@ export interface MetaPipelineInfo {
   etiqueta_pesos_base: string;
   inpc_base: number | null;
   costos_roi: CostosEscenarioROI;
+  canasta_alimentaria_urbana?: number | null;
+  canasta_completa_urbana?: number | null;
+  canasta_alimentaria_rural?: number | null;
+  canasta_completa_rural?: number | null;
+  etiqueta_canasta?: string | null;
 }
 
 export interface BenchmarkPrepaRegional {
@@ -206,7 +263,12 @@ export const META_PIPELINE_FALLBACK: MetaPipelineInfo = {
   etiqueta_corte: '2026 Q2',
   etiqueta_pesos_base: 'Pesos constantes 2026 Q2',
   inpc_base: null,
-  costos_roi: COSTOS_ROI_DEFAULT
+  costos_roi: COSTOS_ROI_DEFAULT,
+  canasta_alimentaria_urbana: null,
+  canasta_completa_urbana: null,
+  canasta_alimentaria_rural: null,
+  canasta_completa_rural: null,
+  etiqueta_canasta: null
 };
 
 // ============================================================================
@@ -264,7 +326,7 @@ export async function cargarMetaPipeline(
   try {
     const { data, error } = await client
       .from('meta_pipeline')
-      .select('anio_inicio, ultimo_anio, ultimo_trimestre, etiqueta_corte, etiqueta_pesos_base, inpc_base, costos_roi')
+      .select('*')
       .eq('id', 1)
       .maybeSingle();
 
@@ -299,7 +361,12 @@ export async function cargarMetaPipeline(
           colegiatura_mensual: numSeguro(cRoi?.privada_elite?.colegiatura_mensual, COSTOS_ROI_DEFAULT.privada_elite.colegiatura_mensual),
           titulacion: numSeguro(cRoi?.privada_elite?.titulacion, COSTOS_ROI_DEFAULT.privada_elite.titulacion)
         }
-      }
+      },
+      canasta_alimentaria_urbana: data.canasta_alimentaria_urbana != null ? Number(data.canasta_alimentaria_urbana) : null,
+      canasta_completa_urbana: data.canasta_completa_urbana != null ? Number(data.canasta_completa_urbana) : null,
+      canasta_alimentaria_rural: data.canasta_alimentaria_rural != null ? Number(data.canasta_alimentaria_rural) : null,
+      canasta_completa_rural: data.canasta_completa_rural != null ? Number(data.canasta_completa_rural) : null,
+      etiqueta_canasta: data.etiqueta_canasta != null ? String(data.etiqueta_canasta) : null
     };
   } catch (err) {
     if (opciones?.lanzarEnError) throw err;
@@ -315,7 +382,7 @@ export async function cargarBenchmarksPrepaRows(
     () =>
       client
         .from('benchmarks_prepa')
-        .select('anio, region, sexo, sueldo_promedio_mensual, formalidad_pct, tasa_desempleo_pct, n_encuestados')
+        .select('*')
         .order('anio', { ascending: true })
         .order('region', { ascending: true })
         .order('sexo', { ascending: true }),
@@ -341,6 +408,53 @@ export async function cargarSatelitesPrepaRows(
       return [];
     }
     return (data || []) as SatelitePrepaRow[];
+  } catch (err) {
+    if (opciones?.lanzarEnError) throw err;
+    return [];
+  }
+}
+
+export async function cargarPerfilEdadAnuiesRows(
+  client: SupabaseClient,
+  opciones?: OpcionesCargaSupabase
+): Promise<PerfilEdadAnuiesRow[]> {
+  try {
+    return await descargarTodoPaginado<PerfilEdadAnuiesRow>(
+      () =>
+        client
+          .from('perfil_edad_anuies')
+          .select('*')
+          .order('cve_carrera', { ascending: true })
+          .order('region', { ascending: true })
+          .order('sexo', { ascending: true }),
+      1000,
+      opciones
+    );
+  } catch (err) {
+    if (opciones?.lanzarEnError) throw err;
+    return [];
+  }
+}
+
+export async function cargarCostosOcultosRows(
+  client: SupabaseClient,
+  opciones?: OpcionesCargaSupabase
+): Promise<CostoOcultoCarreraRow[]> {
+  try {
+    const { data, error } = await client
+      .from('costos_ocultos_carrera')
+      .select('*')
+      .order('cve_carrera', { ascending: true });
+    if (error) {
+      if (opciones?.lanzarEnError) {
+        throw new Error(`Error consultando costos_ocultos_carrera: ${error.message}`);
+      }
+      return [];
+    }
+    return (data || []).map((r: any) => ({
+      ...r,
+      cve_carrera: padCve(r.cve_carrera)
+    })) as CostoOcultoCarreraRow[];
   } catch (err) {
     if (opciones?.lanzarEnError) throw err;
     return [];

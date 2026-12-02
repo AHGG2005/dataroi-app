@@ -19,13 +19,16 @@ import {
 export const maxDuration = 60;
 
 const REGIONES_VALIDAS = new Set(['nacional', 'norte', 'noroeste', 'bajio', 'centro', 'sur']);
+const TIPOS_EXPOSICION_IA_VALIDOS = new Set(['automatizacion', 'aumentacion', 'resiliente']);
 
 type TablaIngesta =
   | 'predicciones_roi'
   | 'satelites_cultura'
   | 'benchmarks_prepa'
   | 'satelites_prepa'
-  | 'dim_carreras';
+  | 'dim_carreras'
+  | 'perfil_edad_anuies'
+  | 'costos_ocultos_carrera';
 
 function crearSupabaseAdmin(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -54,11 +57,13 @@ interface SnapshotMercado {
   total_filas_satelites: number;
   total_filas_prepa: number;
   total_filas_satelites_prepa: number;
+  total_filas_perfil_edad: number;
+  total_filas_costos_ocultos: number;
   sueldo_por_carrera: Record<string, number>;
 }
 
 async function capturarSnapshotActual(admin: SupabaseClient): Promise<SnapshotMercado> {
-  const [meta, prepaRows, satPrepaRows, satNac, predNac, cntPred, cntSat, cntPrepa] = await Promise.all([
+  const [meta, prepaRows, satPrepaRows, satNac, predNac, cntPred, cntSat, cntPrepa, cntPerfilEdad, cntCostosOcultos] = await Promise.all([
     cargarMetaPipeline(admin),
     cargarBenchmarksPrepaRows(admin),
     cargarSatelitesPrepaRows(admin),
@@ -82,7 +87,9 @@ async function capturarSnapshotActual(admin: SupabaseClient): Promise<SnapshotMe
     ),
     admin.from('predicciones_roi').select('anio', { count: 'exact', head: true }),
     admin.from('satelites_cultura').select('cve_carrera', { count: 'exact', head: true }),
-    admin.from('benchmarks_prepa').select('anio', { count: 'exact', head: true })
+    admin.from('benchmarks_prepa').select('anio', { count: 'exact', head: true }),
+    admin.from('perfil_edad_anuies').select('cve_carrera', { count: 'exact', head: true }),
+    admin.from('costos_ocultos_carrera').select('cve_carrera', { count: 'exact', head: true })
   ]);
 
   const ventanas = calcularVentanasTemporales(
@@ -133,6 +140,8 @@ async function capturarSnapshotActual(admin: SupabaseClient): Promise<SnapshotMe
     total_filas_satelites: cntSat.count ?? 0,
     total_filas_prepa: cntPrepa.count ?? 0,
     total_filas_satelites_prepa: satPrepaRows.length,
+    total_filas_perfil_edad: cntPerfilEdad?.error ? 0 : (cntPerfilEdad?.count ?? 0),
+    total_filas_costos_ocultos: cntCostosOcultos?.error ? 0 : (cntCostosOcultos?.count ?? 0),
     sueldo_por_carrera: sueldoPorCarrera
   };
 }
@@ -221,7 +230,7 @@ function sanitizarSatelites(rows: any[], offsetFila = 0): Record<string, any>[] 
     if (!cve_carrera || cve_carrera === '000000' || cve_carrera === '999999') return;
 
     const key = `${cve_carrera}|${region}|${sexo}`;
-    mapaDedup.set(key, {
+    const objSat: Record<string, any> = {
       cve_carrera,
       region,
       sexo,
@@ -248,7 +257,17 @@ function sanitizarSatelites(rows: any[], offsetFila = 0): Record<string, any>[] 
       hrs_doble_jornada_mujeres: Number(numSeguro(raw.hrs_doble_jornada_mujeres, 0).toFixed(1)),
       brecha_genero_hogar_hrs: Number(numSeguro(raw.brecha_genero_hogar_hrs, 0).toFixed(1)),
       riesgo_ia_score: Math.round(numSeguro(raw.riesgo_ia_score, 40))
-    });
+    };
+
+    if (raw.pct_formalidad_inegi != null && raw.pct_formalidad_inegi !== '') {
+      objSat.pct_formalidad_inegi = Number(numSeguro(raw.pct_formalidad_inegi, 0).toFixed(1));
+    }
+    if (raw.tipo_exposicion_ia != null && String(raw.tipo_exposicion_ia).trim() !== '') {
+      const tNorm = String(raw.tipo_exposicion_ia).trim().toLowerCase();
+      objSat.tipo_exposicion_ia = TIPOS_EXPOSICION_IA_VALIDOS.has(tNorm) ? tNorm : 'aumentacion';
+    }
+
+    mapaDedup.set(key, objSat);
   });
 
   return Array.from(mapaDedup.values());
@@ -270,7 +289,7 @@ function sanitizarSatelitesPrepa(rows: any[], offsetFila = 0): Record<string, an
     }
 
     const key = `${region}|${sexo}`;
-    mapaDedup.set(key, {
+    const objSatPrepa: Record<string, any> = {
       region,
       sexo,
       n_encuestados_reales: Math.max(0, Math.round(numSeguro(raw.n_encuestados_reales, 0))),
@@ -296,7 +315,13 @@ function sanitizarSatelitesPrepa(rows: any[], offsetFila = 0): Record<string, an
       hrs_doble_jornada_mujeres: Number(numSeguro(raw.hrs_doble_jornada_mujeres, 0).toFixed(1)),
       brecha_genero_hogar_hrs: Number(numSeguro(raw.brecha_genero_hogar_hrs, 0).toFixed(1)),
       updated_at: new Date().toISOString()
-    });
+    };
+
+    if (raw.pct_formalidad_inegi != null && raw.pct_formalidad_inegi !== '') {
+      objSatPrepa.pct_formalidad_inegi = Number(numSeguro(raw.pct_formalidad_inegi, 0).toFixed(1));
+    }
+
+    mapaDedup.set(key, objSatPrepa);
   });
 
   return Array.from(mapaDedup.values());
@@ -329,7 +354,7 @@ function sanitizarBenchmarksPrepa(rows: any[], offsetFila = 0): Record<string, a
     const desempVal = raw.tasa_desempleo_pct != null && raw.tasa_desempleo_pct !== '' ? Number(numSeguro(raw.tasa_desempleo_pct, 0).toFixed(2)) : null;
 
     const key = `${anio}|${region}|${sexo}`;
-    mapaDedup.set(key, {
+    const objPrepa: Record<string, any> = {
       anio,
       region,
       sexo,
@@ -338,7 +363,18 @@ function sanitizarBenchmarksPrepa(rows: any[], offsetFila = 0): Record<string, a
       tasa_desempleo_pct: desempVal,
       n_encuestados: Math.max(0, Math.round(numSeguro(raw.n_encuestados, 0))),
       updated_at: new Date().toISOString()
-    });
+    };
+
+    if (raw.sueldo_joven_22_29 !== undefined) {
+      const sj = Number(raw.sueldo_joven_22_29);
+      objPrepa.sueldo_joven_22_29 = raw.sueldo_joven_22_29 !== '' && Number.isFinite(sj) && sj > 0 ? Number(sj.toFixed(2)) : null;
+    }
+    if (raw.sueldo_30_mas !== undefined) {
+      const s30 = Number(raw.sueldo_30_mas);
+      objPrepa.sueldo_30_mas = raw.sueldo_30_mas !== '' && Number.isFinite(s30) && s30 > 0 ? Number(s30.toFixed(2)) : null;
+    }
+
+    mapaDedup.set(key, objPrepa);
   });
 
   return Array.from(mapaDedup.values());
@@ -380,6 +416,112 @@ function sanitizarDimCarreras(rows: any[], offsetFila = 0): Record<string, any>[
     }
 
     mapaDedup.set(cve_carrera, obj);
+  });
+
+  return Array.from(mapaDedup.values());
+}
+
+function enteroNullable(raw: any): number | null {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : null;
+}
+
+function decimalNullable(raw: any, decimales = 1): number | null {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Number(n.toFixed(decimales)) : null;
+}
+
+function sanitizarPerfilEdadAnuies(rows: any[], offsetFila = 0): Record<string, any>[] {
+  const mapaDedup = new Map<string, Record<string, any>>();
+
+  rows.forEach((raw, idx) => {
+    const numFila = offsetFila + idx + 1;
+    const cve_carrera = padCve(raw.cve_carrera);
+    const region = normalizarRegion(raw.region);
+    const sexo = Math.round(numSeguro(raw.sexo, NaN));
+
+    if (!REGIONES_VALIDAS.has(region)) {
+      throw new Error(`perfil_edad_anuies fila ${numFila}: 'region' inválida (${raw.region}).`);
+    }
+    if (![0, 1, 2].includes(sexo)) {
+      throw new Error(`perfil_edad_anuies fila ${numFila}: 'sexo' inválido (${raw.sexo}).`);
+    }
+    if (!cve_carrera || cve_carrera === '000000' || cve_carrera === '999999') return;
+
+    const key = `${cve_carrera}|${region}|${sexo}`;
+    mapaDedup.set(key, {
+      cve_carrera,
+      region,
+      sexo,
+      sueldo_joven_22_29: decimalNullable(raw.sueldo_joven_22_29, 2),
+      sueldo_consolidado_30_40: decimalNullable(raw.sueldo_consolidado_30_40, 2),
+      sueldo_senior_41_mas: decimalNullable(raw.sueldo_senior_41_mas, 2),
+      n_joven_22_29: Math.max(0, Math.round(numSeguro(raw.n_joven_22_29, 0))),
+      n_consolidado_30_40: Math.max(0, Math.round(numSeguro(raw.n_consolidado_30_40, 0))),
+      n_senior_41_mas: Math.max(0, Math.round(numSeguro(raw.n_senior_41_mas, 0))),
+      factor_salario_joven: decimalNullable(raw.factor_salario_joven, 3),
+      lugares_ofertados_anual: enteroNullable(raw.lugares_ofertados_anual),
+      solicitudes_anual: enteroNullable(raw.solicitudes_anual),
+      nuevo_ingreso_anual: enteroNullable(raw.nuevo_ingreso_anual),
+      egresados_anual: enteroNullable(raw.egresados_anual),
+      titulados_anual: enteroNullable(raw.titulados_anual),
+      tasa_admision_pct: decimalNullable(raw.tasa_admision_pct, 1),
+      tasa_titulacion_pct: decimalNullable(raw.tasa_titulacion_pct, 1),
+      pct_matricula_publica: decimalNullable(raw.pct_matricula_publica, 1),
+      updated_at: new Date().toISOString()
+    });
+  });
+
+  return Array.from(mapaDedup.values());
+}
+
+function sanitizarCostosOcultosCarrera(rows: any[], offsetFila = 0): Record<string, any>[] {
+  const mapaDedup = new Map<string, Record<string, any>>();
+
+  rows.forEach((raw, idx) => {
+    const numFila = offsetFila + idx + 1;
+    const cve_carrera = padCve(raw.cve_carrera);
+    if (!cve_carrera || cve_carrera === '000000' || cve_carrera === '999999') return;
+
+    const tRaw = String(raw.tipo_exposicion_ia ?? 'aumentacion').trim().toLowerCase();
+    const tipo_exposicion_ia = TIPOS_EXPOSICION_IA_VALIDOS.has(tRaw) ? tRaw : 'aumentacion';
+
+    const sTxt = (v: any, campo: string, requerido = false) => {
+      const txt = String(v ?? '').trim();
+      if (requerido && !txt) {
+        throw new Error(`costos_ocultos_carrera fila ${numFila}: campo '${campo}' vacío para CVE ${cve_carrera}.`);
+      }
+      return txt;
+    };
+
+    mapaDedup.set(cve_carrera, {
+      cve_carrera,
+      indice_carga_oculta: Math.max(0, Math.round(numSeguro(raw.indice_carga_oculta, 0))),
+      categoria_carga: sTxt(raw.categoria_carga, 'categoria_carga', true),
+      inversion_inicial_min_mxn: Math.max(0, Math.round(numSeguro(raw.inversion_inicial_min_mxn, 0))),
+      inversion_inicial_max_mxn: Math.max(0, Math.round(numSeguro(raw.inversion_inicial_max_mxn, 0))),
+      gasto_semestral_min_mxn: Math.max(0, Math.round(numSeguro(raw.gasto_semestral_min_mxn, 0))),
+      gasto_semestral_max_mxn: Math.max(0, Math.round(numSeguro(raw.gasto_semestral_max_mxn, 0))),
+      total_estandar_min_mxn: Math.max(0, Math.round(numSeguro(raw.total_estandar_min_mxn, 0))),
+      total_estandar_max_mxn: Math.max(0, Math.round(numSeguro(raw.total_estandar_max_mxn, 0))),
+      total_supervivencia_min_mxn: Math.max(0, Math.round(numSeguro(raw.total_supervivencia_min_mxn, 0))),
+      total_supervivencia_max_mxn: Math.max(0, Math.round(numSeguro(raw.total_supervivencia_max_mxn, 0))),
+      etapa_pico_gasto: sTxt(raw.etapa_pico_gasto, 'etapa_pico_gasto'),
+      sensibilidad_macro: sTxt(raw.sensibilidad_macro, 'sensibilidad_macro'),
+      req_tecnologia_software: sTxt(raw.req_tecnologia_software, 'req_tecnologia_software'),
+      req_materiales_instrumental: sTxt(raw.req_materiales_instrumental, 'req_materiales_instrumental'),
+      req_uniformes_epp_bioseguridad: sTxt(raw.req_uniformes_epp_bioseguridad, 'req_uniformes_epp_bioseguridad'),
+      req_practicas_salidas_otros: sTxt(raw.req_practicas_salidas_otros, 'req_practicas_salidas_otros'),
+      gastos_trampa: sTxt(raw.gastos_trampa, 'gastos_trampa'),
+      estrategias_ahorro_mx: sTxt(raw.estrategias_ahorro_mx, 'estrategias_ahorro_mx'),
+      explicacion_extendida: sTxt(raw.explicacion_extendida, 'explicacion_extendida'),
+      categoria_riesgo_ia: sTxt(raw.categoria_riesgo_ia, 'categoria_riesgo_ia'),
+      tipo_exposicion_ia,
+      justificacion_ia_mx: sTxt(raw.justificacion_ia_mx, 'justificacion_ia_mx'),
+      updated_at: new Date().toISOString()
+    });
   });
 
   return Array.from(mapaDedup.values());
@@ -507,20 +649,35 @@ async function actualizarMetaPipeline(
       : metaActual.inpc_base;
   const costosRoiFinal = metaPayload?.costos_roi || metaActual.costos_roi;
 
-  const { error: errMeta } = await admin.from('meta_pipeline').upsert(
-    {
-      id: 1,
-      anio_inicio: anioInicioFinal,
-      ultimo_anio: ultimoAnioFinal,
-      ultimo_trimestre: ultimoTrimFinal,
-      etiqueta_corte: etiquetaCorteFinal,
-      etiqueta_pesos_base: etiquetaPesosFinal,
-      inpc_base: inpcBaseFinal,
-      costos_roi: costosRoiFinal,
-      updated_at: new Date().toISOString()
-    },
-    { onConflict: 'id' }
-  );
+  const upsertMetaObj: Record<string, any> = {
+    id: 1,
+    anio_inicio: anioInicioFinal,
+    ultimo_anio: ultimoAnioFinal,
+    ultimo_trimestre: ultimoTrimFinal,
+    etiqueta_corte: etiquetaCorteFinal,
+    etiqueta_pesos_base: etiquetaPesosFinal,
+    inpc_base: inpcBaseFinal,
+    costos_roi: costosRoiFinal,
+    updated_at: new Date().toISOString()
+  };
+
+  if (metaPayload?.canasta_alimentaria_urbana != null) {
+    upsertMetaObj.canasta_alimentaria_urbana = Number(metaPayload.canasta_alimentaria_urbana);
+  }
+  if (metaPayload?.canasta_completa_urbana != null) {
+    upsertMetaObj.canasta_completa_urbana = Number(metaPayload.canasta_completa_urbana);
+  }
+  if (metaPayload?.canasta_alimentaria_rural != null) {
+    upsertMetaObj.canasta_alimentaria_rural = Number(metaPayload.canasta_alimentaria_rural);
+  }
+  if (metaPayload?.canasta_completa_rural != null) {
+    upsertMetaObj.canasta_completa_rural = Number(metaPayload.canasta_completa_rural);
+  }
+  if (metaPayload?.etiqueta_canasta != null && String(metaPayload.etiqueta_canasta).trim() !== '') {
+    upsertMetaObj.etiqueta_canasta = String(metaPayload.etiqueta_canasta).trim();
+  }
+
+  const { error: errMeta } = await admin.from('meta_pipeline').upsert(upsertMetaObj, { onConflict: 'id' });
   if (errMeta) {
     throw new Error(`Error actualizando meta_pipeline: ${errMeta.message}`);
   }
@@ -560,7 +717,9 @@ export async function GET(req: NextRequest) {
         total_filas_predicciones: snapshot.total_filas_predicciones,
         total_filas_satelites: snapshot.total_filas_satelites,
         total_filas_prepa: snapshot.total_filas_prepa,
-        total_filas_satelites_prepa: snapshot.total_filas_satelites_prepa
+        total_filas_satelites_prepa: snapshot.total_filas_satelites_prepa,
+        total_filas_perfil_edad: snapshot.total_filas_perfil_edad,
+        total_filas_costos_ocultos: snapshot.total_filas_costos_ocultos
       }
     };
 
@@ -647,6 +806,12 @@ export async function POST(req: NextRequest) {
       } else if (tabla === 'dim_carreras') {
         limpias = sanitizarDimCarreras(filasRaw, offsetFila);
         onConflict = 'cve_carrera';
+      } else if (tabla === 'perfil_edad_anuies') {
+        limpias = sanitizarPerfilEdadAnuies(filasRaw, offsetFila);
+        onConflict = 'cve_carrera,region,sexo';
+      } else if (tabla === 'costos_ocultos_carrera') {
+        limpias = sanitizarCostosOcultosCarrera(filasRaw, offsetFila);
+        onConflict = 'cve_carrera';
       } else {
         return NextResponse.json({ error: `Tabla de ingesta no soportada: ${String(tabla)}` }, { status: 400 });
       }
@@ -692,6 +857,8 @@ export async function POST(req: NextRequest) {
             benchmarks_prepa_validos: numSeguro(conteos.benchmarks_prepa, 0),
             satelites_prepa_validos: numSeguro(conteos.satelites_prepa, 0),
             dim_carreras_validas: numSeguro(conteos.dim_carreras, 0),
+            perfil_edad_anuies_validos: numSeguro(conteos.perfil_edad_anuies, 0),
+            costos_ocultos_validos: numSeguro(conteos.costos_ocultos_carrera, 0),
             actualiza_meta: Boolean(metaPayload)
           }
         });
@@ -727,6 +894,8 @@ export async function POST(req: NextRequest) {
     const prepaRaw = Array.isArray(body?.benchmarks_prepa) ? body.benchmarks_prepa : [];
     const satPrepaRaw = Array.isArray(body?.satelites_prepa) ? body.satelites_prepa : [];
     const dimRaw = Array.isArray(body?.dim_carreras) ? body.dim_carreras : [];
+    const perfilEdadRaw = Array.isArray(body?.perfil_edad_anuies) ? body.perfil_edad_anuies : [];
+    const costosOcultosRaw = Array.isArray(body?.costos_ocultos_carrera) ? body.costos_ocultos_carrera : [];
     const metaPayload = body?.meta_pipeline && typeof body.meta_pipeline === 'object' ? body.meta_pipeline : null;
 
     if (
@@ -735,6 +904,8 @@ export async function POST(req: NextRequest) {
       prepaRaw.length === 0 &&
       satPrepaRaw.length === 0 &&
       dimRaw.length === 0 &&
+      perfilEdadRaw.length === 0 &&
+      costosOcultosRaw.length === 0 &&
       !metaPayload
     ) {
       return NextResponse.json(
@@ -748,6 +919,8 @@ export async function POST(req: NextRequest) {
     const satLimpias = satRaw.length > 0 ? sanitizarSatelites(satRaw) : [];
     const prepaLimpias = prepaRaw.length > 0 ? sanitizarBenchmarksPrepa(prepaRaw) : [];
     const satPrepaLimpias = satPrepaRaw.length > 0 ? sanitizarSatelitesPrepa(satPrepaRaw) : [];
+    const perfilEdadLimpias = perfilEdadRaw.length > 0 ? sanitizarPerfilEdadAnuies(perfilEdadRaw) : [];
+    const costosOcultosLimpias = costosOcultosRaw.length > 0 ? sanitizarCostosOcultosCarrera(costosOcultosRaw) : [];
 
     const antes = await capturarSnapshotActual(admin);
 
@@ -762,6 +935,8 @@ export async function POST(req: NextRequest) {
           benchmarks_prepa_validos: prepaLimpias.length,
           satelites_prepa_validos: satPrepaLimpias.length,
           dim_carreras_validas: dimLimpias.length,
+          perfil_edad_anuies_validos: perfilEdadLimpias.length,
+          costos_ocultos_validos: costosOcultosLimpias.length,
           actualiza_meta: Boolean(metaPayload)
         }
       });
@@ -773,6 +948,8 @@ export async function POST(req: NextRequest) {
       satelites_cultura: 0,
       benchmarks_prepa: 0,
       satelites_prepa: 0,
+      perfil_edad_anuies: 0,
+      costos_ocultos_carrera: 0,
       meta_pipeline: 0
     };
 
@@ -795,6 +972,22 @@ export async function POST(req: NextRequest) {
     }
     if (prepaLimpias.length > 0) {
       conteos.benchmarks_prepa = await upsertEnLotes(admin, 'benchmarks_prepa', prepaLimpias, 'anio,region,sexo');
+    }
+    if (perfilEdadLimpias.length > 0) {
+      conteos.perfil_edad_anuies = await upsertEnLotes(
+        admin,
+        'perfil_edad_anuies',
+        perfilEdadLimpias,
+        'cve_carrera,region,sexo'
+      );
+    }
+    if (costosOcultosLimpias.length > 0) {
+      conteos.costos_ocultos_carrera = await upsertEnLotes(
+        admin,
+        'costos_ocultos_carrera',
+        costosOcultosLimpias,
+        'cve_carrera'
+      );
     }
 
     const aniosNuevos = predLimpias.map(r => Number(r.anio)).filter(Number.isFinite);

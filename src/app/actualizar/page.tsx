@@ -113,6 +113,8 @@ const COLS_REQ_PREPA = ['anio', 'region', 'sexo', 'sueldo_promedio_mensual'];
 const COLS_REQ_SAT = ['cve_carrera', 'region', 'sexo', 'n_encuestados_reales', 'pct_contrato', 'riesgo_ia_score'];
 const COLS_REQ_SAT_PREPA = ['region', 'sexo', 'n_encuestados_reales', 'pct_contrato', 'pct_aguinaldo', 'pct_afore'];
 const COLS_REQ_DIM = ['cve_carrera', 'nombre_carrera'];
+const COLS_REQ_PERFIL_EDAD = ['cve_carrera', 'region', 'sexo', 'sueldo_joven_22_29', 'sueldo_consolidado_30_40', 'sueldo_senior_41_mas', 'factor_salario_joven'];
+const COLS_REQ_COSTOS_OCULTOS = ['cve_carrera', 'indice_carga_oculta', 'categoria_carga', 'inversion_inicial_min_mxn', 'inversion_inicial_max_mxn', 'justificacion_ia_mx'];
 
 // Tamaños seguros por petición (~260 KB por POST, muy debajo del límite de 4.5 MB de Vercel)
 const LOTE_POR_TABLA = {
@@ -120,7 +122,9 @@ const LOTE_POR_TABLA = {
   satelites_cultura: 400,
   satelites_prepa: 100,
   predicciones_roi: 750,
-  benchmarks_prepa: 500
+  benchmarks_prepa: 500,
+  perfil_edad_anuies: 400,
+  costos_ocultos_carrera: 50
 } as const;
 
 type TablaLote = keyof typeof LOTE_POR_TABLA;
@@ -139,6 +143,8 @@ export default function ActualizarDatosPage() {
   const [archivoSat, setArchivoSat] = useState<ArchivoCargado | null>(null);
   const [archivoSatPrepa, setArchivoSatPrepa] = useState<ArchivoCargado | null>(null);
   const [archivoDim, setArchivoDim] = useState<ArchivoCargado | null>(null);
+  const [archivoPerfilEdad, setArchivoPerfilEdad] = useState<ArchivoCargado | null>(null);
+  const [archivoCostosOcultos, setArchivoCostosOcultos] = useState<ArchivoCargado | null>(null);
   const [nombreJsonMeta, setNombreJsonMeta] = useState<string | null>(null);
 
   const [editarMetaActivo, setEditarMetaActivo] = useState(false);
@@ -147,6 +153,13 @@ export default function ActualizarDatosPage() {
   const [metaUltimoTrim, setMetaUltimoTrim] = useState(2);
   const [metaInpcBase, setMetaInpcBase] = useState<string>('');
   const [costosRoi, setCostosRoi] = useState<CostosEscenarioROI>(COSTOS_ROI_DEFAULT);
+  const [metaCanasta, setMetaCanasta] = useState<{
+    canasta_alimentaria_urbana?: number | null;
+    canasta_completa_urbana?: number | null;
+    canasta_alimentaria_rural?: number | null;
+    canasta_completa_rural?: number | null;
+    etiqueta_canasta?: string | null;
+  }>({});
 
   const [enviando, setEnviando] = useState(false);
   const [progreso, setProgreso] = useState<ProgresoIngesta | null>(null);
@@ -175,6 +188,13 @@ export default function ActualizarDatosPage() {
           setMetaUltimoTrim(data.meta.ultimo_trimestre ?? 2);
           setMetaInpcBase(data.meta.inpc_base != null ? String(data.meta.inpc_base) : '');
           if (data.meta.costos_roi) setCostosRoi(data.meta.costos_roi);
+          setMetaCanasta({
+            canasta_alimentaria_urbana: data.meta.canasta_alimentaria_urbana ?? null,
+            canasta_completa_urbana: data.meta.canasta_completa_urbana ?? null,
+            canasta_alimentaria_rural: data.meta.canasta_alimentaria_rural ?? null,
+            canasta_completa_rural: data.meta.canasta_completa_rural ?? null,
+            etiqueta_canasta: data.meta.etiqueta_canasta ?? null
+          });
         }
       }
     } catch {
@@ -199,7 +219,7 @@ export default function ActualizarDatosPage() {
     file: File,
     colsRequeridas: string[],
     setter: React.Dispatch<React.SetStateAction<ArchivoCargado | null>>,
-    tipo: 'pred' | 'prepa' | 'sat' | 'sat_prepa' | 'dim'
+    tipo: 'pred' | 'prepa' | 'sat' | 'sat_prepa' | 'dim' | 'perfil_edad' | 'costos_ocultos'
   ) => {
     const texto = await file.text();
     const { headers, rows } = parsearCSV(texto);
@@ -243,6 +263,12 @@ export default function ActualizarDatosPage() {
       resumen = `${rows.length} celdas de Preparatoria · ${regs} zonas`;
     } else if (tipo === 'dim') {
       resumen = `${rows.length.toLocaleString('es-MX')} claves CMPE del catálogo`;
+    } else if (tipo === 'perfil_edad') {
+      const carreras = new Set(rows.map(r => String(r.cve_carrera || '').padStart(6, '0'))).size;
+      resumen = `${rows.length.toLocaleString('es-MX')} celdas edad/ANUIES · ${carreras} carreras`;
+    } else if (tipo === 'costos_ocultos') {
+      const carreras = new Set(rows.map(r => String(r.cve_carrera || '').padStart(6, '0'))).size;
+      resumen = `${carreras} carreras con costos ocultos y justificación IRIAM`;
     } else {
       const carreras = new Set(rows.map(r => String(r.cve_carrera || '').padStart(6, '0'))).size;
       resumen = `${rows.length.toLocaleString('es-MX')} celdas certificadas · ${carreras} carreras`;
@@ -259,6 +285,13 @@ export default function ActualizarDatosPage() {
       if (json.ultimo_trimestre) setMetaUltimoTrim(Number(json.ultimo_trimestre));
       if (json.inpc_base != null) setMetaInpcBase(String(json.inpc_base));
       if (json.costos_roi) setCostosRoi(json.costos_roi);
+      setMetaCanasta({
+        canasta_alimentaria_urbana: json.canasta_alimentaria_urbana != null ? Number(json.canasta_alimentaria_urbana) : null,
+        canasta_completa_urbana: json.canasta_completa_urbana != null ? Number(json.canasta_completa_urbana) : null,
+        canasta_alimentaria_rural: json.canasta_alimentaria_rural != null ? Number(json.canasta_alimentaria_rural) : null,
+        canasta_completa_rural: json.canasta_completa_rural != null ? Number(json.canasta_completa_rural) : null,
+        etiqueta_canasta: json.etiqueta_canasta ? String(json.etiqueta_canasta) : null
+      });
       setNombreJsonMeta(file.name);
       setEditarMetaActivo(true);
       setErrorEnvio(null);
@@ -273,12 +306,20 @@ export default function ActualizarDatosPage() {
     (archivoSat && archivoSat.filas.length > 0) ||
     (archivoSatPrepa && archivoSatPrepa.filas.length > 0) ||
     (archivoDim && archivoDim.filas.length > 0) ||
+    (archivoPerfilEdad && archivoPerfilEdad.filas.length > 0) ||
+    (archivoCostosOcultos && archivoCostosOcultos.filas.length > 0) ||
     editarMetaActivo ||
     nombreJsonMeta
   );
 
   const hayErroresArchivos = Boolean(
-    archivoPred?.error || archivoPrepa?.error || archivoSat?.error || archivoSatPrepa?.error || archivoDim?.error
+    archivoPred?.error ||
+    archivoPrepa?.error ||
+    archivoSat?.error ||
+    archivoSatPrepa?.error ||
+    archivoDim?.error ||
+    archivoPerfilEdad?.error ||
+    archivoCostosOcultos?.error
   );
 
   const postIngesta = async (body: Record<string, any>) => {
@@ -332,6 +373,12 @@ export default function ActualizarDatosPage() {
       if (archivoPrepa && archivoPrepa.filas.length > 0) {
         trabajos.push({ tabla: 'benchmarks_prepa', etiqueta: 'benchmarks_prepa', filas: archivoPrepa.filas });
       }
+      if (archivoPerfilEdad && archivoPerfilEdad.filas.length > 0) {
+        trabajos.push({ tabla: 'perfil_edad_anuies', etiqueta: 'perfil_edad_anuies', filas: archivoPerfilEdad.filas });
+      }
+      if (archivoCostosOcultos && archivoCostosOcultos.filas.length > 0) {
+        trabajos.push({ tabla: 'costos_ocultos_carrera', etiqueta: 'costos_ocultos_carrera', filas: archivoCostosOcultos.filas });
+      }
 
       const totalLotes = trabajos.reduce(
         (acc, t) => acc + Math.ceil(t.filas.length / LOTE_POR_TABLA[t.tabla]),
@@ -351,7 +398,9 @@ export default function ActualizarDatosPage() {
         satelites_cultura: 0,
         satelites_prepa: 0,
         predicciones_roi: 0,
-        benchmarks_prepa: 0
+        benchmarks_prepa: 0,
+        perfil_edad_anuies: 0,
+        costos_ocultos_carrera: 0
       };
       const aniosPredSet = new Set<number>();
 
@@ -402,7 +451,20 @@ export default function ActualizarDatosPage() {
               etiqueta_corte: etiquetaCorte,
               etiqueta_pesos_base: `Pesos constantes ${etiquetaCorte}`,
               inpc_base: metaInpcBase.trim() !== '' ? Number(metaInpcBase) : null,
-              costos_roi: costosRoi
+              costos_roi: costosRoi,
+              ...(metaCanasta.canasta_alimentaria_urbana != null
+                ? { canasta_alimentaria_urbana: metaCanasta.canasta_alimentaria_urbana }
+                : {}),
+              ...(metaCanasta.canasta_completa_urbana != null
+                ? { canasta_completa_urbana: metaCanasta.canasta_completa_urbana }
+                : {}),
+              ...(metaCanasta.canasta_alimentaria_rural != null
+                ? { canasta_alimentaria_rural: metaCanasta.canasta_alimentaria_rural }
+                : {}),
+              ...(metaCanasta.canasta_completa_rural != null
+                ? { canasta_completa_rural: metaCanasta.canasta_completa_rural }
+                : {}),
+              ...(metaCanasta.etiqueta_canasta ? { etiqueta_canasta: metaCanasta.etiqueta_canasta } : {})
             }
           : null;
 
@@ -505,15 +567,20 @@ export default function ActualizarDatosPage() {
           </div>
 
           <div className="col-span-2 lg:col-span-1 bg-slate-800/85 border border-slate-700/80 rounded-2xl p-3.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Satélites Prepa</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Satélites Prepa · v1.1</span>
             <strong className="text-lg font-black text-sky-300 block mt-0.5">
               {snap ? `${snap.total_filas_satelites_prepa}/18 celdas` : '—'}
             </strong>
-            <span className="text-[10.5px] text-slate-400">
+            <span className="text-[10.5px] text-slate-400 block">
               {snap?.calidad_oit_prepa_nacional != null
-                ? `Empleo Estable Prepa: ${snap.calidad_oit_prepa_nacional}%`
+                ? `Estable Prepa: ${snap.calidad_oit_prepa_nacional}%`
                 : 'Pendiente de subir CSV'}
             </span>
+            {snap && (
+              <span className="text-[10px] text-slate-400 block mt-0.5">
+                Edad/ANUIES: {snap.total_filas_perfil_edad ?? 0} · Costos IA: {snap.total_filas_costos_ocultos ?? 0}
+              </span>
+            )}
           </div>
         </div>
 
@@ -748,10 +815,14 @@ export default function ActualizarDatosPage() {
                   <FileJson className="w-4 h-4 text-emerald-600 shrink-0" />
                   <div>
                     <h3 className="text-xs font-black text-slate-900">Metadatos del Corte (JSON o edición manual)</h3>
-                    <span className="text-[10px] font-mono text-slate-400">
+                    <span className="text-[10px] font-mono text-slate-500 block">
                       {nombreJsonMeta
-                        ? `✓ ${nombreJsonMeta} · Corte ${metaUltimoAnio} Q${metaUltimoTrim}`
-                        : 'meta_pipeline (DataROI_Meta_Corte.json)'}
+                        ? `✓ ${nombreJsonMeta} · Corte ${metaUltimoAnio} Q${metaUltimoTrim}${
+                            metaCanasta.canasta_completa_urbana != null
+                              ? ` · Canasta LP Urbana ${formatoMoneda(metaCanasta.canasta_completa_urbana)}`
+                              : ''
+                          }`
+                        : 'meta_pipeline (DataROI_Meta_Corte.json · incluye Canasta Básica INEGI)'}
                     </span>
                   </div>
                 </div>
@@ -779,6 +850,98 @@ export default function ActualizarDatosPage() {
                   )}
                 </div>
               </div>
+            </div>
+
+            {/* 6. perfil_edad_anuies (v1.1) */}
+            <div className={`p-4 rounded-2xl border-2 border-dashed transition-all ${
+              archivoPerfilEdad?.error
+                ? 'border-rose-300 bg-rose-50/40'
+                : archivoPerfilEdad
+                  ? 'border-emerald-400 bg-emerald-50/40'
+                  : 'border-slate-200 hover:border-indigo-400 bg-slate-50/60'
+            }`}>
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <div>
+                    <h3 className="text-xs font-black text-slate-900">Edad y Embudo ANUIES (v1.1)</h3>
+                    <span className="text-[10px] font-mono text-slate-500">perfil_edad_anuies (opcional)</span>
+                  </div>
+                </div>
+                {archivoPerfilEdad && (
+                  <button type="button" onClick={() => setArchivoPerfilEdad(null)} className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer" title="Quitar archivo">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <label className="block cursor-pointer">
+                <input
+                  type="file"
+                  accept=".csv"
+                  className="hidden"
+                  onChange={e => {
+                    const f = e.target.files?.[0];
+                    if (f) manejarCSV(f, COLS_REQ_PERFIL_EDAD, setArchivoPerfilEdad, 'perfil_edad');
+                    e.target.value = '';
+                  }}
+                />
+                <div className="mt-2 px-3 py-2 rounded-xl bg-white border border-slate-200 text-center text-xs font-bold text-slate-700 hover:border-indigo-500 hover:text-indigo-700 transition-colors">
+                  {archivoPerfilEdad ? archivoPerfilEdad.nombre : 'Elegir DataROI_Edad_y_Embudo_ANUIES.csv'}
+                </div>
+              </label>
+
+              {archivoPerfilEdad && (
+                <p className={`text-[11px] font-bold mt-2 ${archivoPerfilEdad.error ? 'text-rose-600' : 'text-emerald-700'}`}>
+                  {archivoPerfilEdad.error || `✓ ${archivoPerfilEdad.resumen}`}
+                </p>
+              )}
+            </div>
+
+            {/* 7. costos_ocultos_carrera (v1.1) */}
+            <div className={`p-4 rounded-2xl border-2 border-dashed transition-all ${
+              archivoCostosOcultos?.error
+                ? 'border-rose-300 bg-rose-50/40'
+                : archivoCostosOcultos
+                  ? 'border-emerald-400 bg-emerald-50/40'
+                  : 'border-slate-200 hover:border-teal-400 bg-slate-50/60'
+            }`}>
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-teal-600 shrink-0" />
+                  <div>
+                    <h3 className="text-xs font-black text-slate-900">Costos Ocultos y IA IRIAM (v1.1)</h3>
+                    <span className="text-[10px] font-mono text-slate-500">costos_ocultos_carrera (opcional)</span>
+                  </div>
+                </div>
+                {archivoCostosOcultos && (
+                  <button type="button" onClick={() => setArchivoCostosOcultos(null)} className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer" title="Quitar archivo">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <label className="block cursor-pointer">
+                <input
+                  type="file"
+                  accept=".csv"
+                  className="hidden"
+                  onChange={e => {
+                    const f = e.target.files?.[0];
+                    if (f) manejarCSV(f, COLS_REQ_COSTOS_OCULTOS, setArchivoCostosOcultos, 'costos_ocultos');
+                    e.target.value = '';
+                  }}
+                />
+                <div className="mt-2 px-3 py-2 rounded-xl bg-white border border-slate-200 text-center text-xs font-bold text-slate-700 hover:border-teal-500 hover:text-teal-700 transition-colors">
+                  {archivoCostosOcultos ? archivoCostosOcultos.nombre : 'Elegir DataROI_Costos_Ocultos_y_IA.csv'}
+                </div>
+              </label>
+
+              {archivoCostosOcultos && (
+                <p className={`text-[11px] font-bold mt-2 ${archivoCostosOcultos.error ? 'text-rose-600' : 'text-emerald-700'}`}>
+                  {archivoCostosOcultos.error || `✓ ${archivoCostosOcultos.resumen}`}
+                </p>
+              )}
             </div>
 
           </div>
@@ -1059,25 +1222,33 @@ export default function ActualizarDatosPage() {
           </div>
 
           {resultadoIngesta.dryRun ? (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-slate-400 font-bold block">predicciones_roi</span>
+                <span className="text-slate-500 font-bold block">predicciones_roi</span>
                 <strong className="text-base font-black text-slate-900">{resultadoIngesta.resumenValidacion.predicciones_validas} válidas</strong>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-slate-400 font-bold block">benchmarks_prepa</span>
+                <span className="text-slate-500 font-bold block">benchmarks_prepa</span>
                 <strong className="text-base font-black text-slate-900">{resultadoIngesta.resumenValidacion.benchmarks_prepa_validos} válidas</strong>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-slate-400 font-bold block">satelites_cultura</span>
+                <span className="text-slate-500 font-bold block">satelites_cultura</span>
                 <strong className="text-base font-black text-slate-900">{resultadoIngesta.resumenValidacion.satelites_validos} válidas</strong>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-slate-400 font-bold block">satelites_prepa</span>
+                <span className="text-slate-500 font-bold block">satelites_prepa</span>
                 <strong className="text-base font-black text-sky-700">{resultadoIngesta.resumenValidacion.satelites_prepa_validos} válidas</strong>
               </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-slate-500 font-bold block">perfil_edad_anuies</span>
+                <strong className="text-base font-black text-indigo-700">{resultadoIngesta.resumenValidacion.perfil_edad_anuies_validos ?? 0} válidas</strong>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-slate-500 font-bold block">costos_ocultos</span>
+                <strong className="text-base font-black text-teal-700">{resultadoIngesta.resumenValidacion.costos_ocultos_validos ?? 0} válidas</strong>
+              </div>
               <div className="col-span-2 sm:col-span-1 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-slate-400 font-bold block">meta_pipeline</span>
+                <span className="text-slate-500 font-bold block">meta_pipeline</span>
                 <strong className="text-base font-black text-emerald-700">
                   {resultadoIngesta.resumenValidacion.actualiza_meta ? 'Listo' : 'Sin cambios'}
                 </strong>
