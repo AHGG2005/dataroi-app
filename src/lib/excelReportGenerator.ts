@@ -216,7 +216,7 @@ export function calcularScoreDataROIUniversal(p: ParametrosScoreDataROI): Result
   const subTend = clamp(50 + cambioReal * 3.0, 20, 98);
   const pFuturo = Math.round(clamp(p.Blindaje_IA_Pct, 10, 98) * 0.65 + subTend * 0.35);
 
-  // 6. Estabilidad de Vida (10%): Empleo Único sin Pluriempleo + Arraigo Local + Cobertura Formal
+  // 6. Estabilidad de Vida (10%): Empleo Único sin Pluriempleo + Arraigo Local + Formalidad Oficial INEGI (emp_ppal == 2, 100 - TIL1)
   const empUnico = typeof p.Empleo_Unico_Pct === 'number' ? p.Empleo_Unico_Pct : 94.0;
   const arraigo = typeof p.Arraigo_Local_Pct === 'number' ? p.Arraigo_Local_Pct : 97.0;
   const pEstabilidad = Math.round(

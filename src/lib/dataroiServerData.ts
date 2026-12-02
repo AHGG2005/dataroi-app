@@ -11,10 +11,14 @@ import {
   type MetaPipelineInfo,
   type BenchmarksPrepaMap,
   type VentanasTemporales,
+  type PerfilEdadAnuiesRow,
+  type CostoOcultoCarreraRow,
   cargarCatalogoCarreras,
   cargarMetaPipeline,
   cargarBenchmarksPrepaRows,
   cargarSatelitesPrepaRows,
+  cargarPerfilEdadAnuiesRows,
+  cargarCostosOcultosRows,
   descargarTodoPaginado,
   construirBenchmarksPrepaMap,
   calcularVentanasTemporales,
@@ -58,11 +62,13 @@ const COLS_SATELITES_CULTURA = [
   'pct_afore',
   'pct_sgmm',
   'pct_materno',
+  'pct_formalidad_inegi',
   'indice_privilegio',
   'hrs_doble_jornada_hombres',
   'hrs_doble_jornada_mujeres',
   'brecha_genero_hogar_hrs',
-  'riesgo_ia_score'
+  'riesgo_ia_score',
+  'tipo_exposicion_ia'
 ].join(', ');
 
 const COLS_PREDICCIONES_REALES = [
@@ -101,6 +107,7 @@ export interface BenchmarkSateliteItem {
   pct_materno: number;
   pct_sindicato: number;
   pct_sgmm: number;
+  pct_formalidad_inegi: number;
   pct_home_office: number;
   pct_medio_tiempo: number;
   pct_pluriempleo: number;
@@ -122,6 +129,7 @@ export const BENCHMARK_VACIO: BenchmarkSateliteItem = {
   pct_materno: 23,
   pct_sindicato: 15,
   pct_sgmm: 8,
+  pct_formalidad_inegi: 73.0,
   pct_home_office: 2.6,
   pct_medio_tiempo: 14,
   pct_pluriempleo: 5.5,
@@ -186,6 +194,8 @@ export interface CarreraDetallePayload {
   ventanas: VentanasTemporales;
   satelitesCarrera: any[];
   prediccionesCarrera: any[];
+  perfilEdadAnuiesCarrera: PerfilEdadAnuiesRow[];
+  costoOculto: CostoOcultoCarreraRow | null;
   benchmarksSatPorRegSexo: Record<string, BenchmarkSateliteItem>;
   mediasMercadoPorRegionPorSexo: Record<CodigoGenero, Record<RegionClave, MediaMercadoRegionItem>>;
   rangosDinamicosSatelites: RangosDinamicosSatelites;
@@ -306,6 +316,44 @@ export async function getPrediccionesRealesTodasCacheado(): Promise<any[]> {
   }));
 }
 
+export async function getPerfilEdadAnuiesTodosCacheado(): Promise<PerfilEdadAnuiesRow[]> {
+  'use cache';
+  cacheLife('days');
+  cacheTag('dataroi-datos');
+
+  const client = crearSupabaseSoloLectura();
+  const rows = await cargarPerfilEdadAnuiesRows(client, { lanzarEnError: true });
+
+  if (!rows || rows.length === 0) {
+    throw new Error('perfil_edad_anuies devolvió 0 filas; se aborta para no envenenar caché.');
+  }
+
+  return rows.map((row: any) => ({
+    ...row,
+    cve_carrera: padCve(row.cve_carrera),
+    region: normalizarRegion(row.region),
+    sexo: Number(row.sexo ?? 0)
+  })) as PerfilEdadAnuiesRow[];
+}
+
+export async function getCostosOcultosTodosCacheado(): Promise<CostoOcultoCarreraRow[]> {
+  'use cache';
+  cacheLife('days');
+  cacheTag('dataroi-datos');
+
+  const client = crearSupabaseSoloLectura();
+  const rows = await cargarCostosOcultosRows(client, { lanzarEnError: true });
+
+  if (!rows || rows.length === 0) {
+    throw new Error('costos_ocultos_carrera devolvió 0 filas; se aborta para no envenenar caché.');
+  }
+
+  return rows.map((row: any) => ({
+    ...row,
+    cve_carrera: padCve(row.cve_carrera)
+  })) as CostoOcultoCarreraRow[];
+}
+
 // ============================================================================
 // 2. HELPERS PUROS COMPARTIDOS DE ESTADÍSTICA Y RANKING
 // ============================================================================
@@ -370,6 +418,22 @@ function calcularBenchmarkDinamicoSatelites(
   const hrsHogar =
     sx === 0 ? Number(((hMed + mMed) / 2).toFixed(1)) : sx === 1 ? Number(hMed.toFixed(1)) : Number(mMed.toFixed(1));
 
+  const pctFormalidadInegiPond = Number(
+    (
+      lote.reduce((acc, r) => {
+        const fFallback =
+          numSeguro(r.pct_contrato, 65) * 0.45 +
+          numSeguro(r.pct_aguinaldo, 63) * 0.30 +
+          numSeguro(r.pct_afore, 55) * 0.25;
+        const fVal =
+          r.pct_formalidad_inegi != null && Number.isFinite(Number(r.pct_formalidad_inegi))
+            ? Number(r.pct_formalidad_inegi)
+            : fFallback;
+        return acc + fVal * Math.max(1, numSeguro(r.volumen_muestra_nacional, 1));
+      }, 0) / sumaPeso
+    ).toFixed(1)
+  );
+
   return {
     pct_contrato: mediaPond('pct_contrato', 1),
     pct_aguinaldo: mediaPond('pct_aguinaldo', 1),
@@ -377,6 +441,7 @@ function calcularBenchmarkDinamicoSatelites(
     pct_materno: mediaPond('pct_materno', 1),
     pct_sindicato: mediaPond('pct_sindicato', 1),
     pct_sgmm: mediaPond('pct_sgmm', 1),
+    pct_formalidad_inegi: pctFormalidadInegiPond,
     pct_home_office: mediaPond('pct_home_office', 1),
     pct_medio_tiempo: mediaPond('pct_medio_tiempo', 1),
     pct_pluriempleo: mediaPond('pct_pluriempleo', 1),
@@ -565,11 +630,17 @@ export async function getDirectorioNacionalCacheado(): Promise<{
   cacheLife('days');
   cacheTag('dataroi-datos');
 
-  const [{ carreras, metaPipeline, prepaRows, satPrepaRows }, todosSatelites, todasPredicciones] = await Promise.all([
+  const [{ carreras, metaPipeline, prepaRows, satPrepaRows }, todosSatelites, todasPredicciones, todosCostosOcultos] = await Promise.all([
     getCatalogoYMetaCacheado(),
     getSatelitesTodosCacheado(),
-    getPrediccionesRealesTodasCacheado()
+    getPrediccionesRealesTodasCacheado(),
+    getCostosOcultosTodosCacheado()
   ]);
+
+  const mapaCostosOcultos = new Map<string, CostoOcultoCarreraRow>();
+  todosCostosOcultos.forEach(c => {
+    mapaCostosOcultos.set(padCve(c.cve_carrera), c);
+  });
 
   const satelitesNac = todosSatelites.filter(
     s => normalizarRegion(s.region) === 'nacional' && Number(s.sexo ?? 0) === 0
@@ -697,6 +768,8 @@ export async function getDirectorioNacionalCacheado(): Promise<{
         costosRoi: metaPipeline.costos_roi
       }) ?? 99.9;
 
+    const costoOc = mapaCostosOcultos.get(cve);
+
     directorio.push({
       cve_carrera: cve,
       nombre_carrera: carrera.nombre_ejecutivo || formatearNombreCarreraEjecutivo(cve, carrera.nombre_carrera),
@@ -722,7 +795,9 @@ export async function getDirectorioNacionalCacheado(): Promise<{
       roi_privada_anios: roiPriv,
       sector_lider: obtenerSectorLider(sat),
       tendencia_etiqueta: tendencia.etiqueta,
-      tendencia_codigo: tendencia.codigo
+      tendencia_codigo: tendencia.codigo,
+      indice_carga_oculta: costoOc ? numSeguro(costoOc.indice_carga_oculta, 0) : null,
+      categoria_carga: costoOc?.categoria_carga ?? null
     });
   });
 
@@ -898,11 +973,16 @@ export async function getDescubridorDatosCacheado(): Promise<{
           pct_sgmm: numSeguro(satUsar.pct_sgmm, 8),
           pct_materno: numSeguro(satUsar.pct_materno ?? satEstructural.pct_materno, 23),
           pct_materno_estructural: numSeguro(satEstructural.pct_materno, 23),
+          pct_formalidad_inegi:
+            satUsar.pct_formalidad_inegi != null && Number.isFinite(Number(satUsar.pct_formalidad_inegi))
+              ? Number(Number(satUsar.pct_formalidad_inegi).toFixed(1))
+              : null,
           indice_privilegio: numSeguro(satUsar.indice_privilegio, 2.80),
           hrs_doble_jornada_hombres: numSeguro(satUsar.hrs_doble_jornada_hombres, 9.6),
           hrs_doble_jornada_mujeres: numSeguro(satUsar.hrs_doble_jornada_mujeres, 21.1),
           brecha_genero_hogar_hrs: numSeguro(satUsar.brecha_genero_hogar_hrs, 11.5),
-          riesgo_ia_score: numSeguro(satUsar.riesgo_ia_score, 40)
+          riesgo_ia_score: numSeguro(satUsar.riesgo_ia_score, 40),
+          tipo_exposicion_ia: satUsar.tipo_exposicion_ia ?? null
         };
       });
     });
@@ -1005,10 +1085,18 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
   const cvePad = padCve(cveNormalizada);
   if (!cvePad || cvePad === '000000' || cvePad === '999999') return null;
 
-  const [{ carreras, metaPipeline, prepaRows, satPrepaRows }, todosSatelites, todasPredicciones] = await Promise.all([
+  const [
+    { carreras, metaPipeline, prepaRows, satPrepaRows },
+    todosSatelites,
+    todasPredicciones,
+    todosPerfilEdadAnuies,
+    todosCostosOcultos
+  ] = await Promise.all([
     getCatalogoYMetaCacheado(),
     getSatelitesTodosCacheado(),
-    getPrediccionesRealesTodasCacheado()
+    getPrediccionesRealesTodasCacheado(),
+    getPerfilEdadAnuiesTodosCacheado(),
+    getCostosOcultosTodosCacheado()
   ]);
 
   const carreraInfo = carreras.find(c => padCve(c.cve_carrera) === cvePad) || null;
@@ -1016,6 +1104,8 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
 
   const satelitesCarrera = todosSatelites.filter(s => padCve(s.cve_carrera) === cvePad);
   const prediccionesCarrera = todasPredicciones.filter(r => padCve(r.cve_carrera) === cvePad);
+  const perfilEdadAnuiesCarrera = todosPerfilEdadAnuies.filter(r => padCve(r.cve_carrera) === cvePad);
+  const costoOculto = todosCostosOcultos.find(c => padCve(c.cve_carrera) === cvePad) || null;
 
   const ventanas = calcularVentanasTemporales(
     todasPredicciones.map(r => Number(r.anio)),
@@ -1143,15 +1233,21 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
             const ag = numSeguro(r.pct_aguinaldo, 0);
             const af = numSeguro(r.pct_afore, 0);
             const pl = numSeguro(r.pct_pluriempleo, 0);
-            const form = c * 0.45 + ag * 0.30 + af * 0.25;
+            const formComp = c * 0.45 + ag * 0.30 + af * 0.25;
+            const formOfic = r.pct_formalidad_inegi != null && Number.isFinite(Number(r.pct_formalidad_inegi))
+              ? Number(r.pct_formalidad_inegi)
+              : formComp;
             const oit = (Math.min(c, af) * 0.70 + c * 0.30) * (1 - pl / 200);
-            return Math.min(oit, form);
+            return Math.min(oit, formComp, formOfic);
           },
           tasaOit,
           true
         ),
         formalidad: calcLugar(
-          r => numSeguro(r.pct_contrato, 0) * 0.45 + numSeguro(r.pct_aguinaldo, 0) * 0.30 + numSeguro(r.pct_afore, 0) * 0.25,
+          r =>
+            r.pct_formalidad_inegi != null && Number.isFinite(Number(r.pct_formalidad_inegi))
+              ? Number(r.pct_formalidad_inegi)
+              : numSeguro(r.pct_contrato, 0) * 0.45 + numSeguro(r.pct_aguinaldo, 0) * 0.30 + numSeguro(r.pct_afore, 0) * 0.25,
           tasaForm,
           true
         ),
@@ -1194,6 +1290,8 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
     ventanas,
     satelitesCarrera,
     prediccionesCarrera,
+    perfilEdadAnuiesCarrera,
+    costoOculto,
     benchmarksSatPorRegSexo,
     mediasMercadoPorRegionPorSexo,
     rangosDinamicosSatelites,
@@ -1203,11 +1301,15 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
 
 const VARIABLES_MEDIAS_LAB: { id: string; decimales: number }[] = [
   { id: 'sueldo_mensual', decimales: 0 },
+  { id: 'sueldo_joven_22_29', decimales: 0 },
   { id: 'prima_prepa_pct', decimales: 2 },
   { id: 'calidad_oit_pct', decimales: 2 },
   { id: 'formalidad_pct', decimales: 2 },
   { id: 'tasa_desempleo', decimales: 2 },
   { id: 'saturacion_pct', decimales: 2 },
+  { id: 'tasa_admision_pct', decimales: 1 },
+  { id: 'tasa_titulacion_pct', decimales: 1 },
+  { id: 'pct_matricula_publica', decimales: 1 },
   { id: 'riesgo_ia_score', decimales: 2 },
   { id: 'blindaje_ia_pct', decimales: 2 },
   { id: 'indice_privilegio', decimales: 2 },
@@ -1225,7 +1327,8 @@ const VARIABLES_MEDIAS_LAB: { id: string; decimales: number }[] = [
   { id: 'pct_home_office', decimales: 2 },
   { id: 'pct_pluriempleo', decimales: 2 },
   { id: 'pct_desarraigo', decimales: 2 },
-  { id: 'hrs_hogar', decimales: 2 }
+  { id: 'hrs_hogar', decimales: 2 },
+  { id: 'indice_carga_oculta', decimales: 1 }
 ];
 
 export async function getLaboratorioDatasetCacheado(
@@ -1239,11 +1342,30 @@ export async function getLaboratorioDatasetCacheado(
   const regionActiva = normalizarRegion(regionRaw);
   const generoActivo: CodigoGenero = [0, 1, 2].includes(Number(sexoRaw)) ? (Number(sexoRaw) as CodigoGenero) : 0;
 
-  const [{ carreras, metaPipeline, prepaRows, satPrepaRows }, satelitesRaw, seriesRaw] = await Promise.all([
+  const [
+    { carreras, metaPipeline, prepaRows, satPrepaRows },
+    satelitesRaw,
+    seriesRaw,
+    perfilEdadRaw,
+    costosOcultosRaw
+  ] = await Promise.all([
     getCatalogoYMetaCacheado(),
     getSatelitesTodosCacheado(),
-    getPrediccionesRealesTodasCacheado()
+    getPrediccionesRealesTodasCacheado(),
+    getPerfilEdadAnuiesTodosCacheado(),
+    getCostosOcultosTodosCacheado()
   ]);
+
+  const mapaEdadAnuies: Record<string, PerfilEdadAnuiesRow> = {};
+  perfilEdadRaw.forEach(r => {
+    const k = `${padCve(r.cve_carrera)}_${normalizarRegion(r.region)}_${Number(r.sexo ?? 0)}`;
+    mapaEdadAnuies[k] = r;
+  });
+
+  const mapaCostosOcultos: Record<string, CostoOcultoCarreraRow> = {};
+  costosOcultosRaw.forEach(c => {
+    mapaCostosOcultos[padCve(c.cve_carrera)] = c;
+  });
 
   const vDefault = calcularVentanasTemporales(
     seriesRaw.map(r => Number(r.anio)),
@@ -1459,6 +1581,12 @@ export async function getLaboratorioDatasetCacheado(
       Arraigo_Local_Pct: ind.pctArraigoLocal
     });
 
+    const perfilEdadCelda =
+      mapaEdadAnuies[`${cve}_${regionActiva}_${generoActivo}`] ||
+      mapaEdadAnuies[`${cve}_${regionActiva}_0`] ||
+      null;
+    const costoOc = mapaCostosOcultos[cve] || null;
+
     listaProcesada.push({
       cve_carrera: cve,
       nombre_carrera: c.nombre_ejecutivo || formatearNombreCarreraEjecutivo(cve, c.nombre_carrera),
@@ -1468,11 +1596,27 @@ export async function getLaboratorioDatasetCacheado(
       pea_activa: peaActiva,
       score_dataroi: Math.round(evalScore.score),
       sueldo_mensual: sueldoMensual,
+      sueldo_joven_22_29:
+        perfilEdadCelda?.sueldo_joven_22_29 != null && Number.isFinite(Number(perfilEdadCelda.sueldo_joven_22_29))
+          ? Math.round(Number(perfilEdadCelda.sueldo_joven_22_29))
+          : null,
       prima_prepa_pct: ind.primaPrepaPct,
       calidad_oit_pct: ind.calidadOitPct,
       formalidad_pct: ind.formalidadTotalPct,
       tasa_desempleo: tasaDesempleo,
       saturacion_pct: saturacionPct,
+      tasa_admision_pct:
+        perfilEdadCelda?.tasa_admision_pct != null && Number.isFinite(Number(perfilEdadCelda.tasa_admision_pct))
+          ? Number(Number(perfilEdadCelda.tasa_admision_pct).toFixed(1))
+          : null,
+      tasa_titulacion_pct:
+        perfilEdadCelda?.tasa_titulacion_pct != null && Number.isFinite(Number(perfilEdadCelda.tasa_titulacion_pct))
+          ? Number(Number(perfilEdadCelda.tasa_titulacion_pct).toFixed(1))
+          : null,
+      pct_matricula_publica:
+        perfilEdadCelda?.pct_matricula_publica != null && Number.isFinite(Number(perfilEdadCelda.pct_matricula_publica))
+          ? Number(Number(perfilEdadCelda.pct_matricula_publica).toFixed(1))
+          : null,
       riesgo_ia_score: riesgoIA,
       blindaje_ia_pct: ind.blindajeIAPct,
       indice_privilegio: Number(priv.toFixed(2)),
@@ -1490,15 +1634,23 @@ export async function getLaboratorioDatasetCacheado(
       pct_home_office: Number(pHo.toFixed(1)),
       pct_pluriempleo: Number(pPlur.toFixed(1)),
       pct_desarraigo: Number(pDesa.toFixed(1)),
-      hrs_hogar: hrsHogar
+      hrs_hogar: hrsHogar,
+      indice_carga_oculta:
+        costoOc?.indice_carga_oculta != null && Number.isFinite(Number(costoOc.indice_carga_oculta))
+          ? Math.round(Number(costoOc.indice_carga_oculta))
+          : null
     });
   });
 
   const mediaVariables: Record<string, number> = {};
   if (listaProcesada.length > 0) {
-    const sumaPesos = listaProcesada.reduce((a, b) => a + Math.max(1, b.pea_activa), 0);
     VARIABLES_MEDIAS_LAB.forEach(v => {
-      const prod = listaProcesada.reduce((a, b) => a + Number(b[v.id] || 0) * Math.max(1, b.pea_activa), 0);
+      const validas = listaProcesada.filter(
+        b => b[v.id] !== null && b[v.id] !== undefined && Number.isFinite(Number(b[v.id]))
+      );
+      if (validas.length === 0) return;
+      const sumaPesos = validas.reduce((a, b) => a + Math.max(1, b.pea_activa), 0);
+      const prod = validas.reduce((a, b) => a + Number(b[v.id]) * Math.max(1, b.pea_activa), 0);
       mediaVariables[v.id] = Number((prod / sumaPesos).toFixed(v.decimales));
     });
   }

@@ -89,6 +89,16 @@ export interface NavbarResumenPayload {
 interface CarreraVersusApiData {
   satelites: any[];
   series: any[];
+  perfilEdadAnuies?: any[];
+  costoOcultoResumen?: {
+    indice_carga_oculta: number;
+    categoria_carga: string;
+    total_estandar_min_mxn: number;
+    total_estandar_max_mxn: number;
+    total_supervivencia_min_mxn: number;
+    total_supervivencia_max_mxn: number;
+    tipo_exposicion_ia: string;
+  } | null;
 }
 
 const PALETA_COLORBLIND = [
@@ -412,6 +422,8 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       const api = datosVersus[cve];
       const satelites = api?.satelites || [];
       const series = api?.series || [];
+      const perfilEdadAnuies = api?.perfilEdadAnuies || [];
+      const costoOcultoResumen = api?.costoOcultoResumen || null;
 
       const satDirecto = satelites.find(
         s =>
@@ -547,6 +559,49 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
 
       const nombreEj = formatearNombreCarreraEjecutivo(cve, info?.nombre_carrera || `Carrera ${cve}`);
 
+      const canastaUrb =
+        resumen.metaPipeline.canasta_completa_urbana && Number(resumen.metaPipeline.canasta_completa_urbana) > 0
+          ? Number(resumen.metaPipeline.canasta_completa_urbana)
+          : null;
+      const canastasBasicas = canastaUrb ? Number((sueldoActivo / canastaUrb).toFixed(1)) : null;
+
+      const edadCelda =
+        perfilEdadAnuies.find(r => normalizarRegion(r.region) === regionActiva && Number(r.sexo ?? 0) === generoActivo) ||
+        perfilEdadAnuies.find(r => normalizarRegion(r.region) === regionActiva && Number(r.sexo ?? 0) === 0) ||
+        perfilEdadAnuies.find(r => normalizarRegion(r.region) === 'nacional' && Number(r.sexo ?? 0) === generoActivo) ||
+        perfilEdadAnuies.find(r => normalizarRegion(r.region) === 'nacional' && Number(r.sexo ?? 0) === 0) ||
+        null;
+
+      const anuiesCelda =
+        perfilEdadAnuies.find(r => normalizarRegion(r.region) === regionActiva && Number(r.sexo ?? 0) === generoActivo) ||
+        perfilEdadAnuies.find(r => normalizarRegion(r.region) === regionActiva && Number(r.sexo ?? 0) === 0) ||
+        null;
+
+      const sueldoJoven22_29 =
+        edadCelda?.sueldo_joven_22_29 != null && Number.isFinite(Number(edadCelda.sueldo_joven_22_29))
+          ? Math.round(Number(edadCelda.sueldo_joven_22_29))
+          : null;
+      const admisionAnuiesPct =
+        anuiesCelda?.tasa_admision_pct != null && Number.isFinite(Number(anuiesCelda.tasa_admision_pct))
+          ? Number(Number(anuiesCelda.tasa_admision_pct).toFixed(1))
+          : null;
+      const titulacionAnuiesPct =
+        anuiesCelda?.tasa_titulacion_pct != null && Number.isFinite(Number(anuiesCelda.tasa_titulacion_pct))
+          ? Number(Number(anuiesCelda.tasa_titulacion_pct).toFixed(1))
+          : null;
+
+      const fmtK = (n: number) => `$${Math.round(n / 1000)}k`;
+      const costosOcultosEstandarTxt = costoOcultoResumen
+        ? `${fmtK(costoOcultoResumen.total_estandar_min_mxn)}–${fmtK(costoOcultoResumen.total_estandar_max_mxn)}`
+        : null;
+      const costosOcultosSupervivenciaTxt = costoOcultoResumen
+        ? `${fmtK(costoOcultoResumen.total_supervivencia_min_mxn)}–${fmtK(costoOcultoResumen.total_supervivencia_max_mxn)}`
+        : null;
+      const tipoExposicionIA =
+        costoOcultoResumen?.tipo_exposicion_ia ||
+        satUsado?.tipo_exposicion_ia ||
+        (riesgoIA <= 20 ? 'resiliente' : riesgoIA <= 60 ? 'aumentacion' : 'automatizacion');
+
       return {
         cve,
         slotIdx: idx,
@@ -556,12 +611,21 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         nombreCorto: nombreEj.length > 26 ? `${nombreEj.slice(0, 24)}…` : nombreEj,
         sinMuestraContexto,
         sueldo: Math.round(sueldoActivo),
+        sueldoJoven22_29,
+        canastasBasicas,
         prepaSalario: Math.round(prepaSalario),
         primaVsPrepaPct,
         roiPublica,
         roiPrivada,
         roiPublicaTxt: roiPublica === null ? 'Sin retorno vs Prepa' : `${roiPublica} años`,
         costoEquipo,
+        indiceCargaOculta: costoOcultoResumen ? Math.round(Number(costoOcultoResumen.indice_carga_oculta)) : null,
+        categoriaCargaOculta: costoOcultoResumen?.categoria_carga ?? null,
+        costosOcultosEstandarTxt,
+        costosOcultosSupervivenciaTxt,
+        admisionAnuiesPct,
+        titulacionAnuiesPct,
+        tipoExposicionIA,
         formalidadPct: indSat.formalidadTotalPct,
         calidadEstablePct: indSat.calidadOitPct,
         ocupacionPct: Number((100 - desempleoActivo).toFixed(1)),
@@ -590,6 +654,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
     generoActivo,
     resumen.mediasSatPorRegSexo,
     resumen.metaPipeline.costos_roi,
+    resumen.metaPipeline.canasta_completa_urbana,
     catalogoMap,
     datosVersus,
     ventanas
@@ -660,6 +725,16 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         blindajeIA: p.blindajeIAPct,
         empleoUnicoPct: p.empleoUnicoPct,
         sectorPrincipal: p.sectorPrincipal,
+        canastasBasicas: p.canastasBasicas,
+        sueldoJoven22_29: p.sueldoJoven22_29,
+        formalidadInegiPct: p.formalidadPct,
+        admisionAnuiesPct: p.admisionAnuiesPct,
+        titulacionAnuiesPct: p.titulacionAnuiesPct,
+        indiceCargaOculta: p.indiceCargaOculta,
+        costosOcultosResumenTxt: p.costosOcultosEstandarTxt && p.costosOcultosSupervivenciaTxt
+          ? `Est: ${p.costosOcultosEstandarTxt} | Sup: ${p.costosOcultosSupervivenciaTxt}`
+          : null,
+        tipoExposicionIA: p.tipoExposicionIA,
         pilaresRadar: { ...p.pilares },
         sueldosPorRegion: p.sueldosPorRegion
       }))
@@ -675,12 +750,20 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       'Perfil',
       'Score DataROI (0-100)',
       'Sueldo Mensual (MXN)',
+      'Canastas Básicas Urbanas',
+      'Salario Joven 22-29 (MXN)',
       'Prima vs Prepa (%)',
       'ROI Pública',
       'Empleo Estable con Prestaciones (%)',
-      'Formalidad Total (%)',
+      'Formalidad Oficial INEGI (%)',
       'Ocupación (%)',
-      'Riesgo IA (%)',
+      'Admisión ANUIES (%)',
+      'Titulación ANUIES (%)',
+      'Índice Carga Oculta (0-100)',
+      'Costos Ocultos Estándar',
+      'Costos Ocultos Supervivencia',
+      'Riesgo IA IRIAM (%)',
+      'Tipo Exposición IA',
       'Teletrabajo ENOE (%)',
       'Carga Hogar (h/sem)',
       'Cambio Real Post-Pandemia (%)',
@@ -693,12 +776,20 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       generoActivo === 0 ? 'Todos' : generoActivo === 1 ? 'Hombres' : 'Mujeres',
       p.score,
       p.sueldo,
+      p.canastasBasicas ?? 'N/D',
+      p.sueldoJoven22_29 ?? 'N/D',
       p.primaVsPrepaPct,
       p.roiPublicaTxt,
       p.calidadEstablePct,
       p.formalidadPct,
       p.ocupacionPct,
+      p.admisionAnuiesPct ?? 'Sin registro',
+      p.titulacionAnuiesPct ?? 'Sin registro',
+      p.indiceCargaOculta ?? 'N/D',
+      p.costosOcultosEstandarTxt ?? 'N/D',
+      p.costosOcultosSupervivenciaTxt ?? 'N/D',
       p.riesgoIA,
+      p.tipoExposicionIA,
       p.homeOfficePct,
       p.hrsHogar,
       p.cambioRealPct,
@@ -720,12 +811,20 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       'Carrera',
       'Score_DataROI',
       'Sueldo_Mensual_MXN',
+      'Canastas_Basicas_Urbanas',
+      'Sueldo_Joven_22_29_MXN',
       'Prima_vs_Prepa_Pct',
       'ROI_Publica',
       'Empleo_Estable_Prestaciones_Pct',
-      'Formalidad_Total_Pct',
+      'Formalidad_Oficial_INEGI_Pct',
       'Ocupacion_Pct',
+      'Admision_ANUIES_Pct',
+      'Titulacion_ANUIES_Pct',
+      'Indice_Carga_Oculta',
+      'Costos_Ocultos_Estandar',
+      'Costos_Ocultos_Supervivencia',
       'Riesgo_IA_Pct',
+      'Tipo_Exposicion_IA',
       'Teletrabajo_ENOE_Pct',
       'Carga_Hogar_Hrs_Sem',
       'Cambio_Real_PostPandemia_Pct',
@@ -736,12 +835,20 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       p.nombre,
       p.score,
       p.sueldo,
+      p.canastasBasicas ?? 'N/D',
+      p.sueldoJoven22_29 ?? 'N/D',
       p.primaVsPrepaPct,
       p.roiPublicaTxt,
       p.calidadEstablePct,
       p.formalidadPct,
       p.ocupacionPct,
+      p.admisionAnuiesPct ?? 'Sin registro',
+      p.titulacionAnuiesPct ?? 'Sin registro',
+      p.indiceCargaOculta ?? 'N/D',
+      p.costosOcultosEstandarTxt ?? 'N/D',
+      p.costosOcultosSupervivenciaTxt ?? 'N/D',
       p.riesgoIA,
+      p.tipoExposicionIA,
       p.homeOfficePct,
       p.hrsHogar,
       p.cambioRealPct,
@@ -1260,73 +1367,120 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                     {[
                       {
                         label: 'Score Global DataROI',
-                        vals: perfilesComparados.map(p => p.score),
+                        vals: perfilesComparados.map(p => p.score) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.score} / 100`,
                         mayorMejor: true
                       },
                       {
                         label: 'Sueldo Mensual Consolidado',
-                        vals: perfilesComparados.map(p => p.sueldo),
+                        vals: perfilesComparados.map(p => p.sueldo) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => formatoMoneda(p.sueldo),
                         mayorMejor: true
                       },
                       {
+                        label: 'Canastas Básicas Urbanas (INEGI)',
+                        vals: perfilesComparados.map(p => p.canastasBasicas) as (number | null)[],
+                        fmt: (p: (typeof perfilesComparados)[number]) =>
+                          p.canastasBasicas !== null ? `${p.canastasBasicas} canastas` : 'N/D',
+                        mayorMejor: true
+                      },
+                      {
+                        label: 'Salario Joven (22–29 años)',
+                        vals: perfilesComparados.map(p => p.sueldoJoven22_29) as (number | null)[],
+                        fmt: (p: (typeof perfilesComparados)[number]) =>
+                          p.sueldoJoven22_29 !== null ? formatoMoneda(p.sueldoJoven22_29) : 'Muestra insuf.',
+                        mayorMejor: true
+                      },
+                      {
                         label: 'Prima Salarial vs. Preparatoria',
-                        vals: perfilesComparados.map(p => p.primaVsPrepaPct),
+                        vals: perfilesComparados.map(p => p.primaVsPrepaPct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) =>
                           `${p.primaVsPrepaPct >= 0 ? '+' : ''}${p.primaVsPrepaPct.toFixed(1)}%`,
                         mayorMejor: true
                       },
                       {
                         label: 'Empleo Estable con Prestaciones',
-                        vals: perfilesComparados.map(p => p.calidadEstablePct),
+                        vals: perfilesComparados.map(p => p.calidadEstablePct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.calidadEstablePct.toFixed(1)}%`,
                         mayorMejor: true
                       },
                       {
-                        label: 'Formalidad Laboral Total',
-                        vals: perfilesComparados.map(p => p.formalidadPct),
+                        label: 'Formalidad Oficial INEGI (100 - TIL1)',
+                        vals: perfilesComparados.map(p => p.formalidadPct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.formalidadPct.toFixed(1)}%`,
                         mayorMejor: true
                       },
                       {
                         label: 'Tasa de Ocupación (PEA)',
-                        vals: perfilesComparados.map(p => p.ocupacionPct),
+                        vals: perfilesComparados.map(p => p.ocupacionPct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.ocupacionPct.toFixed(1)}%`,
                         mayorMejor: true
                       },
                       {
-                        label: 'Riesgo de Automatización (IA)',
-                        vals: perfilesComparados.map(p => p.riesgoIA),
-                        fmt: (p: (typeof perfilesComparados)[number]) => `${p.riesgoIA}%`,
+                        label: 'Admisión ANUIES (%)',
+                        vals: perfilesComparados.map(p => p.admisionAnuiesPct) as (number | null)[],
+                        fmt: (p: (typeof perfilesComparados)[number]) =>
+                          p.admisionAnuiesPct !== null ? `${p.admisionAnuiesPct.toFixed(1)}%` : 'Sin registro',
+                        mayorMejor: true
+                      },
+                      {
+                        label: 'Titulación ANUIES (%)',
+                        vals: perfilesComparados.map(p => p.titulacionAnuiesPct) as (number | null)[],
+                        fmt: (p: (typeof perfilesComparados)[number]) =>
+                          p.titulacionAnuiesPct !== null ? `${p.titulacionAnuiesPct.toFixed(1)}%` : 'Sin registro',
+                        mayorMejor: true
+                      },
+                      {
+                        label: 'Costos Ocultos (Estándar / Supervivencia)',
+                        vals: perfilesComparados.map(p => p.indiceCargaOculta) as (number | null)[],
+                        fmt: (p: (typeof perfilesComparados)[number]) =>
+                          p.costosOcultosEstandarTxt && p.costosOcultosSupervivenciaTxt
+                            ? `Est: ${p.costosOcultosEstandarTxt} · Sup: ${p.costosOcultosSupervivenciaTxt} (Carga ${p.indiceCargaOculta}/100)`
+                            : 'N/D',
+                        mayorMejor: false
+                      },
+                      {
+                        label: 'Tipo de Exposición IA (IRIAM México)',
+                        vals: perfilesComparados.map(p => p.riesgoIA) as (number | null)[],
+                        fmt: (p: (typeof perfilesComparados)[number]) => {
+                          const etiq =
+                            p.tipoExposicionIA === 'resiliente'
+                              ? 'Resiliente'
+                              : p.tipoExposicionIA === 'automatizacion'
+                                ? 'Automatización'
+                                : 'Aumentación';
+                          return `${etiq} (IRIAM ${p.riesgoIA}/100)`;
+                        },
                         mayorMejor: false
                       },
                       {
                         label: 'Trabajo desde Casa (ENOE)',
-                        vals: perfilesComparados.map(p => p.homeOfficePct),
+                        vals: perfilesComparados.map(p => p.homeOfficePct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.homeOfficePct.toFixed(1)}%`,
                         mayorMejor: true
                       },
                       {
                         label: 'Doble Jornada Hogar (hrs/sem)',
-                        vals: perfilesComparados.map(p => p.hrsHogar),
+                        vals: perfilesComparados.map(p => p.hrsHogar) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.hrsHogar.toFixed(1)} hrs`,
                         mayorMejor: false
                       },
                       {
                         label: 'Tendencia Real Post-Pandemia',
-                        vals: perfilesComparados.map(p => p.cambioRealPct),
+                        vals: perfilesComparados.map(p => p.cambioRealPct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) =>
                           `${p.cambioRealPct >= 0 ? '+' : ''}${p.cambioRealPct.toFixed(1)}%`,
                         mayorMejor: true
                       }
                     ].map(row => {
-                      const mejorVal = row.mayorMejor ? Math.max(...row.vals) : Math.min(...row.vals);
+                      const validos = row.vals.filter((v): v is number => v !== null && Number.isFinite(v));
+                      const mejorVal = validos.length > 0 ? (row.mayorMejor ? Math.max(...validos) : Math.min(...validos)) : null;
                       return (
                         <tr key={row.label} className="hover:bg-slate-50/70">
                           <td className="px-4 py-3 font-bold text-slate-700">{row.label}</td>
                           {perfilesComparados.map((p, i) => {
-                            const esGanador = row.vals[i] === mejorVal;
+                            const valActual = row.vals[i];
+                            const esGanador = mejorVal !== null && valActual !== null && valActual === mejorVal;
                             return (
                               <td
                                 key={p.cve}
@@ -1336,7 +1490,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                               >
                                 <span className="inline-flex items-center gap-1.5">
                                   {row.fmt(p)}
-                                  {esGanador && <Trophy className="w-3.5 h-3.5 text-amber-500" />}
+                                  {esGanador && <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
                                 </span>
                               </td>
                             );

@@ -37,8 +37,20 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'Porcentaje de profesionistas con contrato escrito, fondo de retiro AFORE y un solo empleo principal sin pluriempleo forzado.'
   },
   formalidad: {
-    titulo: 'Formalidad Contractual Compuesta',
-    texto: 'Índice propio de DataROI que pondera contrato escrito (45%), aguinaldo (30%) y AFORE (25%); es distinta de la tasa TIL1 oficial del INEGI.'
+    titulo: 'Formalidad Oficial INEGI (100 - TIL1)',
+    texto: 'Tasa oficial de formalidad laboral basada en el INEGI (emp_ppal == 2): incluye subordinados con prestaciones y profesionistas independientes registrados, complementada aparte por la cobertura contractual 45/30/25.'
+  },
+  canasta_basica: {
+    titulo: 'Canastas Básicas Urbanas (INEGI)',
+    texto: 'Equivalente mensual de Líneas de Pobreza por Ingresos del INEGI (canasta alimentaria más no alimentaria urbana vigente en el corte): mide cuántas canastas cubre un salario.'
+  },
+  costos_ocultos: {
+    titulo: 'Costos Ocultos Operativos (2026)',
+    texto: 'Gastos extra fuera de colegiatura y titulación (equipo, software, instrumental, uniformes, prácticas y gastos trampa), contrastando escenario Estándar frente a Modo Supervivencia.'
+  },
+  iriam: {
+    titulo: 'Riesgo IA en México (Modelo IRIAM)',
+    texto: 'Índice propio calibrado sobre 6 vectores de México: Reserva de Ley/Cédula y NOM-241, informalidad frente a sindicalismo, infraestructura regional, fiscalización SAT CFDI 4.0 vs. efectivo, costo de tokens vs. salario junior y tejido MIPYME.'
   },
   inpc: {
     titulo: 'INPC (Pesos Constantes)',

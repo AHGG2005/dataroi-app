@@ -475,7 +475,11 @@ export default function DescubridorClient({
         formLicDin = Number(
           (
             celdasValidas.reduce((acc, p) => {
-              const f = Number(p.pct_contrato || 60) * 0.45 + Number(p.pct_aguinaldo || 60) * 0.30 + Number(p.pct_afore || 50) * 0.25;
+              const fComp = Number(p.pct_contrato || 60) * 0.45 + Number(p.pct_aguinaldo || 60) * 0.30 + Number(p.pct_afore || 50) * 0.25;
+              const f =
+                p.pct_formalidad_inegi != null && Number.isFinite(Number(p.pct_formalidad_inegi))
+                  ? Number(p.pct_formalidad_inegi)
+                  : fComp;
               return acc + f * Math.max(1, Number(p.volumen_muestra_nacional || p.volumen_validado || 1));
             }, 0) / sumaPesoSat
           ).toFixed(1)
@@ -999,7 +1003,7 @@ export default function DescubridorClient({
         publico: `${numSeguro(p.pct_gobierno, 0).toFixed(1)}% Gobierno · ${numSeguro(p.pct_sindicato, 0).toFixed(1)}% Sindicato`,
         pilar_retorno: `${formatoMoneda(carrera.sueldo_esperado)}/mes (${Math.round(carrera.premioVsPrepaPct) >= 0 ? `+${Math.round(carrera.premioVsPrepaPct)}%` : `${Math.round(carrera.premioVsPrepaPct)}%`} vs. Prepa)`,
         pilar_empleo: `Desempleo ${numSeguro(p.tasa_desempleo, 0).toFixed(1)}% · Saturación ${numSeguro(p.indice_saturacion_pct, 100)}%`,
-        pilar_calidad: `${Math.round(carrera.tasaCalidadOIT)}% Empleo Estable (${Math.round(carrera.tasaFormalidadTotal)}% Formalidad Contractual)`,
+        pilar_calidad: `${Math.round(carrera.tasaCalidadOIT)}% Empleo Estable (${Math.round(carrera.tasaFormalidadTotal)}% Formalidad Oficial INEGI)`,
         pilar_merito: `${Math.round(carrera.crudos.movilidad)}% Mérito (${sinContactosPct}% Sin Contactos)`,
         pilar_futuro: `${(100 - numSeguro(p.riesgo_ia_score, 40)).toFixed(0)}% Blindaje IA · ${tendTexto}`,
         pilar_estabilidad: `${Math.round(carrera.pctEmpleoUnico)}% Empleo Único · ${Math.round(carrera.pctArraigoLocal)}% Arraigo`
@@ -1202,6 +1206,7 @@ export default function DescubridorClient({
       'ROI_Univ_Publica_Anios',
       'ROI_Univ_Privada_Anios',
       'Empleo_Estable_Prestaciones_Pct',
+      'Formalidad_Oficial_INEGI_Pct',
       'Desempleo_Abierto_Pct',
       'Saturacion_ANUIES_Pct',
       'Meritocracia_Pct',
@@ -1281,6 +1286,7 @@ export default function DescubridorClient({
         roiPub ?? 'Negativo',
         roiPriv ?? 'Negativo',
         c.tasaCalidadOIT,
+        c.tasaFormalidadTotal,
         Number(numSeguro(c.perfilActivo?.tasa_desempleo, 3.2).toFixed(1)),
         numSeguro(c.perfilActivo?.indice_saturacion_pct, 92),
         Number((c.crudos?.movilidad ?? 50).toFixed(1)),

@@ -188,6 +188,7 @@ export interface CostoOcultoCarreraRow {
 
 export interface SatelitePrepaComputado extends SatelitePrepaRow {
   formalidad_total_pct: number;
+  formalidad_contractual_pct: number;
   calidad_oit_pct: number;
   hrs_hogar_activa: number;
 }
@@ -217,7 +218,10 @@ export interface MetaPipelineInfo {
 
 export interface BenchmarkPrepaRegional {
   sueldo_prepa: Record<CodigoGenero, number>;
+  sueldo_prepa_joven: Record<CodigoGenero, number>;
+  sueldo_prepa_30_mas: Record<CodigoGenero, number>;
   formalidad_prepa_pct: Record<CodigoGenero, number>;
+  formalidad_contractual_prepa_pct: Record<CodigoGenero, number>;
   calidad_oit_prepa_pct: Record<CodigoGenero, number | null>;
   desempleo_prepa_pct: Record<CodigoGenero, number | null>;
   historico_por_sexo: Record<CodigoGenero, Record<number, number>>;
@@ -549,9 +553,13 @@ export function construirSatelitesPrepaMap(rows: SatelitePrepaRow[]): SatelitesP
     const hrsH = numSeguro(raw.hrs_doble_jornada_hombres, 0);
     const hrsM = numSeguro(raw.hrs_doble_jornada_mujeres, 0);
 
-    const formalidad_total_pct = Number((pCont * 0.45 + pAgui * 0.30 + pAfor * 0.25).toFixed(1));
+    const formalidad_contractual_pct = Number((pCont * 0.45 + pAgui * 0.30 + pAfor * 0.25).toFixed(1));
+    const formalidad_total_pct =
+      raw.pct_formalidad_inegi != null && Number.isFinite(Number(raw.pct_formalidad_inegi))
+        ? Number(Number(raw.pct_formalidad_inegi).toFixed(1))
+        : formalidad_contractual_pct;
     const rawCalidadOit = (Math.min(pCont, pAfor) * 0.70 + pCont * 0.30) * (1 - pPlur / 200);
-    const calidad_oit_pct = Number(Math.min(rawCalidadOit, formalidad_total_pct).toFixed(1));
+    const calidad_oit_pct = Number(Math.min(rawCalidadOit, formalidad_contractual_pct, formalidad_total_pct).toFixed(1));
     const hrs_hogar_activa = sx === 1 ? hrsH : sx === 2 ? hrsM : Number(((hrsH + hrsM) / 2).toFixed(1));
 
     mapa[reg][sx] = {
@@ -559,6 +567,7 @@ export function construirSatelitesPrepaMap(rows: SatelitePrepaRow[]): SatelitesP
       region: reg,
       sexo: sx,
       formalidad_total_pct,
+      formalidad_contractual_pct,
       calidad_oit_pct,
       hrs_hogar_activa
     };
@@ -582,12 +591,20 @@ export function construirBenchmarksPrepaMap(
 
   REGIONES_ORDEN.forEach(reg => {
     const sueldo_prepa: Record<CodigoGenero, number> = { ...PREPA_FALLBACK_EMERGENCIA.sueldo_prepa };
+    const sueldo_prepa_joven: Record<CodigoGenero, number> = { ...PREPA_FALLBACK_EMERGENCIA.sueldo_prepa };
+    const sueldo_prepa_30_mas: Record<CodigoGenero, number> = { ...PREPA_FALLBACK_EMERGENCIA.sueldo_prepa };
     const formalidad_prepa_pct: Record<CodigoGenero, number> = {
       0: PREPA_FALLBACK_EMERGENCIA.formalidad_prepa_pct,
       1: PREPA_FALLBACK_EMERGENCIA.formalidad_prepa_pct,
       2: PREPA_FALLBACK_EMERGENCIA.formalidad_prepa_pct
     };
+    const formalidad_contractual_prepa_pct: Record<CodigoGenero, number> = {
+      0: PREPA_FALLBACK_EMERGENCIA.formalidad_prepa_pct,
+      1: PREPA_FALLBACK_EMERGENCIA.formalidad_prepa_pct,
+      2: PREPA_FALLBACK_EMERGENCIA.formalidad_prepa_pct
+    };
     const tieneFormalidad: Record<CodigoGenero, boolean> = { 0: false, 1: false, 2: false };
+    const tieneFormalidadContractual: Record<CodigoGenero, boolean> = { 0: false, 1: false, 2: false };
     const calidad_oit_prepa_pct: Record<CodigoGenero, number | null> = { 0: null, 1: null, 2: null };
     const desempleo_prepa_pct: Record<CodigoGenero, number | null> = { 0: null, 1: null, 2: null };
     const historico_por_sexo: Record<CodigoGenero, Record<number, number>> = { 0: {}, 1: {}, 2: {} };
@@ -608,6 +625,24 @@ export function construirBenchmarksPrepaMap(
         const sueldoProm = lote.reduce((acc, f) => acc + Number(f.sueldo_promedio_mensual || 0), 0) / lote.length;
         if (sueldoProm > 0) {
           sueldo_prepa[sx] = Math.round(sueldoProm);
+          sueldo_prepa_joven[sx] = sueldo_prepa[sx];
+          sueldo_prepa_30_mas[sx] = sueldo_prepa[sx];
+        }
+
+        const loteJovenCierre = filas.filter(f => v.aniosCierre.includes(Number(f.anio)) && Number(f.sueldo_joven_22_29 || 0) > 0);
+        const loteJoven = loteJovenCierre.length > 0 ? loteJovenCierre : filas.filter(f => Number(f.sueldo_joven_22_29 || 0) > 0);
+        if (loteJoven.length > 0) {
+          sueldo_prepa_joven[sx] = Math.round(
+            loteJoven.reduce((acc, f) => acc + Number(f.sueldo_joven_22_29 || 0), 0) / loteJoven.length
+          );
+        }
+
+        const lote30Cierre = filas.filter(f => v.aniosCierre.includes(Number(f.anio)) && Number(f.sueldo_30_mas || 0) > 0);
+        const lote30 = lote30Cierre.length > 0 ? lote30Cierre : filas.filter(f => Number(f.sueldo_30_mas || 0) > 0);
+        if (lote30.length > 0) {
+          sueldo_prepa_30_mas[sx] = Math.round(
+            lote30.reduce((acc, f) => acc + Number(f.sueldo_30_mas || 0), 0) / lote30.length
+          );
         }
 
         const ultimaConForm = [...filas].reverse().find(f => f.formalidad_pct != null && Number(f.formalidad_pct) > 0);
@@ -631,21 +666,39 @@ export function construirBenchmarksPrepaMap(
         }
       }
 
-      // Prioriza la formalidad compuesta y Calidad OIT de satelites_prepa (comparación exacta manzanas con manzanas vs. Licenciatura)
+      // Formalidad oficial INEGI (emp_ppal == 2) como titular + cobertura contractual subordinada (45/30/25) aparte
       const satP = satPrepaMap?.[reg]?.[sx];
       if (satP) {
-        formalidad_prepa_pct[sx] = satP.formalidad_total_pct;
+        if (satP.pct_formalidad_inegi != null && Number.isFinite(Number(satP.pct_formalidad_inegi))) {
+          formalidad_prepa_pct[sx] = Number(Number(satP.pct_formalidad_inegi).toFixed(1));
+          tieneFormalidad[sx] = true;
+        } else if (!tieneFormalidad[sx]) {
+          formalidad_prepa_pct[sx] = satP.formalidad_total_pct;
+          tieneFormalidad[sx] = true;
+        }
+        formalidad_contractual_prepa_pct[sx] = satP.formalidad_contractual_pct;
+        tieneFormalidadContractual[sx] = true;
         calidad_oit_prepa_pct[sx] = satP.calidad_oit_pct;
-        tieneFormalidad[sx] = true;
+      } else if (tieneFormalidad[sx]) {
+        formalidad_contractual_prepa_pct[sx] = formalidad_prepa_pct[sx];
       }
     });
 
     if (!tieneFormalidad[1] && tieneFormalidad[0]) formalidad_prepa_pct[1] = formalidad_prepa_pct[0];
     if (!tieneFormalidad[2] && tieneFormalidad[0]) formalidad_prepa_pct[2] = formalidad_prepa_pct[0];
+    if (!tieneFormalidadContractual[1] && tieneFormalidadContractual[0]) {
+      formalidad_contractual_prepa_pct[1] = formalidad_contractual_prepa_pct[0];
+    }
+    if (!tieneFormalidadContractual[2] && tieneFormalidadContractual[0]) {
+      formalidad_contractual_prepa_pct[2] = formalidad_contractual_prepa_pct[0];
+    }
 
     resultado[reg] = {
       sueldo_prepa,
+      sueldo_prepa_joven,
+      sueldo_prepa_30_mas,
       formalidad_prepa_pct,
+      formalidad_contractual_prepa_pct,
       calidad_oit_prepa_pct,
       desempleo_prepa_pct,
       historico_por_sexo
@@ -835,9 +888,13 @@ export function calcularIndicadoresSatelite(params: {
   const priv = numSeguro(sat?.indice_privilegio, mediaEstratoContexto);
   const riesgoIA = numSeguro(sat?.riesgo_ia_score, 40);
 
-  const formalidadTotalPct = Number((pContrato * 0.45 + pAguinaldo * 0.30 + pAfore * 0.25).toFixed(1));
+  const formalidadContractualPct = Number((pContrato * 0.45 + pAguinaldo * 0.30 + pAfore * 0.25).toFixed(1));
+  const formalidadTotalPct =
+    sat?.pct_formalidad_inegi != null && Number.isFinite(Number(sat.pct_formalidad_inegi))
+      ? Number(Number(sat.pct_formalidad_inegi).toFixed(1))
+      : formalidadContractualPct;
   const rawCalidadOit = (Math.min(pContrato, pAfore) * 0.70 + pContrato * 0.30) * (1 - pPluri / 200);
-  const calidadOitPct = Number(Math.min(rawCalidadOit, formalidadTotalPct).toFixed(1));
+  const calidadOitPct = Number(Math.min(rawCalidadOit, formalidadContractualPct, formalidadTotalPct).toFixed(1));
   const primaPrepaPct = sueldoPrepa > 0 && sueldoMensual > 0
     ? Number((((sueldoMensual - sueldoPrepa) / sueldoPrepa) * 100).toFixed(1))
     : 0;
@@ -852,6 +909,7 @@ export function calcularIndicadoresSatelite(params: {
   return {
     calidadOitPct,
     formalidadTotalPct,
+    formalidadContractualPct,
     primaPrepaPct,
     meritocraciaPct,
     blindajeIAPct: Math.max(0, 100 - riesgoIA),
@@ -939,6 +997,57 @@ export function calcularAniosRetornoDinamico(params: {
   return Number((inversionTotal / bonoAnual).toFixed(1));
 }
 
+export interface ResultadoCostoOcultoROI {
+  montoActivo: number;
+  medioEstandar: number;
+  medioSupervivencia: number;
+  ahorroPct: number;
+  esParaguas: boolean;
+  rangoMin: number;
+  rangoMax: number;
+  estMin: number;
+  estMax: number;
+  supMin: number;
+  supMax: number;
+}
+
+export function calcularCostoOcultoROI(
+  costoOculto: Pick<
+    CostoOcultoCarreraRow,
+    'total_estandar_min_mxn' | 'total_estandar_max_mxn' | 'total_supervivencia_min_mxn' | 'total_supervivencia_max_mxn'
+  >,
+  modo: 'estandar' | 'supervivencia'
+): ResultadoCostoOcultoROI {
+  const estMin = Math.max(0, Math.round(numSeguro(costoOculto.total_estandar_min_mxn, 0)));
+  const estMax = Math.max(estMin, Math.round(numSeguro(costoOculto.total_estandar_max_mxn, estMin)));
+  const supMin = Math.max(0, Math.round(numSeguro(costoOculto.total_supervivencia_min_mxn, 0)));
+  const supMax = Math.max(supMin, Math.round(numSeguro(costoOculto.total_supervivencia_max_mxn, supMin)));
+
+  const esParaguas = estMin > 0 && estMax > estMin * 3.5;
+  const estMaxEf = esParaguas ? Math.min(estMax, Math.round(estMin * 2.5)) : estMax;
+  const supMaxEf = esParaguas && supMin > 0 ? Math.min(supMax, Math.round(supMin * 2.5)) : supMax;
+
+  const medioEstandar = Math.round((estMin + estMaxEf) / 2);
+  const medioSupervivencia = Math.round((supMin + supMaxEf) / 2);
+  const ahorroPct = medioEstandar > 0
+    ? Math.max(0, Math.round(((medioEstandar - medioSupervivencia) / medioEstandar) * 100))
+    : 0;
+
+  return {
+    montoActivo: modo === 'supervivencia' ? medioSupervivencia : medioEstandar,
+    medioEstandar,
+    medioSupervivencia,
+    ahorroPct,
+    esParaguas,
+    rangoMin: modo === 'supervivencia' ? supMin : estMin,
+    rangoMax: modo === 'supervivencia' ? supMax : estMax,
+    estMin,
+    estMax,
+    supMin,
+    supMax
+  };
+}
+
 export interface ParamsAnalisisFinancieroROI {
   sueldoCarrera: number;
   sueldoPrepa: number;
@@ -951,6 +1060,11 @@ export interface ParamsAnalisisFinancieroROI {
   tasaDescuentoRealAnual?: number;
   horizonteAnios?: number;
   factorSalarioJoven?: number;
+  sueldoCarreraJoven?: number | null;
+  sueldoPrepaJoven?: number | null;
+  sueldoCarreraConsolidado30Mas?: number | null;
+  sueldoPrepa30Mas?: number | null;
+  aniosEtapaJoven?: number;
 }
 
 export interface ResultadoAnalisisFinancieroROI {
@@ -959,11 +1073,19 @@ export interface ResultadoAnalisisFinancieroROI {
   paybackDescontado: number | null;
   flujoAnualEsperado: number;
   inversionEconomicaTotal: number;
+  bonoMensualJoven: number;
+  bonoMensualConsolidado: number;
+  sueldoCarreraJovenUsado: number;
+  sueldoPrepaJovenUsado: number;
+  sueldoCarreraConsolidadoUsado: number;
+  sueldoPrepaConsolidadoUsado: number;
+  usaCurvaEdadReal: boolean;
 }
 
 /**
  * Calcula VPN, TIR y Payback Descontado sobre horizonte de 30 años posteriores al egreso.
- * Ajusta el flujo neto anual por tasa de ocupación (1 - desempleo) e incorpora costo de oportunidad.
+ * Modela 2 etapas (años 1-5 recién egresado 22-29 vs Prepa joven; años 6-30 salario consolidado 30+ vs Prepa 30+)
+ * ajustando por tasa de ocupación (1 - desempleo) e incorporando costo de oportunidad.
  */
 export function calcularAnalisisFinancieroAvanzadoROI(
   params: ParamsAnalisisFinancieroROI
@@ -979,7 +1101,12 @@ export function calcularAnalisisFinancieroAvanzadoROI(
     tasaDesempleoPct,
     tasaDescuentoRealAnual = 0.045,
     horizonteAnios = 30,
-    factorSalarioJoven = 1.0
+    factorSalarioJoven = 1.0,
+    sueldoCarreraJoven = null,
+    sueldoPrepaJoven = null,
+    sueldoCarreraConsolidado30Mas = null,
+    sueldoPrepa30Mas = null,
+    aniosEtapaJoven = 5
   } = params;
 
   const aniosEstudio = Math.max(1, semestres / 2);
@@ -999,11 +1126,34 @@ export function calcularAnalisisFinancieroAvanzadoROI(
     inversionEconomicaTotal += egresoAnual;
   }
 
-  const factorOcupacion = Math.max(0.5, 1 - Math.max(0, tasaDesempleoPct) / 100);
-  const flujoAnualEsperado = (sueldoCarrera * factorSalarioJoven - sueldoPrepa) * 12 * factorOcupacion;
+  const usaCurvaEdadReal = Boolean(sueldoCarreraJoven && sueldoCarreraJoven > 0);
+  const sueldoCarreraJovenUsado = Math.round(
+    usaCurvaEdadReal ? Number(sueldoCarreraJoven) : sueldoCarrera * factorSalarioJoven
+  );
+  const sueldoPrepaJovenUsado = Math.round(
+    sueldoPrepaJoven && sueldoPrepaJoven > 0 ? sueldoPrepaJoven : sueldoPrepa
+  );
+  const sueldoCarreraConsolidadoUsado = Math.round(
+    sueldoCarreraConsolidado30Mas && sueldoCarreraConsolidado30Mas > 0
+      ? sueldoCarreraConsolidado30Mas
+      : sueldoCarrera
+  );
+  const sueldoPrepaConsolidadoUsado = Math.round(
+    sueldoPrepa30Mas && sueldoPrepa30Mas > 0 ? sueldoPrepa30Mas : sueldoPrepa
+  );
 
+  const bonoMensualJoven = sueldoCarreraJovenUsado - sueldoPrepaJovenUsado;
+  const bonoMensualConsolidado = sueldoCarreraConsolidadoUsado - sueldoPrepaConsolidadoUsado;
+
+  const factorOcupacion = Math.max(0.5, 1 - Math.max(0, tasaDesempleoPct) / 100);
+  const flujoAnualJoven = bonoMensualJoven * 12 * factorOcupacion;
+  const flujoAnualConsolidado = bonoMensualConsolidado * 12 * factorOcupacion;
+
+  let sumaPositivos = 0;
   for (let k = 1; k <= horizonteAnios; k++) {
-    flujos.push(flujoAnualEsperado);
+    const cf = k <= aniosEtapaJoven ? flujoAnualJoven : flujoAnualConsolidado;
+    flujos.push(cf);
+    if (cf > 0) sumaPositivos += cf;
   }
 
   const evaluarVPN = (r: number) =>
@@ -1025,9 +1175,9 @@ export function calcularAnalisisFinancieroAvanzadoROI(
   }
 
   let tirAnualPct: number | null = null;
-  if (flujoAnualEsperado > 0 && inversionEconomicaTotal > 0) {
-    let low = -0.5;
-    let high = 2.0;
+  if (sumaPositivos > 0 && inversionEconomicaTotal > 0) {
+    let low = -0.45;
+    let high = 2.5;
     const fLow = evaluarVPN(low);
     const fHigh = evaluarVPN(high);
     if (fLow >= 0 && fHigh <= 0) {
@@ -1041,7 +1191,7 @@ export function calcularAnalisisFinancieroAvanzadoROI(
       }
       tirAnualPct = Number((((low + high) / 2) * 100).toFixed(1));
     }
-  } else if (flujoAnualEsperado > 0 && inversionEconomicaTotal <= 0) {
+  } else if (sumaPositivos > 0 && inversionEconomicaTotal <= 0) {
     tirAnualPct = 100;
   }
 
@@ -1049,8 +1199,15 @@ export function calcularAnalisisFinancieroAvanzadoROI(
     vpn30Anios,
     tirAnualPct,
     paybackDescontado,
-    flujoAnualEsperado: Math.round(flujoAnualEsperado),
-    inversionEconomicaTotal: Math.round(inversionEconomicaTotal)
+    flujoAnualEsperado: Math.round(flujoAnualConsolidado),
+    inversionEconomicaTotal: Math.round(inversionEconomicaTotal),
+    bonoMensualJoven,
+    bonoMensualConsolidado,
+    sueldoCarreraJovenUsado,
+    sueldoPrepaJovenUsado,
+    sueldoCarreraConsolidadoUsado,
+    sueldoPrepaConsolidadoUsado,
+    usaCurvaEdadReal
   };
 }
 

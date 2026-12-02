@@ -50,6 +50,8 @@ export type CarreraDirectorioItem = {
   sector_lider: string;
   tendencia_etiqueta: string;
   tendencia_codigo: 'crecimiento' | 'estable' | 'ajuste' | 'volatil';
+  indice_carga_oculta?: number | null;
+  categoria_carga?: string | null;
 };
 
 type OrdenDirectorio = 'score_desc' | 'salario_desc' | 'salario_asc' | 'saturacion_asc' | 'ia_asc' | 'alfabetico';
@@ -249,12 +251,14 @@ export default function DirectorioClient({
       'Cambio_Real_Acumulado_Pct',
       'Crecimiento_Anual_Pct',
       'Empleo_Estable_Prestaciones_Pct',
-      'Formalidad_Total_Pct',
+      'Formalidad_Oficial_INEGI_Pct',
       'Desempleo_Abierto_Pct',
       'Saturacion_ANUIES_Pct',
       'Meritocracia_Pct',
       'Blindaje_IA_Pct',
       'Inversion_Equipo_CapEx_MXN',
+      'Indice_Carga_Oculta',
+      'Categoria_Carga_Oculta',
       'ROI_Univ_Publica_Anios',
       'ROI_Univ_Privada_Anios',
       'Sector_Empleador_Lider',
@@ -285,6 +289,8 @@ export default function DirectorioClient({
         c.meritocracia_pct,
         100 - c.riesgo_ia_score,
         c.costo_capex,
+        c.indice_carga_oculta ?? 'N/D',
+        c.categoria_carga ?? 'N/D',
         c.roi_publica_anios,
         c.roi_privada_anios,
         c.sector_lider,
@@ -554,6 +560,18 @@ export default function DirectorioClient({
                           codigo={carrera.tendencia_codigo}
                           etiqueta={carrera.tendencia_etiqueta}
                         />
+                        {carrera.categoria_carga && /alta|cr[ií]tica/i.test(carrera.categoria_carga) && (
+                          <span
+                            title={`Carga Oculta ${carrera.indice_carga_oculta ?? ''}/100 (${carrera.categoria_carga})`}
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                              /cr[ií]tica/i.test(carrera.categoria_carga)
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                          >
+                            Carga {carrera.categoria_carga}
+                          </span>
+                        )}
                       </div>
 
                       <h2
@@ -589,11 +607,11 @@ export default function DirectorioClient({
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-slate-100">
-                  <div className="grid grid-cols-3 gap-2.5 text-[11px] mb-3.5">
-                    <div className="bg-white p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-slate-600 font-bold text-[11px]">Estable</span>
-                        <strong className="text-slate-900 font-black">{calOitEntero}%</strong>
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 text-[10px] sm:text-[11px] mb-3.5">
+                    <div className="bg-white p-2 sm:p-2.5 rounded-xl border border-slate-200/70 shadow-2xs min-w-0">
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-slate-600 font-bold truncate">Estable</span>
+                        <strong className="text-slate-900 font-black shrink-0">{calOitEntero}%</strong>
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                         <div
@@ -603,10 +621,10 @@ export default function DirectorioClient({
                       </div>
                     </div>
 
-                    <div className="bg-white p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-slate-600 font-bold text-[11px]">Saturación</span>
-                        <strong className={`font-black ${satEstado.colText}`}>{satEntero}%</strong>
+                    <div className="bg-white p-2 sm:p-2.5 rounded-xl border border-slate-200/70 shadow-2xs min-w-0">
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-slate-600 font-bold truncate">Saturación</span>
+                        <strong className={`font-black shrink-0 ${satEstado.colText}`}>{satEntero}%</strong>
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                         <div
@@ -616,10 +634,10 @@ export default function DirectorioClient({
                       </div>
                     </div>
 
-                    <div className="bg-white p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-slate-600 font-bold text-[11px]">Blindaje IA</span>
-                        <strong className="text-slate-900 font-black">{blindajeIA}%</strong>
+                    <div className="bg-white p-2 sm:p-2.5 rounded-xl border border-slate-200/70 shadow-2xs min-w-0">
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-slate-600 font-bold truncate">Blindaje IA</span>
+                        <strong className="text-slate-900 font-black shrink-0">{blindajeIA}%</strong>
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                         <div
@@ -684,8 +702,8 @@ export default function DirectorioClient({
       )}
 
       <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica ({etiquetaCorte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {etiquetaPesosBase}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{cierreTexto}</code>, corte <code className="text-slate-700">{etiquetaCorte}</code>). <strong>Empleo Estable con Prestaciones</strong> mide ocupación con contrato escrito y fondo AFORE sin pluriempleo. El indicador <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo de formación CMPE.
+        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1 ({etiquetaCorte}):</strong>{' '}
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {etiquetaPesosBase}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{cierreTexto}</code>, corte <code className="text-slate-700">{etiquetaCorte}</code>). <strong>Formalidad Oficial INEGI</strong> mide <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>); <strong>Empleo Estable con Prestaciones</strong> mide ocupación subordinada con contrato escrito y fondo AFORE sin pluriempleo. El indicador <strong>Blindaje / Riesgo IA (IRIAM)</strong> y la alerta de <strong>Carga Oculta (2026)</strong> están calibrados para el mercado mexicano.
       </footer>
     </div>
   );

@@ -57,7 +57,7 @@ interface VariableCrudaMeta {
   grupo: GrupoVariableCruda;
   nombre: string;
   corto: string;
-  unidad: 'MXN' | '%' | 'estrato' | 'hrs' | 'personas';
+  unidad: 'MXN' | '%' | 'estrato' | 'hrs' | 'personas' | 'pts';
   mejorAlto: boolean;
   pasoInterpretacion: number;
   descripcion: string;
@@ -65,12 +65,15 @@ interface VariableCrudaMeta {
 
 const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'sueldo_mensual', grupo: 'salario_empleo', nombre: 'Salario Mensual Consolidado (MXN)', corto: 'Salario Mensual', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en microdatos ENOE (pesos constantes del corte activo).' },
+  { id: 'sueldo_joven_22_29', grupo: 'salario_empleo', nombre: 'Salario Joven 22–29 años (MXN)', corto: 'Salario Joven 22–29', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en ENOE para recién egresados de 22 a 29 años.' },
   { id: 'prima_prepa_pct', grupo: 'salario_empleo', nombre: 'Prima Salarial vs. Preparatoria (%)', corto: 'Prima vs. Prepa', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Diferencial porcentual del salario universitario sobre el sueldo base de bachillerato en la región.' },
   { id: 'calidad_oit_pct', grupo: 'salario_empleo', nombre: 'Empleo Estable con Prestaciones (%)', corto: 'Empleo Estable', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados con contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
-  { id: 'formalidad_pct', grupo: 'salario_empleo', nombre: 'Formalidad Contractual Compuesta (%)', corto: 'Formalidad Comp.', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Índice compuesto de contrato escrito, aguinaldo de ley y AFORE (distinto de la TIL1 oficial del INEGI).' },
+  { id: 'formalidad_pct', grupo: 'salario_empleo', nombre: 'Formalidad Oficial INEGI (%)', corto: 'Formalidad INEGI', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Tasa oficial de formalidad INEGI (emp_ppal == 2, equivalente a 100 - TIL1), incluyendo empleo independiente formal.' },
   { id: 'tasa_desempleo', grupo: 'salario_empleo', nombre: 'Tasa de Desempleo Abierto (%)', corto: 'Desempleo Abierto', unidad: '%', mejorAlto: false, pasoInterpretacion: 1, descripcion: 'Porcentaje de la PEA universitaria activa que se encuentra desocupada buscando trabajo.' },
-  { id: 'saturacion_pct', grupo: 'salario_empleo', nombre: 'Índice de Saturación ANUIES (%)', corto: 'Saturación ANUIES', unidad: '%', mejorAlto: false, pasoInterpretacion: 20, descripcion: 'Presión de egresados frente a las plazas laborales disponibles en el mercado.' },
-  { id: 'riesgo_ia_score', grupo: 'salario_empleo', nombre: 'Riesgo de Automatización por IA (%)', corto: 'Riesgo IA', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Porcentaje de tareas de la profesión susceptibles de reemplazo algorítmico.' },
+  { id: 'saturacion_pct', grupo: 'salario_empleo', nombre: 'Índice de Saturación ANUIES (%)', corto: 'Saturación ANUIES', unidad: '%', mejorAlto: false, pasoInterpretacion: 20, descripcion: 'Presión de egresados frente a las plazas laborales disponibles (tasa de reemplazo 3.0% + expansión).' },
+  { id: 'tasa_admision_pct', grupo: 'salario_empleo', nombre: 'Tasa de Admisión ANUIES (%)', corto: 'Admisión ANUIES', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de aspirantes aceptados respecto al total de solicitudes en Anuarios ANUIES.' },
+  { id: 'tasa_titulacion_pct', grupo: 'salario_empleo', nombre: 'Tasa de Titulación ANUIES (%)', corto: 'Titulación ANUIES', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de titulados respecto al total de egresados anuales en Anuarios ANUIES.' },
+  { id: 'riesgo_ia_score', grupo: 'salario_empleo', nombre: 'Riesgo de Automatización por IA IRIAM (%)', corto: 'Riesgo IA (IRIAM)', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Puntaje de exposición algorítmica IRIAM calibrado sobre 6 vectores laborales en México.' },
   { id: 'blindaje_ia_pct', grupo: 'salario_empleo', nombre: 'Blindaje Humano ante IA (%)', corto: 'Blindaje IA', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Nivel de resiliencia humana frente a la automatización por Inteligencia Artificial.' },
   { id: 'pct_contrato', grupo: 'condiciones_trabajo', nombre: 'Cobertura de Contrato Escrito (%)', corto: 'Contrato Escrito', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados subordinados que cuentan con contrato escrito estable.' },
   { id: 'pct_aguinaldo', grupo: 'condiciones_trabajo', nombre: 'Cobertura de Aguinaldo de Ley (%)', corto: 'Aguinaldo', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados que reciben aguinaldo anual conforme a la ley.' },
@@ -83,14 +86,17 @@ const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'pct_micro', grupo: 'condiciones_trabajo', nombre: 'Práctica Independiente y Microempresa (%)', corto: 'Independiente / Micro', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje en consultorio propio, despacho independiente, freelance o microempresa.' },
   { id: 'pct_gobierno', grupo: 'condiciones_trabajo', nombre: 'Administración Pública y Gobierno (%)', corto: 'Sector Gobierno', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que labora en instituciones gubernamentales y sector público.' },
   { id: 'pct_home_office', grupo: 'condiciones_trabajo', nombre: 'Trabajo desde casa (ENOE) (%)', corto: 'Desde casa (ENOE)', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje observado que trabaja desde su domicilio en la ENOE; no incluye esquemas híbridos corporativos.' },
+  { id: 'pct_matricula_publica', grupo: 'condiciones_trabajo', nombre: 'Oferta en Universidad Pública ANUIES (%)', corto: 'Matrícula Pública', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de la matrícula registrada en instituciones públicas según ANUIES.' },
   { id: 'indice_privilegio', grupo: 'barreras_sociedad', nombre: 'Índice de Privilegio / Estrato Origen (1–4)', corto: 'Estrato Origen', unidad: 'estrato', mejorAlto: false, pasoInterpretacion: 0.5, descripcion: 'Estrato socioeconómico promedio del hogar de origen en escala INEGI de 1.0 a 4.0.' },
   { id: 'pct_nepotismo', grupo: 'barreras_sociedad', nombre: 'Ingreso por Redes Familiares / Nepotismo (%)', corto: 'Nepotismo', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Porcentaje de profesionistas que consiguieron su empleo mediante familiares o conocidos.' },
   { id: 'pct_pluriempleo', grupo: 'barreras_sociedad', nombre: 'Tasa de Pluriempleo / Segundo Trabajo (%)', corto: 'Pluriempleo', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que requiere tener dos o más empleos simultáneos.' },
   { id: 'pct_desarraigo', grupo: 'barreras_sociedad', nombre: 'Migración Forzada / Desarraigo (%)', corto: 'Desarraigo', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que tuvo que emigrar de su entidad federativa para poder ejercer.' },
-  { id: 'hrs_hogar', grupo: 'barreras_sociedad', nombre: 'Trabajo Doméstico No Remunerado (Hrs/sem)', corto: 'Hrs. Hogar', unidad: 'hrs', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Horas semanales dedicadas a labores domésticas y de cuidado no remuneradas.' }
+  { id: 'hrs_hogar', grupo: 'barreras_sociedad', nombre: 'Trabajo Doméstico No Remunerado (Hrs/sem)', corto: 'Hrs. Hogar', unidad: 'hrs', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Horas semanales dedicadas a labores domésticas y de cuidado no remuneradas.' },
+  { id: 'indice_carga_oculta', grupo: 'barreras_sociedad', nombre: 'Índice de Carga Oculta Operativa 2026 (0–100)', corto: 'Carga Oculta', unidad: 'pts', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Intensidad de gastos operativos fuera de colegiatura (equipo, instrumental, software y prácticas) en México 2026.' }
 ];
 
 const PRESETS_CORRELACION = [
+  { label: '💸 Carga Oculta vs. Salario', x: 'indice_carga_oculta', y: 'sueldo_mensual' },
   { label: '🎓 Estrato vs. Salario', x: 'indice_privilegio', y: 'sueldo_mensual' },
   { label: '🤖 IA vs. Salario', x: 'riesgo_ia_score', y: 'sueldo_mensual' },
   { label: '🏥 SGMM vs. Salario', x: 'pct_sgmm', y: 'sueldo_mensual' },
@@ -102,13 +108,15 @@ const PRESETS_CORRELACION = [
 const formatoMoneda = (valor: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(valor || 0);
 
-function formatearValorVariable(val: number, unidad: VariableCrudaMeta['unidad']): string {
-  if (!Number.isFinite(val)) return 'N/D';
-  if (unidad === 'MXN') return formatoMoneda(val);
-  if (unidad === 'estrato') return `${val.toFixed(2)} / 4`;
-  if (unidad === 'hrs') return `${val.toFixed(1)} hrs`;
-  if (unidad === 'personas') return Math.round(val).toLocaleString('es-MX');
-  return `${val.toFixed(1)}%`;
+function formatearValorVariable(val: number | null | undefined, unidad: VariableCrudaMeta['unidad']): string {
+  if (val === null || val === undefined || !Number.isFinite(Number(val))) return 'N/D';
+  const num = Number(val);
+  if (unidad === 'MXN') return formatoMoneda(num);
+  if (unidad === 'estrato') return `${num.toFixed(2)} / 4`;
+  if (unidad === 'hrs') return `${num.toFixed(1)} hrs`;
+  if (unidad === 'pts') return `${Math.round(num)} pts`;
+  if (unidad === 'personas') return Math.round(num).toLocaleString('es-MX');
+  return `${num.toFixed(1)}%`;
 }
 
 function formatearTickEje(val: number, unidad: VariableCrudaMeta['unidad']): string {
@@ -122,6 +130,7 @@ function formatearTickEje(val: number, unidad: VariableCrudaMeta['unidad']): str
   }
   if (unidad === 'estrato') return val.toFixed(1);
   if (unidad === 'hrs') return `${Math.round(val)}h`;
+  if (unidad === 'pts') return `${Math.round(val)}`;
   if (unidad === 'personas') return `${Math.round(val / 1000)}k`;
   return `${Math.round(val)}%`;
 }
@@ -133,6 +142,7 @@ function formatearDiferencialMedia(diff: number, unidad: VariableCrudaMeta['unid
   if (unidad === 'MXN') return `${signo}${formatoMoneda(absVal)}`;
   if (unidad === 'estrato') return `${signo}${absVal.toFixed(2)} pts`;
   if (unidad === 'hrs') return `${signo}${absVal.toFixed(1)} hrs`;
+  if (unidad === 'pts') return `${signo}${Math.round(absVal)} pts`;
   if (unidad === 'personas') return `${signo}${Math.round(absVal).toLocaleString('es-MX')}`;
   return `${signo}${absVal.toFixed(1)}%`;
 }
@@ -316,65 +326,81 @@ function LaboratorioContenido() {
     return soloStem ? filasActivas.filter(f => f.is_stem) : filasActivas;
   }, [filasActivas, soloStem]);
 
+  const esFinito = (val: unknown): val is number =>
+    val !== null && val !== undefined && Number.isFinite(Number(val));
+
+  const filasPlanoValidasXY = useMemo(() => {
+    return filasUniversoPlano.filter(f => esFinito(f[ejeXId]) && esFinito(f[ejeYId]));
+  }, [filasUniversoPlano, ejeXId, ejeYId]);
+
   const mediaXActual = mediaVariables[ejeXId] ?? 0;
   const mediaYActual = mediaVariables[ejeYId] ?? 0;
 
   const conteoCuadrantes = useMemo(() => {
     let q1 = 0, q2 = 0, q3 = 0, q4 = 0;
-    filasUniversoPlano.forEach(f => {
-      const vx = Number(f[ejeXId] || 0);
-      const vy = Number(f[ejeYId] || 0);
+    filasPlanoValidasXY.forEach(f => {
+      const vx = Number(f[ejeXId]);
+      const vy = Number(f[ejeYId]);
       if (vx < mediaXActual && vy >= mediaYActual) q1++;
       else if (vx >= mediaXActual && vy >= mediaYActual) q2++;
       else if (vx < mediaXActual && vy < mediaYActual) q3++;
       else q4++;
     });
     return { q1, q2, q3, q4 };
-  }, [filasUniversoPlano, ejeXId, ejeYId, mediaXActual, mediaYActual]);
+  }, [filasPlanoValidasXY, ejeXId, ejeYId, mediaXActual, mediaYActual]);
 
   const filasPlanoVisibles = useMemo(() => {
-    return filasUniversoPlano.filter(f => {
+    return filasPlanoValidasXY.filter(f => {
       if (filtroCuadrante === 'todos') return true;
-      const vx = Number(f[ejeXId] || 0);
-      const vy = Number(f[ejeYId] || 0);
+      const vx = Number(f[ejeXId]);
+      const vy = Number(f[ejeYId]);
       if (filtroCuadrante === 'q1_sup_izq') return vx < mediaXActual && vy >= mediaYActual;
       if (filtroCuadrante === 'q2_sup_der') return vx >= mediaXActual && vy >= mediaYActual;
       if (filtroCuadrante === 'q3_inf_izq') return vx < mediaXActual && vy < mediaYActual;
       if (filtroCuadrante === 'q4_inf_der') return vx >= mediaXActual && vy < mediaYActual;
       return true;
     });
-  }, [filasUniversoPlano, filtroCuadrante, ejeXId, ejeYId, mediaXActual, mediaYActual]);
+  }, [filasPlanoValidasXY, filtroCuadrante, ejeXId, ejeYId, mediaXActual, mediaYActual]);
+
+  const filasTablaBase = useMemo(() => {
+    return filtroCuadrante === 'todos' ? filasUniversoPlano : filasPlanoVisibles;
+  }, [filtroCuadrante, filasUniversoPlano, filasPlanoVisibles]);
 
   const filasTablaFiltradasYOrdenadas = useMemo(() => {
-    const filtradas = filasPlanoVisibles.filter(f =>
+    const filtradas = filasTablaBase.filter(f =>
       coincideBusquedaCiudadana(busquedaTabla, [f.nombre_carrera, f.nombre_oficial, f.cve_carrera])
     );
 
     return [...filtradas].sort((a, b) => {
-      const va = Number(a[varRankingId] || 0);
-      const vb = Number(b[varRankingId] || 0);
+      const aFin = esFinito(a[varRankingId]);
+      const bFin = esFinito(b[varRankingId]);
+      if (!aFin && !bFin) return b.sueldo_mensual - a.sueldo_mensual;
+      if (!aFin) return 1;
+      if (!bFin) return -1;
+      const va = Number(a[varRankingId]);
+      const vb = Number(b[varRankingId]);
       if (va !== vb) return ordenDesc ? vb - va : va - vb;
       return b.sueldo_mensual - a.sueldo_mensual;
     });
-  }, [filasPlanoVisibles, busquedaTabla, varRankingId, ordenDesc]);
+  }, [filasTablaBase, busquedaTabla, varRankingId, ordenDesc]);
 
   const carrerasOrdenAlfabetico = useMemo(() => {
     return [...filasUniversoPlano].sort((a, b) => a.nombre_carrera.localeCompare(b.nombre_carrera, 'es'));
   }, [filasUniversoPlano]);
 
   const regresionOLS = useMemo(() => {
-    const xs = filasUniversoPlano.map(f => Number(f[ejeXId] || 0));
-    const ys = filasUniversoPlano.map(f => Number(f[ejeYId] || 0));
+    const xs = filasPlanoValidasXY.map(f => Number(f[ejeXId]));
+    const ys = filasPlanoValidasXY.map(f => Number(f[ejeYId]));
     return calcularRegresionLinealOLS(xs, ys);
-  }, [filasUniversoPlano, ejeXId, ejeYId]);
+  }, [filasPlanoValidasXY, ejeXId, ejeYId]);
 
   const puntosLineaOLS = useMemo(() => {
-    if (filasUniversoPlano.length < 3 || regresionOLS.minX === regresionOLS.maxX) return [];
+    if (filasPlanoValidasXY.length < 3 || regresionOLS.minX === regresionOLS.maxX) return [];
     return [
       { [ejeXId]: regresionOLS.minX, [ejeYId]: Number((regresionOLS.intercept + regresionOLS.slope * regresionOLS.minX).toFixed(2)) },
       { [ejeXId]: regresionOLS.maxX, [ejeYId]: Number((regresionOLS.intercept + regresionOLS.slope * regresionOLS.maxX).toFixed(2)) }
     ];
-  }, [filasUniversoPlano.length, regresionOLS, ejeXId, ejeYId]);
+  }, [filasPlanoValidasXY.length, regresionOLS, ejeXId, ejeYId]);
 
   const { dominioX, dominioY } = useMemo(() => {
     if (filasPlanoVisibles.length === 0) {
@@ -481,6 +507,8 @@ function LaboratorioContenido() {
     const esParTautologico = (idX: string, idY: string) => {
       if (idX === idY) return true;
       if ((idX === 'sueldo_mensual' && idY === 'prima_prepa_pct') || (idX === 'prima_prepa_pct' && idY === 'sueldo_mensual')) return true;
+      if ((idX === 'sueldo_mensual' && idY === 'sueldo_joven_22_29') || (idX === 'sueldo_joven_22_29' && idY === 'sueldo_mensual')) return true;
+      if ((idX === 'prima_prepa_pct' && idY === 'sueldo_joven_22_29') || (idX === 'sueldo_joven_22_29' && idY === 'prima_prepa_pct')) return true;
       if ((idX === 'blindaje_ia_pct' && idY === 'riesgo_ia_score') || (idX === 'riesgo_ia_score' && idY === 'blindaje_ia_pct')) return true;
       const compsFormalidad = new Set(['pct_contrato', 'pct_aguinaldo', 'pct_afore']);
       if (idY === 'formalidad_pct' && compsFormalidad.has(idX)) return true;
@@ -488,11 +516,13 @@ function LaboratorioContenido() {
       return false;
     };
 
-    const ys = filasUniversoPlano.map(f => Number(f[ejeYId] || 0));
     const lista = CATALOGO_VARIABLES_CRUDAS
       .filter(v => !esParTautologico(v.id, ejeYId))
       .map(v => {
-        const xs = filasUniversoPlano.map(f => Number(f[v.id] || 0));
+        const pares = filasUniversoPlano.filter(f => esFinito(f[v.id]) && esFinito(f[ejeYId]));
+        if (pares.length < 4) return { ...v, r: 0 };
+        const xs = pares.map(f => Number(f[v.id]));
+        const ys = pares.map(f => Number(f[ejeYId]));
         const { r } = calcularRegresionLinealOLS(xs, ys);
         return { ...v, r };
       });
@@ -503,21 +533,22 @@ function LaboratorioContenido() {
   }, [filasUniversoPlano, ejeYId]);
 
   const estadisticosTabla = useMemo(() => {
-    if (filasTablaFiltradasYOrdenadas.length === 0) {
+    const validasTabla = filasTablaFiltradasYOrdenadas.filter(f => esFinito(f[varRankingId]));
+    if (validasTabla.length === 0) {
       return { p10: 0, p50: 0, p90: 0, min: 0, max: 0, mediaStem: 0, mediaNoStem: 0 };
     }
-    const valsAsc = filasTablaFiltradasYOrdenadas.map(f => Number(f[varRankingId] || 0)).sort((a, b) => a - b);
+    const valsAsc = validasTabla.map(f => Number(f[varRankingId])).sort((a, b) => a - b);
 
-    const stemRows = filasActivas.filter(f => f.is_stem);
-    const noStemRows = filasActivas.filter(f => !f.is_stem);
+    const stemRows = filasActivas.filter(f => f.is_stem && esFinito(f[varRankingId]));
+    const noStemRows = filasActivas.filter(f => !f.is_stem && esFinito(f[varRankingId]));
     const peaStem = stemRows.reduce((a, b) => a + Math.max(1, b.pea_activa), 0);
     const peaNoStem = noStemRows.reduce((a, b) => a + Math.max(1, b.pea_activa), 0);
 
     const mediaStem = peaStem > 0
-      ? stemRows.reduce((a, b) => a + Number(b[varRankingId] || 0) * Math.max(1, b.pea_activa), 0) / peaStem
+      ? stemRows.reduce((a, b) => a + Number(b[varRankingId]) * Math.max(1, b.pea_activa), 0) / peaStem
       : 0;
     const mediaNoStem = peaNoStem > 0
-      ? noStemRows.reduce((a, b) => a + Number(b[varRankingId] || 0) * Math.max(1, b.pea_activa), 0) / peaNoStem
+      ? noStemRows.reduce((a, b) => a + Number(b[varRankingId]) * Math.max(1, b.pea_activa), 0) / peaNoStem
       : 0;
 
     return {
@@ -532,8 +563,9 @@ function LaboratorioContenido() {
   }, [filasTablaFiltradasYOrdenadas, filasActivas, varRankingId]);
 
   const maxValorVariableRanking = useMemo(() => {
-    if (filasTablaFiltradasYOrdenadas.length === 0) return 100;
-    return Math.max(...filasTablaFiltradasYOrdenadas.map(f => Math.abs(Number(f[varRankingId] || 0))), 1);
+    const validas = filasTablaFiltradasYOrdenadas.filter(f => esFinito(f[varRankingId]));
+    if (validas.length === 0) return 100;
+    return Math.max(...validas.map(f => Math.abs(Number(f[varRankingId]))), 1);
   }, [filasTablaFiltradasYOrdenadas, varRankingId]);
 
   const filasTablaVisibles = mostrarTodasTabla ? filasTablaFiltradasYOrdenadas : filasTablaFiltradasYOrdenadas.slice(0, 12);
@@ -549,9 +581,11 @@ function LaboratorioContenido() {
         ? `+$${metaEjeX.pasoInterpretacion.toLocaleString('es-MX')}`
         : metaEjeX.unidad === 'estrato'
           ? `+${metaEjeX.pasoInterpretacion} pts`
-          : metaEjeX.unidad === 'hrs'
-            ? `+${metaEjeX.pasoInterpretacion} hrs`
-            : `+${metaEjeX.pasoInterpretacion}%`;
+          : metaEjeX.unidad === 'pts'
+            ? `+${metaEjeX.pasoInterpretacion} pts`
+            : metaEjeX.unidad === 'hrs'
+              ? `+${metaEjeX.pasoInterpretacion} hrs`
+              : `+${metaEjeX.pasoInterpretacion}%`;
     return `Cada ${pasoXTexto} en ${metaEjeX.corto} se asocia con ${signo}${magnitudY} en ${metaEjeY.corto}`;
   }, [regresionOLS.slope, metaEjeX, metaEjeY]);
 
@@ -595,14 +629,14 @@ function LaboratorioContenido() {
       f.n_encuestados,
       f.pea_activa,
       { v: f.score_dataroi, s: f.score_dataroi >= 70 ? 'winner' : f.score_dataroi < 56 ? 'warning' : 'bold' },
-      ...CATALOGO_VARIABLES_CRUDAS.map(v => Number(f[v.id] ?? 0))
+      ...CATALOGO_VARIABLES_CRUDAS.map(v => (esFinito(f[v.id]) ? Number(f[v.id]) : 'N/D'))
     ]);
 
     descargarLibroExcelXLSX(
       `DataROI_Laboratorio_Crudo_${regionActiva}_${queryGeneroParam}_${corteSlug}.xlsx`,
       [
         {
-          nombre: '1_Matriz_24_Variables_Crudas',
+          nombre: '1_Matriz_29_Variables_Crudas',
           cabeceras,
           filas
         },
@@ -643,7 +677,7 @@ function LaboratorioContenido() {
       f.n_encuestados,
       f.pea_activa,
       f.score_dataroi,
-      ...CATALOGO_VARIABLES_CRUDAS.map(v => Number(f[v.id] ?? 0))
+      ...CATALOGO_VARIABLES_CRUDAS.map(v => (esFinito(f[v.id]) ? Number(f[v.id]) : 'N/D'))
     ]);
     descargarCSVEstilizado(`DataROI_Laboratorio_Crudo_${regionActiva}_${queryGeneroParam}_${corteSlug}.csv`, cabeceras, filas);
   };
@@ -676,7 +710,7 @@ function LaboratorioContenido() {
               onClick={exportarBaseCrudaExcel}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-white font-black text-xs transition-all cursor-pointer shadow-xs"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" /> Base Excel (24 Vars)
+              <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" /> Base Excel (29 Vars)
             </button>
             <button
               onClick={exportarBaseCrudaCSV}
@@ -1452,10 +1486,11 @@ function LaboratorioContenido() {
                   </tr>
                 ))
               ) : filasTablaVisibles.map((f, idx) => {
-                const valorActual = Number(f[varRankingId] || 0);
+                const tieneDatoVar = esFinito(f[varRankingId]);
+                const valorActual = tieneDatoVar ? Number(f[varRankingId]) : 0;
                 const mediaRef = Number(mediaVariables[varRankingId] || 0);
                 const diffMedia = valorActual - mediaRef;
-                const pctBarra = Math.max(8, Math.min(100, (Math.abs(valorActual) / maxValorVariableRanking) * 100));
+                const pctBarra = tieneDatoVar ? Math.max(8, Math.min(100, (Math.abs(valorActual) / maxValorVariableRanking) * 100)) : 0;
 
                 const esFavorable = metaVarRanking.mejorAlto ? valorActual >= mediaRef : valorActual <= mediaRef;
                 const sem = obtenerSemaforoScoreDataROI(f.score_dataroi);
@@ -1487,26 +1522,32 @@ function LaboratorioContenido() {
                       </span>
                     </td>
                     <td className="py-3 px-4">
-                      <div className="flex items-center justify-between mb-1">
-                        <strong className="text-sm font-black text-slate-900">
-                          {formatearValorVariable(valorActual, metaVarRanking.unidad)}
-                        </strong>
-                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap ${
-                          esFavorable ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
-                        }`}>
-                          {formatearDiferencialMedia(diffMedia, metaVarRanking.unidad)} vs. Media
-                        </span>
-                      </div>
-                      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
-                        <div
-                          className={`h-full rounded-full ${
-                            esFavorable
-                              ? 'bg-gradient-to-r from-emerald-600 to-teal-400'
-                              : 'bg-gradient-to-r from-amber-500 to-orange-400'
-                          }`}
-                          style={{ width: `${pctBarra}%` }}
-                        />
-                      </div>
+                      {tieneDatoVar ? (
+                        <>
+                          <div className="flex items-center justify-between mb-1">
+                            <strong className="text-sm font-black text-slate-900">
+                              {formatearValorVariable(valorActual, metaVarRanking.unidad)}
+                            </strong>
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap ${
+                              esFavorable ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
+                            }`}>
+                              {formatearDiferencialMedia(diffMedia, metaVarRanking.unidad)} vs. Media
+                            </span>
+                          </div>
+                          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
+                            <div
+                              className={`h-full rounded-full ${
+                                esFavorable
+                                  ? 'bg-gradient-to-r from-emerald-600 to-teal-400'
+                                  : 'bg-gradient-to-r from-amber-500 to-orange-400'
+                              }`}
+                              style={{ width: `${pctBarra}%` }}
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <span className="text-xs font-bold text-slate-500 italic">Sin registro en esta celda</span>
+                      )}
                     </td>
                     <td className="py-3 px-3.5 text-right font-black text-slate-800 whitespace-nowrap">
                       {formatearValorVariable(Number(f[colSecundaria1.id] || 0), colSecundaria1.unidad)}
@@ -1575,8 +1616,8 @@ function LaboratorioContenido() {
       </div>
 
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica ({metaPipeline.etiqueta_corte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: <code className="text-slate-700">{ventanas.cierreTexto}</code>. <strong>Formalidad Contractual Compuesta</strong> combina contrato escrito, aguinaldo y AFORE (distinta de la TIL1 del INEGI); <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio y no incluye esquemas híbridos corporativos; <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo CMPE.
+        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1 ({metaPipeline.etiqueta_corte}):</strong>{' '}
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: <code className="text-slate-700">{ventanas.cierreTexto}</code>. <strong>Formalidad Oficial INEGI</strong> corresponde a <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>); <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio; <strong>Admisión, Titulación y Matrícula Pública</strong> provienen de ANUIES; <strong>Riesgo IA (IRIAM)</strong> e <strong>Índice de Carga Oculta (2026)</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
       </footer>
 
     </div>

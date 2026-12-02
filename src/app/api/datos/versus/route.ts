@@ -2,7 +2,9 @@ import { connection, NextRequest, NextResponse } from 'next/server';
 import { padCve } from '@/lib/dataroiEngine';
 import {
   getSatelitesTodosCacheado,
-  getPrediccionesRealesTodasCacheado
+  getPrediccionesRealesTodasCacheado,
+  getPerfilEdadAnuiesTodosCacheado,
+  getCostosOcultosTodosCacheado
 } from '@/lib/dataroiServerData';
 
 export async function GET(req: NextRequest) {
@@ -20,16 +22,44 @@ export async function GET(req: NextRequest) {
       )
     ).slice(0, 3);
 
-    const [todosSatelites, todasSeries] = await Promise.all([
+    const [todosSatelites, todasSeries, todosPerfilEdad, todosCostosOcultos] = await Promise.all([
       getSatelitesTodosCacheado(),
-      getPrediccionesRealesTodasCacheado()
+      getPrediccionesRealesTodasCacheado(),
+      getPerfilEdadAnuiesTodosCacheado(),
+      getCostosOcultosTodosCacheado()
     ]);
 
-    const carreras: Record<string, { satelites: any[]; series: any[] }> = {};
+    const carreras: Record<string, {
+      satelites: any[];
+      series: any[];
+      perfilEdadAnuies: any[];
+      costoOcultoResumen: {
+        indice_carga_oculta: number;
+        categoria_carga: string;
+        total_estandar_min_mxn: number;
+        total_estandar_max_mxn: number;
+        total_supervivencia_min_mxn: number;
+        total_supervivencia_max_mxn: number;
+        tipo_exposicion_ia: string;
+      } | null;
+    }> = {};
     listaCves.forEach(cvePad => {
+      const co = todosCostosOcultos.find(c => c.cve_carrera === cvePad) || null;
       carreras[cvePad] = {
         satelites: todosSatelites.filter(r => r.cve_carrera === cvePad),
-        series: todasSeries.filter(r => r.cve_carrera === cvePad)
+        series: todasSeries.filter(r => r.cve_carrera === cvePad),
+        perfilEdadAnuies: todosPerfilEdad.filter(r => r.cve_carrera === cvePad),
+        costoOcultoResumen: co
+          ? {
+              indice_carga_oculta: co.indice_carga_oculta,
+              categoria_carga: co.categoria_carga,
+              total_estandar_min_mxn: co.total_estandar_min_mxn,
+              total_estandar_max_mxn: co.total_estandar_max_mxn,
+              total_supervivencia_min_mxn: co.total_supervivencia_min_mxn,
+              total_supervivencia_max_mxn: co.total_supervivencia_max_mxn,
+              tipo_exposicion_ia: co.tipo_exposicion_ia
+            }
+          : null
       };
     });
 

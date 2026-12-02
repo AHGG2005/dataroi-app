@@ -37,6 +37,7 @@ import {
   clasificarTendenciaRealDinamica,
   calcularIndicadoresSatelite,
   calcularAnalisisFinancieroAvanzadoROI,
+  calcularCostoOcultoROI,
   obtenerCapExDinamico,
   esCeldaSateliteValida,
   normalizarRegion,
@@ -58,6 +59,7 @@ const BENCHMARK_VACIO: BenchmarkSateliteItem = {
   pct_materno: 23,
   pct_sindicato: 15,
   pct_sgmm: 8,
+  pct_formalidad_inegi: 73.0,
   pct_home_office: 2.6,
   pct_medio_tiempo: 14,
   pct_pluriempleo: 5.5,
@@ -82,7 +84,8 @@ import {
   Scale, Award, AlertCircle,
   MapPin, Sparkles, CheckCircle2, Compass, Users, Home, Clock, Lock,
   Calculator, ThumbsUp, AlertTriangle, Share2, Download, Printer, Check,
-  FileSpreadsheet, SlidersHorizontal, Briefcase, Landmark, GraduationCap, Crown, ChevronDown, TrendingUp
+  FileSpreadsheet, SlidersHorizontal, Briefcase, Landmark, GraduationCap, Crown, ChevronDown, TrendingUp,
+  Wallet, Cpu, Layers, Info, PiggyBank
 } from 'lucide-react';
 
 type TipoUniversidadROI = 'publica' | 'privada_media' | 'privada_elite' | 'personalizada';
@@ -90,6 +93,7 @@ type NivelTrabajoEstudio = 0 | 0.5 | 1;
 type SegmentoCalidadHover = 'calidad' | 'basico' | 'informal' | null;
 type ModoReferenciaPrestaciones = 'licenciatura' | 'preparatoria';
 type SeccionFichaId = 'resumen-roi' | 'salario-pilares' | 'regiones-empleo' | 'prestaciones-barreras';
+type TabCostosOcultos = 'necesitar' | 'trampa' | 'ahorro' | 'analisis';
 
 const COLORES_SLOTS_VERSUS = [
   { hex: '#2563EB', btnClass: 'bg-blue-600 text-white border-blue-600 shadow-xs' },
@@ -274,6 +278,7 @@ function generarDiagnosticoEjecutivoV2(params: {
   saturacion: number;
   riesgoIA: number;
   tasaFormalidadPct: number;
+  tasaFormalidadContractualPct: number;
   tasaInformalidadPct: number;
   tasaEmpleoCalidadPct: number;
   mediaCalidadContexto: number;
@@ -296,7 +301,7 @@ function generarDiagnosticoEjecutivoV2(params: {
   const {
     cve_carrera, sueldoActivo, sueldoPrepaActivo, sueldoLicMediaReg, premioVsPrepaPct,
     tasaDesempleo, desempleoMediaReg, saturacion, riesgoIA,
-    tasaFormalidadPct, tasaInformalidadPct, tasaEmpleoCalidadPct, mediaCalidadContexto,
+    tasaFormalidadPct, tasaFormalidadContractualPct, tasaInformalidadPct, tasaEmpleoCalidadPct, mediaCalidadContexto,
     calidadPrepa, estrato, nepotismo, pSindicato, pSgmm, pMicro, pPyme, pCorp, pGob, pDesarraigo,
     pPluriempleo, pHomeOffice, nivelCapEx, costoCapEx, benchContextual
   } = params;
@@ -360,13 +365,19 @@ function generarDiagnosticoEjecutivoV2(params: {
   const notaPrepaCalidad = calidadPrepa !== null
     ? `; salto de ${tasaEmpleoCalidadPct - calidadPrepa >= 0 ? '+' : ''}${(tasaEmpleoCalidadPct - calidadPrepa).toFixed(1)} pts vs. Prepa (${calidadPrepa}%)`
     : '';
+  const formalidadMediaReg = benchContextual.pct_formalidad_inegi || 73.0;
   if (diffCalidad >= 1.5 && tasaInformalidadPct < 36.0) {
     pros.push({ score: 20 + diffCalidad * 2.0, texto: `Sólida cobertura de Empleo Estable con Prestaciones (${tasaEmpleoCalidadPct}% con contrato y retiro pleno${notaPrepaCalidad}).` });
     if (tasaInformalidadPct >= 22.0) {
-      contras.push({ score: 9 + tasaInformalidadPct * 0.2, texto: `Sector informal residual: el ${tasaInformalidadPct}% aún ejerce por honorarios o sin cobertura completa de prestaciones.` });
+      contras.push({ score: 9 + tasaInformalidadPct * 0.2, texto: `Informalidad residual INEGI (TIL1): el ${tasaInformalidadPct}% aún ejerce fuera de la formalidad (${tasaFormalidadPct}% Formalidad Oficial INEGI).` });
+    }
+  } else if (tasaFormalidadPct >= formalidadMediaReg - 6.0 && tasaInformalidadPct <= 35.0) {
+    pros.push({ score: 17 + (tasaFormalidadPct - 50) * 0.4, texto: `Alta Formalidad Oficial INEGI (${tasaFormalidadPct}%, ${tasaFormalidadPct >= formalidadMediaReg ? 'sobre' : 'cerca de'} la media regional; ${tasaFormalidadContractualPct}% con prestaciones patronales subordinadas).` });
+    if (diffCalidad < -4.0) {
+      contras.push({ score: 13 + Math.abs(diffCalidad) * 0.4, texto: `Menor empleo asalariado tradicional (${tasaEmpleoCalidadPct}% subordinado con contrato y AFORE; predomina práctica formal independiente).` });
     }
   } else {
-    contras.push({ score: 19 + tasaInformalidadPct * 0.5, texto: `Incidencia de informalidad laboral (${tasaInformalidadPct}% ejerce por honorarios o sin cobertura completa de prestaciones; ${tasaFormalidadPct}% Formalidad Contractual Compuesta).` });
+    contras.push({ score: 19 + tasaInformalidadPct * 0.5, texto: `Incidencia de informalidad laboral (${tasaInformalidadPct}% según TIL1 del INEGI; ${tasaFormalidadPct}% Formalidad Oficial INEGI y ${tasaFormalidadContractualPct}% cobertura subordinada 45/30/25).` });
   }
 
   // Ecosistema empleador consolidado en un único hallazgo por sector dominante (sin auto-contradicciones)
@@ -713,6 +724,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   const mediasMercadoPorRegionPorSexo = payloadData.mediasMercadoPorRegionPorSexo;
   const rangosDinamicosSatelites: RangosDinamicosSatelites = payloadData.rangosDinamicosSatelites;
   const lugaresRankingPorRegSexo: Record<string, LugaresRankingCarreraCell> = payloadData.lugaresRankingPorRegSexo;
+  const perfilEdadAnuiesCarrera = payloadData.perfilEdadAnuiesCarrera || [];
+  const costoOculto = payloadData.costoOculto || null;
 
   const semestresDefaultCarrera = carreraInfo.semestres_default || (cve_carrera === '091100' ? 12 : 9);
 
@@ -735,6 +748,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     metaPipeline.costos_roi.publica.titulacion
   );
   const [nivelTrabajoEstudio, setNivelTrabajoEstudio] = useState<NivelTrabajoEstudio>(0);
+  const [modoGastoOculto, setModoGastoOculto] = useState<'estandar' | 'supervivencia'>('estandar');
+  const [tabCostosOcultos, setTabCostosOcultos] = useState<TabCostosOcultos>('necesitar');
 
   const [urlRetornoDescubridor, setUrlRetornoDescubridor] = useState<string>('/descubrir?region=nacional&genero=total');
   const [cvesVersus, setCvesVersus] = useState<string[]>([]);
@@ -1102,8 +1117,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     null;
 
   const calidadEstablePrepa = satPrepaActivo?.calidad_oit_pct ?? prepaActivaReg.calidad_oit_prepa_pct?.[codigoSexo] ?? null;
-  const formalidadPrepaExacta = satPrepaActivo?.formalidad_total_pct ?? prepaActivaReg.formalidad_prepa_pct[codigoSexo];
-  const informalidadPrepaExacta = satPrepaActivo ? Number(Math.max(0, 100 - satPrepaActivo.formalidad_total_pct).toFixed(1)) : null;
+  const formalidadPrepaExacta = prepaActivaReg.formalidad_prepa_pct[codigoSexo] ?? satPrepaActivo?.formalidad_total_pct ?? 46.6;
+  const formalidadContractualPrepa = prepaActivaReg.formalidad_contractual_prepa_pct?.[codigoSexo] ?? satPrepaActivo?.formalidad_contractual_pct ?? null;
+  const informalidadPrepaExacta = Number(Math.max(0, 100 - formalidadPrepaExacta).toFixed(1));
   const desempleoPrepa = prepaActivaReg.desempleo_prepa_pct?.[codigoSexo] ?? prepaActivaReg.desempleo_prepa_pct?.[0] ?? null;
 
   const riesgoIA = numSeguro(sateliteActual?.riesgo_ia_score, 40);
@@ -1176,15 +1192,18 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   const tasaFormalidadPct = sateliteActual
     ? indActivo.formalidadTotalPct
     : Number((pContrato * 0.45 + pAguinaldo * 0.30 + pAfore * 0.25).toFixed(1));
+  const tasaFormalidadContractualPct = sateliteActual
+    ? indActivo.formalidadContractualPct
+    : Number((pContrato * 0.45 + pAguinaldo * 0.30 + pAfore * 0.25).toFixed(1));
   const rawCalidadEstAct = (Math.min(pContrato, pAfore) * 0.70 + pContrato * 0.30) * (1 - pPluriempleo / 200);
   const tasaEmpleoCalidadPct = sateliteActual
     ? indActivo.calidadOitPct
-    : Number(Math.min(rawCalidadEstAct, tasaFormalidadPct).toFixed(1));
+    : Number(Math.min(rawCalidadEstAct, tasaFormalidadContractualPct, tasaFormalidadPct).toFixed(1));
   const tasaFormalBasicoPct = Number(Math.max(0, tasaFormalidadPct - tasaEmpleoCalidadPct).toFixed(1));
   const tasaInformalidadPct = Number(Math.max(0, 100 - tasaEmpleoCalidadPct - tasaFormalBasicoPct).toFixed(1));
 
   const mediaFormalidadCtx = Number(
-    (benchContextual.pct_contrato * 0.45 + benchContextual.pct_aguinaldo * 0.30 + benchContextual.pct_afore * 0.25).toFixed(1)
+    (benchContextual.pct_formalidad_inegi ?? (benchContextual.pct_contrato * 0.45 + benchContextual.pct_aguinaldo * 0.30 + benchContextual.pct_afore * 0.25)).toFixed(1)
   );
   const rawMediaCalEst = (Math.min(benchContextual.pct_contrato, benchContextual.pct_afore) * 0.70 + benchContextual.pct_contrato * 0.30) * (1 - benchContextual.pct_pluriempleo / 200);
   const mediaCalidadContexto = Number(Math.min(rawMediaCalEst, mediaFormalidadCtx).toFixed(1));
@@ -1244,6 +1263,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     saturacion: saturacionSegura,
     riesgoIA,
     tasaFormalidadPct,
+    tasaFormalidadContractualPct,
     tasaInformalidadPct,
     tasaEmpleoCalidadPct,
     mediaCalidadContexto,
@@ -1265,9 +1285,59 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   });
 
   const costosRoi = metaPipeline.costos_roi;
+  const costoOcultoCalc = costoOculto ? calcularCostoOcultoROI(costoOculto, modoGastoOculto) : null;
+  const costoOperativoROI = costoOcultoCalc ? costoOcultoCalc.montoActivo : capex.costoEquipo;
+
+  const canastaCompletaUrbana =
+    metaPipeline.canasta_completa_urbana && Number(metaPipeline.canasta_completa_urbana) > 0
+      ? Number(metaPipeline.canasta_completa_urbana)
+      : null;
+  const canastasCarrera = canastaCompletaUrbana
+    ? Number((sueldoParaRadar / canastaCompletaUrbana).toFixed(1))
+    : null;
+  const canastasPrepa = canastaCompletaUrbana
+    ? Number((sueldoPrepaParaROI / canastaCompletaUrbana).toFixed(1))
+    : null;
+
+  const buscarPerfilEdad = (regTarget: RegionClave, sxTarget: CodigoGenero) =>
+    perfilEdadAnuiesCarrera.find(r => normalizarRegion(r.region) === regTarget && Number(r.sexo ?? 0) === sxTarget) || null;
+
+  const perfilEdadExacto = buscarPerfilEdad(regionActiva, codigoSexo);
+  const perfilEdadReg0 = buscarPerfilEdad(regionActiva, 0);
+  const perfilEdadNacSx = buscarPerfilEdad('nacional', codigoSexo);
+  const perfilEdadNac0 = buscarPerfilEdad('nacional', 0);
+
+  const perfilEdadUI = perfilEdadExacto || perfilEdadReg0 || perfilEdadNacSx || perfilEdadNac0;
+  const edadUsaRespaldoNacional = Boolean(
+    regionActiva !== 'nacional' && !perfilEdadExacto && !perfilEdadReg0 && (perfilEdadNacSx || perfilEdadNac0)
+  );
+
+  const embudoAnuiesRegion = (() => {
+    const candidatos = [perfilEdadExacto, perfilEdadReg0].filter(Boolean);
+    const conAdm = candidatos.find(r => r!.tasa_admision_pct != null) || null;
+    const conTit = candidatos.find(r => r!.tasa_titulacion_pct != null) || null;
+    const conPub = candidatos.find(r => r!.pct_matricula_publica != null) || null;
+    return {
+      tasaAdmision: conAdm?.tasa_admision_pct ?? null,
+      solicitudesAnual: conAdm?.solicitudes_anual ?? null,
+      nuevoIngresoAnual: conAdm?.nuevo_ingreso_anual ?? null,
+      lugaresOfertadosAnual: conAdm?.lugares_ofertados_anual ?? null,
+      tasaTitulacion: conTit?.tasa_titulacion_pct ?? null,
+      egresadosAnual: conTit?.egresados_anual ?? null,
+      tituladosAnual: conTit?.titulados_anual ?? null,
+      pctMatriculaPublica: conPub?.pct_matricula_publica ?? null
+    };
+  })();
+
+  const sueldoJovenCarrera = perfilEdadUI?.sueldo_joven_22_29 ?? null;
+  const sueldoConsolidado30_40 = perfilEdadUI?.sueldo_consolidado_30_40 ?? null;
+  const sueldoSenior41Mas = perfilEdadUI?.sueldo_senior_41_mas ?? null;
+  const sueldoPrepaJoven = prepaActivaReg.sueldo_prepa_joven?.[codigoSexo] || sueldoPrepaParaROI;
+  const sueldoPrepa30Mas = prepaActivaReg.sueldo_prepa_30_mas?.[codigoSexo] || sueldoPrepaParaROI;
+
   const costoAcademicoSemestral = colegiaturaMensualROI * 6;
   const costoColegiaturaTotal = costoAcademicoSemestral * semestresROI;
-  const inversionDirectaBolsillo = costoColegiaturaTotal + costoTitulacionROI + capex.costoEquipo;
+  const inversionDirectaBolsillo = costoColegiaturaTotal + costoTitulacionROI + costoOperativoROI;
 
   const mesesEstudioTotales = semestresROI * 6;
   const costoOportunidadNeto = Math.round(sueldoPrepaParaROI * mesesEstudioTotales * (1 - nivelTrabajoEstudio));
@@ -1285,15 +1355,20 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     colegiaturaMensual: colegiaturaMensualROI,
     semestres: semestresROI,
     costoTitulacion: costoTitulacionROI,
-    costoEquipo: capex.costoEquipo,
+    costoEquipo: costoOperativoROI,
     nivelTrabajoEstudio,
     tasaDesempleoPct: desempleoSeguro,
-    tasaDescuentoRealAnual: tasaDescuentoRealPct / 100
+    tasaDescuentoRealAnual: tasaDescuentoRealPct / 100,
+    factorSalarioJoven: perfilEdadUI?.factor_salario_joven ?? 1.0,
+    sueldoCarreraJoven: sueldoJovenCarrera,
+    sueldoPrepaJoven,
+    sueldoCarreraConsolidado30Mas: sueldoConsolidado30_40 ?? sueldoParaRadar,
+    sueldoPrepa30Mas
   });
 
-  const invArqPublica = semestresDefaultCarrera * (costosRoi.publica.colegiatura_mensual * 6) + costosRoi.publica.titulacion + capex.costoEquipo;
-  const invArqPrivMedia = semestresDefaultCarrera * (costosRoi.privada_media.colegiatura_mensual * 6) + costosRoi.privada_media.titulacion + capex.costoEquipo;
-  const invArqPrivElite = semestresDefaultCarrera * (costosRoi.privada_elite.colegiatura_mensual * 6) + costosRoi.privada_elite.titulacion + capex.costoEquipo;
+  const invArqPublica = semestresDefaultCarrera * (costosRoi.publica.colegiatura_mensual * 6) + costosRoi.publica.titulacion + costoOperativoROI;
+  const invArqPrivMedia = semestresDefaultCarrera * (costosRoi.privada_media.colegiatura_mensual * 6) + costosRoi.privada_media.titulacion + costoOperativoROI;
+  const invArqPrivElite = semestresDefaultCarrera * (costosRoi.privada_elite.colegiatura_mensual * 6) + costosRoi.privada_elite.titulacion + costoOperativoROI;
 
   const aniosArqPublica = bonoAnualROI > 0 ? Number((invArqPublica / bonoAnualROI).toFixed(1)) : null;
   const aniosArqPrivMedia = bonoAnualROI > 0 ? Number((invArqPrivMedia / bonoAnualROI).toFixed(1)) : null;
@@ -1306,7 +1381,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         ? `Cuota pública ${formatoMoneda(colegiaturaMensualROI)}/mes (${formatoMoneda(costoAcademicoSemestral)}/sem)`
         : `Colegiatura ${formatoMoneda(colegiaturaMensualROI)}/mes`;
 
-  const supuestoROICortoTexto = `${semestresROI} semestres (${(semestresROI / 2).toFixed(1)} años) · ${etiquetaColegiaturaReceta} · Titulación ${formatoMoneda(costoTitulacionROI)} · Equipo ${formatoMoneda(capex.costoEquipo)}`;
+  const etiquetaCostoOperativoCorto = costoOcultoCalc
+    ? `Gasto operativo (${modoGastoOculto === 'supervivencia' ? 'Supervivencia' : 'Estándar'}) ${formatoMoneda(costoOperativoROI)}`
+    : `Equipo ${formatoMoneda(costoOperativoROI)}`;
+  const supuestoROICortoTexto = `${semestresROI} semestres (${(semestresROI / 2).toFixed(1)} años) · ${etiquetaColegiaturaReceta} · Titulación ${formatoMoneda(costoTitulacionROI)} · ${etiquetaCostoOperativoCorto}`;
 
   let semaforoROI = {
     etiqueta: 'Retorno Rápido (Alta viabilidad)',
@@ -1539,24 +1617,52 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           v: `Empleo Estable: ${calidadEstablePrepa}% Prepa -> ${tasaEmpleoCalidadPct}% Carrera (${diffCalidadVsPrepa !== null && diffCalidadVsPrepa >= 0 ? `+${diffCalidadVsPrepa}` : diffCalidadVsPrepa} pts)`,
           s: (diffCalidadVsPrepa !== null && diffCalidadVsPrepa >= 0 ? 'winner' : 'warning') as EstiloCeldaExcel
         },
-        `Formalidad: ${formalidadPrepaExacta}% Prepa -> ${tasaFormalidadPct}% Carrera${desempleoPrepa !== null ? ` · Desempleo: ${desempleoPrepa}% Prepa -> ${desempleoSeguro.toFixed(1)}% Carrera` : ''}`
+        {
+          v: `Formalidad: ${formalidadPrepaExacta}% Prepa -> ${tasaFormalidadPct}% Carrera (INEGI)${desempleoPrepa !== null ? ` · Desempleo: ${desempleoPrepa}% Prepa -> ${desempleoSeguro.toFixed(1)}% Carrera` : ''}`,
+          s: undefined
+        }
       ] as ValorCeldaExcel[]] : []),
       [`Tendencia Salarial Real (${ventanas.rangoTexto})`, { v: statsMercado?.tendenciaEtiqueta || 'Estable', s: 'bold' }, 'Evaluada sobre la trayectoria real deflactada con el INPC'],
       ['Inversión Requerida en Equipamiento (CapEx)', { v: `${formatoMoneda(capex.costoEquipo)} MXN (${capex.etiquetaLarga})`, s: 'bold' }, capex.detalle],
+      ...(canastasCarrera !== null ? [[
+        'Poder Adquisitivo en Canastas Básicas (INEGI)',
+        { v: `${canastasCarrera} Canastas Básicas Urbanas (vs. ${canastasPrepa ?? 'N/D'} con Solo Prepa)`, s: 'winner' as EstiloCeldaExcel },
+        `Canasta Urbana Completa vigente (${metaPipeline.etiqueta_canasta || metaPipeline.etiqueta_corte}): ${formatoMoneda(canastaCompletaUrbana || 0)} MXN/mes`
+      ] as ValorCeldaExcel[]] : []),
+      ...(sueldoJovenCarrera !== null ? [[
+        'Curva Salarial por Edad (22–29 → 30–40 → 41+)',
+        { v: `Joven 22–29: ${formatoMoneda(sueldoJovenCarrera)} → Consol. 30–40: ${sueldoConsolidado30_40 ? formatoMoneda(sueldoConsolidado30_40) : 'N/D'} → Senior 41+: ${sueldoSenior41Mas ? formatoMoneda(sueldoSenior41Mas) : 'N/D'}`, s: 'bold' as EstiloCeldaExcel },
+        `Ref. Solo Prepa 22–29: ${formatoMoneda(sueldoPrepaJoven)} · Factor joven aplicado años 1–5 en VPN/TIR`
+      ] as ValorCeldaExcel[]] : []),
+      ...(embudoAnuiesRegion.tasaAdmision !== null || embudoAnuiesRegion.tasaTitulacion !== null ? [[
+        'Embudo Universitario ANUIES (Región Activa)',
+        { v: `Admisión: ${embudoAnuiesRegion.tasaAdmision != null ? `${embudoAnuiesRegion.tasaAdmision}%` : 'Sin registro'} · Titulación: ${embudoAnuiesRegion.tasaTitulacion != null ? `${embudoAnuiesRegion.tasaTitulacion}%` : 'Sin registro'}`, s: 'bold' as EstiloCeldaExcel },
+        `Oferta Pública: ${embudoAnuiesRegion.pctMatriculaPublica != null ? `${embudoAnuiesRegion.pctMatriculaPublica}%` : 'Sin registro'} (Anuario Estadístico ANUIES)`
+      ] as ValorCeldaExcel[]] : []),
+      ...(costoOculto && costoOcultoCalc ? [[
+        'Radiografía de Costos Ocultos (2026)',
+        { v: `Índice ${costoOculto.indice_carga_oculta}/100 (${costoOculto.categoria_carga}) · Estándar: ${formatoMoneda(costoOcultoCalc.estMin)}–${formatoMoneda(costoOcultoCalc.estMax)}`, s: (costoOculto.indice_carga_oculta >= 70 ? 'warning' : 'bold') as EstiloCeldaExcel },
+        `Modo Supervivencia: ${formatoMoneda(costoOcultoCalc.supMin)}–${formatoMoneda(costoOcultoCalc.supMax)} (-${costoOcultoCalc.ahorroPct}%) · Pico: ${costoOculto.etapa_pico_gasto}`
+      ] as ValorCeldaExcel[]] : []),
+      ...(costoOculto ? [[
+        'Riesgo IA en México (Modelo IRIAM)',
+        { v: `${riesgoIA}/100 (${costoOculto.categoria_riesgo_ia} · ${costoOculto.tipo_exposicion_ia})`, s: (riesgoIA <= 40 ? 'winner' : 'warning') as EstiloCeldaExcel },
+        costoOculto.justificacion_ia_mx
+      ] as ValorCeldaExcel[]] : []),
       [
         'Escenario ROI 1: Universidad Pública Estándar',
         { v: aniosArqPublica !== null ? `${formatearAniosROI(aniosArqPublica)} de trabajo (Inversión: ${formatoMoneda(invArqPublica)})` : 'Sin retorno positivo vs. Prepa', s: 'winner' },
-        `Supuesto: ${semestresDefaultCarrera} semestres · Cuota pública ${formatoMoneda(costosRoi.publica.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(costosRoi.publica.titulacion)} + Equipo ${formatoMoneda(capex.costoEquipo)}`
+        `Supuesto: ${semestresDefaultCarrera} semestres · Cuota pública ${formatoMoneda(costosRoi.publica.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(costosRoi.publica.titulacion)} + Gasto Operativo ${formatoMoneda(costoOperativoROI)}`
       ],
       [
         'Escenario ROI 2: Universidad Privada Media',
         { v: aniosArqPrivMedia !== null ? `${formatearAniosROI(aniosArqPrivMedia)} de trabajo (Inversión: ${formatoMoneda(invArqPrivMedia)})` : 'Sin retorno positivo vs. Prepa', s: 'bold' },
-        `Supuesto: ${semestresDefaultCarrera} semestres · Colegiatura ${formatoMoneda(costosRoi.privada_media.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(costosRoi.privada_media.titulacion)} + Equipo ${formatoMoneda(capex.costoEquipo)}`
+        `Supuesto: ${semestresDefaultCarrera} semestres · Colegiatura ${formatoMoneda(costosRoi.privada_media.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(costosRoi.privada_media.titulacion)} + Gasto Operativo ${formatoMoneda(costoOperativoROI)}`
       ],
       [
         'Escenario ROI 3: Universidad Privada Élite',
         { v: aniosArqPrivElite !== null ? `${formatearAniosROI(aniosArqPrivElite)} de trabajo (Inversión: ${formatoMoneda(invArqPrivElite)})` : 'Sin retorno positivo vs. Prepa', s: 'bold' },
-        `Supuesto: ${semestresDefaultCarrera} semestres · Colegiatura ${formatoMoneda(costosRoi.privada_elite.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(costosRoi.privada_elite.titulacion)} + Equipo ${formatoMoneda(capex.costoEquipo)}`
+        `Supuesto: ${semestresDefaultCarrera} semestres · Colegiatura ${formatoMoneda(costosRoi.privada_elite.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(costosRoi.privada_elite.titulacion)} + Gasto Operativo ${formatoMoneda(costoOperativoROI)}`
       ],
       [
         'Simulación Personalizada Activa (Bolsillo)',
@@ -1623,14 +1729,25 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       ),
       filaBench(
         '2. Calidad y Mercado',
-        'Formalidad Contractual Compuesta',
+        'Formalidad Oficial INEGI (emp_ppal)',
         tasaFormalidadPct,
         mediaFormalidadCtx,
         formalidadPrepaExacta,
-        '% de ocupados',
+        '% de ocupados (100 - TIL1)',
         true,
         3.0,
         lugaresActivos?.formalidad ?? '#1'
+      ),
+      filaBench(
+        '2. Calidad y Mercado',
+        'Cobertura Contractual Subordinada (45/30/25)',
+        tasaFormalidadContractualPct,
+        Number((benchContextual.pct_contrato * 0.45 + benchContextual.pct_aguinaldo * 0.30 + benchContextual.pct_afore * 0.25).toFixed(1)),
+        formalidadContractualPrepa ?? 'N/D',
+        '% prestaciones subordinadas',
+        true,
+        3.0,
+        'Desglose subordinado'
       ),
       filaBench('2. Calidad y Mercado', 'Tasa de Desempleo Abierto', Number(desempleoSeguro.toFixed(1)), mediaMercadoActiva.desempleoMedio, desempleoPrepa ?? 'N/D', '% de la PEA', false, 1.2, 'Media ventana ENOE'),
       filaBench('2. Calidad y Mercado', 'Índice de Saturación ANUIES', Number(saturacionSegura.toFixed(0)), mediaMercadoActiva.saturacionMedia, 'N/A', `% (${diagSat.texto})`, false, 12, 'Balance Egresados/Plazas'),
@@ -1725,7 +1842,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       [
         { nombre: '1_Ficha_Ejecutiva_y_ROI', cabeceras: ['Concepto_Ejecutivo', 'Valor_en_Esta_Carrera', 'Contexto_y_Explicacion_Metodologica'], filas: filasHoja1 },
         { nombre: '2_Benchmark_vs_Media_y_Prepa', cabeceras: ['Categoria', 'Indicador_Auditado', 'Valor_Carrera', 'Media_Contextual_Region', 'Ref_Solo_Preparatoria', 'Diferencial_vs_Media', 'Lugar_en_Region', 'Veredicto_Estadistico', 'Unidad_o_Detalle'], filas: filasHoja2 },
-        { nombre: '3_Mejor_Region_para_Ejercer', cabeceras: ['Macro_Region', 'Entidades_Incluidas', 'Estatus_Muestra', 'Score_DataROI_0_100', 'Salario_Carrera_MXN', 'Salario_Prepa_MXN', 'Prima_Salarial_Pct', 'ROI_Univ_Publica', 'ROI_Univ_Privada_Media', 'Empleo_Estable_Pct', 'Formalidad_Total_Pct', 'Dif_Formalidad_vs_Prepa_Pts', 'Sector_Empleador_Dominante', 'Nepotismo_Pct', 'Estrato_Origen_1_4'], filas: filasHoja3 },
+        { nombre: '3_Mejor_Region_para_Ejercer', cabeceras: ['Macro_Region', 'Entidades_Incluidas', 'Estatus_Muestra', 'Score_DataROI_0_100', 'Salario_Carrera_MXN', 'Salario_Prepa_MXN', 'Prima_Salarial_Pct', 'ROI_Univ_Publica', 'ROI_Univ_Privada_Media', 'Empleo_Estable_Pct', 'Formalidad_Oficial_INEGI_Pct', 'Dif_Formalidad_vs_Prepa_Pts', 'Sector_Empleador_Dominante', 'Nepotismo_Pct', 'Estrato_Origen_1_4'], filas: filasHoja3 },
         { nombre: `4_Serie_${ventanas.anioMin}_${ventanas.anioMax}_y_Hallazgos`, cabeceras: ['Periodo_o_Clasificacion', 'Salario_Licenciatura_o_Tipo', 'Base_Prepa_o_Contexto', 'Detalle_Ejecutivo_Auditado'], filas: filasHoja4 }
       ]
     );
@@ -1774,10 +1891,19 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       desempleadosCount,
       ocupadosCount,
       tasaFormalidadPct,
+      tasaFormalidadContractualPct,
       tasaFormalBasicoPct,
       tasaInformalidadPct,
       countFormalBasico,
       countInformal,
+      canastasBasicas: canastasCarrera,
+      sueldoJoven22_29: sueldoJovenCarrera,
+      tasaAdmisionAnuies: embudoAnuiesRegion.tasaAdmision,
+      tasaTitulacionAnuies: embudoAnuiesRegion.tasaTitulacion,
+      costosOcultosTexto: costoOcultoCalc
+        ? `${costoOculto?.categoria_carga || 'Carga'} (${costoOculto?.indice_carga_oculta}/100): Est. ${formatoMoneda(costoOcultoCalc.estMin)}-${formatoMoneda(costoOcultoCalc.estMax)} | Sup. ${formatoMoneda(costoOcultoCalc.supMin)}-${formatoMoneda(costoOcultoCalc.supMax)}`
+        : null,
+      tipoExposicionIA: costoOculto?.tipo_exposicion_ia ?? sateliteActual?.tipo_exposicion_ia ?? null,
       inversionTotalROI: inversionDirectaBolsillo,
       aniosRetornoTexto: formatearAniosROI(aniosRetornoBolsillo),
       semaforoROI: semaforoROI.etiqueta,
@@ -2071,7 +2197,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 </div>
               </div>
 
-              <div className="pt-3 mt-3 border-t border-slate-700/80">
+              <div className="pt-3 mt-3 border-t border-slate-700/80 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-300 font-medium">vs. Prepa ({formatoMonedaCorta(sueldoPrepaParaROI)}):</span>
                   <span className={`font-black px-2 py-0.5 rounded-md border ${
@@ -2082,11 +2208,20 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     {primaEntero >= 0 ? `+${primaEntero}%` : `${primaEntero}%`}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1.5">
+                <p className="text-[11px] text-slate-300">
                   Bono anual: <strong className="text-emerald-300 font-bold">
                     {bonoAnualROI >= 0 ? `+${formatoMoneda(bonoAnualROI)}/año` : `${formatoMoneda(bonoAnualROI)}/año`}
                   </strong>
                 </p>
+                {canastasCarrera !== null && (
+                  <div className="pt-1.5 border-t border-slate-700/60 flex items-start justify-between gap-1.5 text-[11px] text-slate-200 leading-snug">
+                    <span>
+                      Cubre <strong className="text-white font-black">{canastasCarrera} Canastas Básicas Urbanas</strong>
+                      {canastasPrepa !== null ? ` (vs. ${canastasPrepa} con Solo Prepa)` : ''}
+                    </span>
+                    <MicroAyuda termino="canasta_basica" tone="dark" />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -2439,6 +2574,56 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               })}
             </div>
 
+            {costoOcultoCalc && (
+              <div className="no-print mb-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-black text-slate-700 inline-flex items-center gap-1.5">
+                    <span>Gasto Operativo:</span>
+                    <MicroAyuda termino="costos_ocultos" />
+                  </span>
+                  <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200" role="group" aria-label="Modo de gasto operativo">
+                    <button
+                      type="button"
+                      aria-pressed={modoGastoOculto === 'estandar'}
+                      onClick={() => setModoGastoOculto('estandar')}
+                      className={`px-2.5 py-1 min-h-[28px] rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                        modoGastoOculto === 'estandar'
+                          ? 'bg-slate-900 text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Estándar
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={modoGastoOculto === 'supervivencia'}
+                      onClick={() => setModoGastoOculto('supervivencia')}
+                      className={`px-2.5 py-1 min-h-[28px] rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                        modoGastoOculto === 'supervivencia'
+                          ? 'bg-emerald-700 text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Modo Supervivencia (-{costoOcultoCalc.ahorroPct}%)
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                  <span>
+                    Rango real: <strong className="text-slate-900 font-black">{formatoMoneda(costoOcultoCalc.rangoMin)}–{formatoMoneda(costoOcultoCalc.rangoMax)}</strong>
+                  </span>
+                  <span>
+                    Media ROI: <strong className="text-blue-700 font-black">{formatoMoneda(costoOperativoROI)}</strong>
+                  </span>
+                </div>
+                {costoOcultoCalc.esParaguas && (
+                  <p className="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-md px-2 py-1 leading-snug">
+                    Carrera paraguas: el ROI estima la trayectoria mayoritaria; revisa el rango completo abajo.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="flex items-baseline justify-between gap-2 mb-1.5">
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
@@ -2671,8 +2856,33 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="bg-white px-2.5 py-2 rounded-lg border border-slate-200/80">
+                      <span className="text-[10.5px] font-bold text-slate-600 block">Años 1–5 (Recién egresado 22–29)</span>
+                      <div className="flex items-baseline justify-between gap-1 mt-0.5">
+                        <span className="text-[11px] text-slate-600">
+                          {formatoMoneda(analisisFinanciero30A.sueldoCarreraJovenUsado)} vs {formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaJovenUsado)} Prepa
+                        </span>
+                        <strong className={`text-xs font-black ${analisisFinanciero30A.bonoMensualJoven >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {analisisFinanciero30A.bonoMensualJoven >= 0 ? `+${formatoMoneda(analisisFinanciero30A.bonoMensualJoven)}` : formatoMoneda(analisisFinanciero30A.bonoMensualJoven)}/mes
+                        </strong>
+                      </div>
+                    </div>
+                    <div className="bg-white px-2.5 py-2 rounded-lg border border-slate-200/80">
+                      <span className="text-[10.5px] font-bold text-slate-600 block">Años 6–30 (Consolidado 30+)</span>
+                      <div className="flex items-baseline justify-between gap-1 mt-0.5">
+                        <span className="text-[11px] text-slate-600">
+                          {formatoMoneda(analisisFinanciero30A.sueldoCarreraConsolidadoUsado)} vs {formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaConsolidadoUsado)} Prepa
+                        </span>
+                        <strong className={`text-xs font-black ${analisisFinanciero30A.bonoMensualConsolidado >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {analisisFinanciero30A.bonoMensualConsolidado >= 0 ? `+${formatoMoneda(analisisFinanciero30A.bonoMensualConsolidado)}` : formatoMoneda(analisisFinanciero30A.bonoMensualConsolidado)}/mes
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
                   <p className="text-[11px] text-slate-600 leading-snug">
-                    Descuenta flujos futuros de 30 años posteriores al egreso ajustados por ocupación esperada ({(100 - desempleoSeguro).toFixed(1)}%) e incluye costo de oportunidad salarial durante {semestresROI} semestres.
+                    Descuenta flujos futuros de 30 años (años 1–5 salario joven 22–29; años 6–30 consolidado 30+) ajustados por ocupación ({(100 - desempleoSeguro).toFixed(1)}%) e incluye costo de oportunidad durante {semestresROI} semestres.
                   </p>
                 </div>
               )}
@@ -2680,6 +2890,247 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           </div>
         </div>
 
+      </div>
+
+      {/* FILA 1B: RADIOGRAFÍA DE COSTOS OCULTOS (2026) + MODELO IRIAM MÉXICO */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
+        <div className="lg:col-span-8 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
+          {costoOculto && costoOcultoCalc ? (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
+                      <Wallet className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
+                      <span>Radiografía de Costos Ocultos en México (2026)</span>
+                    </h2>
+                    <MicroAyuda termino="costos_ocultos" />
+                  </div>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Estudio empírico de equipamiento, materiales, uniformes, prácticas y gastos trampa fuera de la colegiatura.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={`text-xs font-black px-2.5 py-1 rounded-lg border ${
+                    costoOculto.indice_carga_oculta >= 75
+                      ? 'bg-rose-50 text-rose-800 border-rose-200'
+                      : costoOculto.indice_carga_oculta >= 45
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  }`}>
+                    Carga Oculta {costoOculto.indice_carga_oculta}/100 · {costoOculto.categoria_carga}
+                  </span>
+                  <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                    Pico: {costoOculto.etapa_pico_gasto}
+                  </span>
+                  <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                    Sensibilidad: {costoOculto.sensibilidad_macro}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
+                  <span className="text-[11px] font-bold text-slate-600 block">Inversión Inicial</span>
+                  <strong className="text-sm font-black text-slate-900 mt-0.5 block">
+                    {formatoMonedaCorta(costoOculto.inversion_inicial_min_mxn)}–{formatoMonedaCorta(costoOculto.inversion_inicial_max_mxn)}
+                  </strong>
+                  <span className="text-[10.5px] text-slate-500">Equipo base</span>
+                </div>
+                <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
+                  <span className="text-[11px] font-bold text-slate-600 block">Gasto Semestral</span>
+                  <strong className="text-sm font-black text-slate-900 mt-0.5 block">
+                    {formatoMonedaCorta(costoOculto.gasto_semestral_min_mxn)}–{formatoMonedaCorta(costoOculto.gasto_semestral_max_mxn)}
+                  </strong>
+                  <span className="text-[10.5px] text-slate-500">Por semestre</span>
+                </div>
+                <div className={`p-3 rounded-xl border shadow-2xs ${modoGastoOculto === 'estandar' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-900 border-slate-200/80'}`}>
+                  <span className={`text-[11px] font-bold block ${modoGastoOculto === 'estandar' ? 'text-blue-300' : 'text-slate-600'}`}>
+                    Total Estándar
+                  </span>
+                  <strong className="text-sm font-black mt-0.5 block">
+                    {formatoMonedaCorta(costoOcultoCalc.estMin)}–{formatoMonedaCorta(costoOcultoCalc.estMax)}
+                  </strong>
+                  <span className={`text-[10.5px] ${modoGastoOculto === 'estandar' ? 'text-slate-300' : 'text-slate-500'}`}>
+                    Carrera completa
+                  </span>
+                </div>
+                <div className={`p-3 rounded-xl border shadow-2xs ${modoGastoOculto === 'supervivencia' ? 'bg-emerald-800 text-white border-emerald-800' : 'bg-emerald-50/70 text-emerald-950 border-emerald-200'}`}>
+                  <span className={`text-[11px] font-bold block ${modoGastoOculto === 'supervivencia' ? 'text-emerald-200' : 'text-emerald-800'}`}>
+                    Modo Supervivencia (-{costoOcultoCalc.ahorroPct}%)
+                  </span>
+                  <strong className="text-sm font-black mt-0.5 block">
+                    {formatoMonedaCorta(costoOcultoCalc.supMin)}–{formatoMonedaCorta(costoOcultoCalc.supMax)}
+                  </strong>
+                  <span className={`text-[10.5px] ${modoGastoOculto === 'supervivencia' ? 'text-emerald-100' : 'text-emerald-700'}`}>
+                    Con ahorro MX
+                  </span>
+                </div>
+              </div>
+
+              <div className="no-print flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200" role="tablist" aria-label="Desglose de costos ocultos">
+                {([
+                  { id: 'necesitar' as TabCostosOcultos, label: 'Qué vas a necesitar' },
+                  { id: 'trampa' as TabCostosOcultos, label: 'Gastos Trampa' },
+                  { id: 'ahorro' as TabCostosOcultos, label: 'Estrategias de Ahorro MX' },
+                  { id: 'analisis' as TabCostosOcultos, label: 'Análisis Completo' }
+                ]).map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tabCostosOcultos === tab.id}
+                    onClick={() => setTabCostosOcultos(tab.id)}
+                    className={`px-3 py-1.5 min-h-[34px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      tabCostosOcultos === tab.id
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'text-slate-700 hover:text-slate-900 hover:bg-white/70'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div className={tabCostosOcultos === 'necesitar' ? 'block' : 'hidden print-show-all'}>
+                  <h3 className="hidden print:block font-black text-slate-900 text-xs mb-1.5">Qué vas a necesitar</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="bg-white p-3 rounded-xl border border-slate-200/80">
+                      <span className="text-[11px] font-black text-blue-800 uppercase tracking-wider block mb-1">Tecnología y Software</span>
+                      <p className="text-slate-700 leading-snug">{costoOculto.req_tecnologia_software || 'Sin requerimientos especializados.'}</p>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-slate-200/80">
+                      <span className="text-[11px] font-black text-slate-800 uppercase tracking-wider block mb-1">Materiales e Instrumental</span>
+                      <p className="text-slate-700 leading-snug">{costoOculto.req_materiales_instrumental || 'Bibliografía y materiales estándar.'}</p>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-slate-200/80">
+                      <span className="text-[11px] font-black text-slate-800 uppercase tracking-wider block mb-1">Uniformes y Bioseguridad</span>
+                      <p className="text-slate-700 leading-snug">{costoOculto.req_uniformes_epp_bioseguridad || 'No requiere equipamiento EPP específico.'}</p>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-slate-200/80">
+                      <span className="text-[11px] font-black text-slate-800 uppercase tracking-wider block mb-1">Prácticas y Salidas de Campo</span>
+                      <p className="text-slate-700 leading-snug">{costoOculto.req_practicas_salidas_otros || 'Sin gastos extraordinarios de campo.'}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className={tabCostosOcultos === 'trampa' ? 'block' : 'hidden print-show-all'}>
+                  <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-300/80 text-amber-950">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5 mb-1.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                      Gastos Trampa Frecuentes
+                    </h3>
+                    <p className="text-xs text-slate-800 leading-relaxed">{costoOculto.gastos_trampa}</p>
+                  </div>
+                </div>
+
+                <div className={tabCostosOcultos === 'ahorro' ? 'block' : 'hidden print-show-all'}>
+                  <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-300/80 text-emerald-950">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-emerald-900 flex items-center gap-1.5 mb-1.5">
+                      <PiggyBank className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                      Estrategias de Ahorro Realistas en México
+                    </h3>
+                    <p className="text-xs text-slate-800 leading-relaxed">{costoOculto.estrategias_ahorro_mx}</p>
+                  </div>
+                </div>
+
+                <div className={tabCostosOcultos === 'analisis' ? 'block' : 'hidden print-show-all'}>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">Análisis Completo del Costo Operativo</h3>
+                    <p className="text-xs text-slate-700 leading-relaxed">{costoOculto.explicacion_extendida}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2.5 border-t border-slate-100 flex items-start gap-1.5 text-[11px] text-slate-600 leading-snug">
+                <Info className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  <strong className="text-slate-700">Nota de transparencia:</strong> Reconstrucción empírica de precios y tarifas vigentes en México (2026) orientada al presupuesto estudiantil; distinta de los microdatos oficiales ENOE (INEGI) y ANUIES.
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="text-xs text-slate-600 p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <strong className="text-slate-800 block mb-1">Equipamiento estimado (CapEx): {formatoMoneda(capex.costoEquipo)}</strong>
+              <p>{capex.detalle}</p>
+            </div>
+          )}
+        </div>
+
+        {/* MODELO IRIAM MÉXICO */}
+        <div className="lg:col-span-4 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
+                    <Cpu className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
+                    <span>Riesgo IA en México (IRIAM)</span>
+                  </h2>
+                  <MicroAyuda termino="iriam" />
+                </div>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Calibrado sobre 6 vectores laborales de México.
+                </p>
+              </div>
+            </div>
+
+            {(() => {
+              const tipoExp = (costoOculto?.tipo_exposicion_ia || sateliteActual?.tipo_exposicion_ia || (riesgoIA <= 20 ? 'resiliente' : riesgoIA <= 60 ? 'aumentacion' : 'automatizacion')) as string;
+              const badgeExp =
+                tipoExp === 'resiliente'
+                  ? { label: 'Resiliente ante IA', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
+                  : tipoExp === 'automatizacion'
+                    ? { label: 'Automatización Alta', cls: 'bg-rose-50 text-rose-800 border-rose-200' }
+                    : { label: 'Aumentación (Copiloto)', cls: 'bg-blue-50 text-blue-800 border-blue-200' };
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <div>
+                      <span className="text-[11px] font-bold text-slate-600 block">Puntaje IRIAM (Exposición)</span>
+                      <strong className="text-2xl font-black text-slate-950">{riesgoIA}/100</strong>
+                      <span className="text-[11px] font-bold text-slate-600 ml-1.5">({100 - riesgoIA}% Blindaje)</span>
+                    </div>
+                    <div className="text-right space-y-1">
+                      <span className={`inline-block text-[11px] font-black px-2.5 py-0.5 rounded-lg border ${badgeExp.cls}`}>
+                        {badgeExp.label}
+                      </span>
+                      {costoOculto?.categoria_riesgo_ia && (
+                        <span className="block text-[11px] font-bold text-slate-700">{costoOculto.categoria_riesgo_ia}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        riesgoIA <= 20
+                          ? 'bg-emerald-600'
+                          : riesgoIA <= 60
+                            ? 'bg-blue-600'
+                            : 'bg-rose-600'
+                      }`}
+                      style={{ width: `${Math.max(6, Math.min(100, riesgoIA))}%` }}
+                    />
+                  </div>
+
+                  <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 text-xs text-slate-700 leading-relaxed">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
+                      Justificación Estructural México
+                    </span>
+                    <p>{costoOculto?.justificacion_ia_mx || 'Evaluación de exposición algorítmica calibrada por campo CMPE y dinámica laboral mexicana.'}</p>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+
+          <p className="text-[11px] text-slate-600 pt-2.5 border-t border-slate-100 leading-snug">
+            <strong>6 Vectores IRIAM:</strong> Ley/Cédula, informalidad vs. sindicato, infraestructura regional, SAT CFDI 4.0 vs. efectivo, costo tokens vs. salario junior y tejido MIPYME.
+          </p>
+        </div>
       </div>
       </section>
 
@@ -2780,6 +3231,198 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         </div>
 
       </div>
+      {/* FILA 2B: CURVA SALARIAL POR EDAD + EMBUDO UNIVERSITARIO ANUIES */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
+        <div className="lg:col-span-7 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
+              <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
+                <TrendingUp className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
+                <span>Curva Salarial por Edad en México ({edadUsaRespaldoNacional ? 'Ref. Nacional' : regionCortoUI})</span>
+              </h2>
+              {sueldoJovenCarrera != null && (sueldoSenior41Mas != null || sueldoConsolidado30_40 != null) && (
+                (() => {
+                  const sueldoTope = sueldoSenior41Mas ?? sueldoConsolidado30_40 ?? sueldoJovenCarrera;
+                  const crecPct = sueldoJovenCarrera > 0 ? Math.round(((sueldoTope - sueldoJovenCarrera) / sueldoJovenCarrera) * 100) : 0;
+                  return (
+                    <span className={`text-xs font-black px-2.5 py-1 rounded-lg border ${
+                      crecPct >= 0 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-700 border-slate-200'
+                    }`}>
+                      {crecPct >= 0 ? `+${crecPct}%` : `${crecPct}%`} de trayectoria
+                    </span>
+                  );
+                })()
+              )}
+            </div>
+            <p className="text-xs text-slate-600 mb-4">
+              {edadUsaRespaldoNacional
+                ? `Muestra por grupo etario insuficiente en ${regionCortoUI}; se muestran los escalones nacionales observados en ENOE (${etiquetaGeneroActual}).`
+                : `Progresión salarial real observada por etapa profesional en ENOE (${regionCortoUI} · ${etiquetaGeneroActual}) con referencia de Solo Prepa joven (22–29).`}
+            </p>
+
+            {(() => {
+              const escalones = [
+                {
+                  id: '22_29',
+                  titulo: '22–29 años · Recién egresado',
+                  sueldo: sueldoJovenCarrera,
+                  n: perfilEdadUI?.n_joven_22_29 ?? 0,
+                  barClass: 'bg-gradient-to-r from-sky-600 to-blue-500'
+                },
+                {
+                  id: '30_40',
+                  titulo: '30–40 años · Consolidado',
+                  sueldo: sueldoConsolidado30_40,
+                  n: perfilEdadUI?.n_consolidado_30_40 ?? 0,
+                  barClass: 'bg-gradient-to-r from-blue-700 to-indigo-600'
+                },
+                {
+                  id: '41_mas',
+                  titulo: '41+ años · Senior',
+                  sueldo: sueldoSenior41Mas,
+                  n: perfilEdadUI?.n_senior_41_mas ?? 0,
+                  barClass: 'bg-gradient-to-r from-indigo-800 to-slate-800'
+                }
+              ];
+              const maxEsc = Math.max(
+                18000,
+                sueldoPrepaJoven,
+                ...escalones.map(e => Number(e.sueldo || 0))
+              );
+              const posPrepaJovenPct = Math.max(4, Math.min(97, (sueldoPrepaJoven / maxEsc) * 100));
+
+              return (
+                <div className="space-y-3.5">
+                  {escalones.map(esc => {
+                    const disp = esc.sueldo != null && esc.sueldo > 0;
+                    const anchoPct = disp ? Math.max(8, Math.min(98, (Number(esc.sueldo) / maxEsc) * 100)) : 0;
+                    return (
+                      <div key={esc.id} className="bg-white p-3 rounded-xl border border-slate-200/80 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-slate-900">{esc.titulo}</span>
+                            {esc.n > 0 && (
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                                n = {esc.n.toLocaleString('es-MX')} enc.
+                              </span>
+                            )}
+                          </div>
+                          <strong className="text-sm font-black text-slate-950">
+                            {disp ? `${formatoMoneda(Number(esc.sueldo))}/mes` : 'Muestra insuficiente'}
+                          </strong>
+                        </div>
+
+                        <div className="w-full h-3.5 bg-slate-100 rounded-full relative overflow-visible border border-slate-200/70">
+                          {disp && (
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${esc.barClass}`}
+                              style={{ width: `${anchoPct}%` }}
+                            />
+                          )}
+                          {esc.id === '22_29' && (
+                            <div
+                              title={`Solo Prepa 22–29 años: ${formatoMoneda(sueldoPrepaJoven)}/mes`}
+                              className="absolute -top-1 -bottom-1 w-1 bg-amber-700 rounded-full z-10"
+                              style={{ left: `calc(${posPrepaJovenPct}% - 2px)` }}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <span className="w-1 h-3.5 bg-amber-700 rounded-full inline-block" aria-hidden="true" />
+              Marca ámbar (22–29) = Solo Preparatoria joven ({formatoMoneda(sueldoPrepaJoven)}/mes)
+            </span>
+            <span>Fuente: Microdatos ENOE (INEGI)</span>
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
+          <div>
+            <div className="flex items-start justify-between gap-2 mb-1">
+              <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
+                <Layers className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
+                <span>Embudo Universitario ANUIES</span>
+              </h2>
+              <MicroAyuda termino="anuies" />
+            </div>
+            <p className="text-xs text-slate-600 mb-4">
+              Selectividad de acceso, eficiencia terminal y oferta educativa observada en <strong>{regionCortoUI}</strong>.
+            </p>
+
+            <div className="space-y-3.5">
+              {([
+                {
+                  label: 'Tasa de Admisión',
+                  desc: 'Aspirantes aceptados respecto a solicitudes',
+                  val: embudoAnuiesRegion.tasaAdmision,
+                  sub:
+                    embudoAnuiesRegion.nuevoIngresoAnual != null && embudoAnuiesRegion.solicitudesAnual != null
+                      ? `${Math.round(embudoAnuiesRegion.nuevoIngresoAnual).toLocaleString('es-MX')} ingresos / ${Math.round(embudoAnuiesRegion.solicitudesAnual).toLocaleString('es-MX')} solic.`
+                      : null,
+                  barClass: 'bg-gradient-to-r from-blue-600 to-sky-500'
+                },
+                {
+                  label: 'Tasa de Titulación',
+                  desc: 'Titulados frente al total de egresados',
+                  val: embudoAnuiesRegion.tasaTitulacion,
+                  sub:
+                    embudoAnuiesRegion.tituladosAnual != null && embudoAnuiesRegion.egresadosAnual != null
+                      ? `${Math.round(embudoAnuiesRegion.tituladosAnual).toLocaleString('es-MX')} titulados / ${Math.round(embudoAnuiesRegion.egresadosAnual).toLocaleString('es-MX')} egres.`
+                      : null,
+                  barClass: 'bg-gradient-to-r from-emerald-700 to-teal-500'
+                },
+                {
+                  label: 'Oferta Pública vs. Privada',
+                  desc: 'Matrícula en universidades públicas',
+                  val: embudoAnuiesRegion.pctMatriculaPublica,
+                  sub:
+                    embudoAnuiesRegion.pctMatriculaPublica != null
+                      ? `${embudoAnuiesRegion.pctMatriculaPublica.toFixed(1)}% Pública · ${(100 - embudoAnuiesRegion.pctMatriculaPublica).toFixed(1)}% Privada`
+                      : null,
+                  barClass: 'bg-gradient-to-r from-indigo-700 to-blue-600'
+                }
+              ]).map((met) => {
+                const tieneVal = met.val != null && Number.isFinite(Number(met.val));
+                const num = tieneVal ? Number(met.val) : 0;
+                return (
+                  <div key={met.label} className="bg-white p-3 rounded-xl border border-slate-200/80 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-slate-900">{met.label}</span>
+                      <strong className={`text-sm font-black ${tieneVal ? 'text-slate-950' : 'text-slate-500 text-xs'}`}>
+                        {tieneVal ? `${num.toFixed(1)}%` : 'Sin registro ANUIES en esta región'}
+                      </strong>
+                    </div>
+                    <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
+                      {tieneVal && (
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${met.barClass}`}
+                          style={{ width: `${Math.max(4, Math.min(100, num))}%` }}
+                        />
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600">
+                      <span>{met.desc}</span>
+                      {met.sub && <span className="font-semibold text-slate-700">{met.sub}</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-600 pt-3 border-t border-slate-100">
+            Fuente: Anuarios Estadísticos de Educación Superior ANUIES (licenciatura).
+          </p>
+        </div>
+      </div>
       </section>
 
       {/* SECCIÓN 3: TERMÓMETROS REGIONALES + CALIDAD Y EMPLEADORES */}
@@ -2825,7 +3468,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             <p className="text-xs text-slate-500 mb-4">
               {metricaRegionalVista === 'sueldo'
                 ? 'Haz clic en cualquier región para auditarla. Los termómetros azules comparan el sueldo frente a la línea negra de Preparatoria.'
-                : 'Haz clic en cualquier región para auditarla. Los termómetros esmeralda comparan la formalidad frente a la base compuesta de Preparatoria.'}
+                : 'Haz clic en cualquier región para auditarla. Los termómetros esmeralda comparan la Formalidad Oficial INEGI frente a Solo Preparatoria.'}
             </p>
 
             {/* Móvil (< 640px) */}
@@ -3087,8 +3730,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 Desempleo: {desempleoSeguro.toFixed(1)}% ({desempleadosCount.toLocaleString('es-MX')})
               </span>
             </div>
-            <p className="text-xs text-slate-500 mb-3.5">
-              Combina contrato escrito y AFORE sin pluriempleo (<strong className="text-slate-800">{tasaFormalidadPct}% Formalidad Contractual Compuesta</strong>, distinta de la TIL1 del INEGI).
+            <p className="text-xs text-slate-600 mb-3">
+              Titular según clasificación oficial INEGI (<strong className="text-slate-900">{tasaFormalidadPct}% Formalidad Oficial INEGI</strong>, <code className="text-slate-700">100 - TIL1</code>). En empleo subordinado con prestaciones patronales: <strong className="text-slate-800">{tasaFormalidadContractualPct}% Cobertura Contractual Subordinada (45/30/25)</strong>{formalidadContractualPrepa !== null ? ` (vs. ${formalidadContractualPrepa}% Prepa)` : ''}.
             </p>
 
             <div
@@ -3107,7 +3750,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               <button
                 type="button"
                 aria-pressed={segmentoCalidadHover === 'basico'}
-                aria-label={`Formal Básico: ${tasaFormalBasicoPct}%`}
+                aria-label={`Formal Básico / Independiente: ${tasaFormalBasicoPct}%`}
                 onClick={() => setSegmentoCalidadHover(prev => (prev === 'basico' ? null : 'basico'))}
                 onMouseEnter={() => setSegmentoCalidadHover('basico')}
                 style={{ width: `${tasaFormalBasicoPct}%` }}
@@ -3116,7 +3759,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               <button
                 type="button"
                 aria-pressed={segmentoCalidadHover === 'informal'}
-                aria-label={`Sector Informal: ${tasaInformalidadPct}%`}
+                aria-label={`Informalidad TIL1 INEGI: ${tasaInformalidadPct}%`}
                 onClick={() => setSegmentoCalidadHover(prev => (prev === 'informal' ? null : 'informal'))}
                 onMouseEnter={() => setSegmentoCalidadHover('informal')}
                 style={{ width: `${tasaInformalidadPct}%` }}
@@ -3165,7 +3808,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     className="flex-1 text-left inline-flex items-center gap-1.5 min-h-[28px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded-md"
                   >
                     <span className="w-2.5 h-2.5 rounded-full bg-teal-600 shrink-0" aria-hidden="true" />
-                    <span>Formal Básico</span>
+                    <span>Formal Básico / Indep.</span>
                   </button>
                   <MicroAyuda termino="formalidad" />
                 </div>
@@ -3186,7 +3829,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               >
                 <div className="flex items-center gap-1.5 font-bold text-slate-800">
                   <span className="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0" aria-hidden="true" />
-                  <span>Sector Informal</span>
+                  <span>Informalidad (TIL1)</span>
                 </div>
                 <p className="text-lg font-black text-slate-900 mt-0.5">{tasaInformalidadPct}%</p>
                 <p className="text-[11px] text-slate-600">{countInformal.toLocaleString('es-MX')} ocupados</p>
@@ -3613,8 +4256,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       </section>
 
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica ({metaPipeline.etiqueta_corte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{ventanas.cierreTexto}</code>, corte <code className="text-slate-700">{metaPipeline.etiqueta_corte}</code>). <strong>Empleo Estable con Prestaciones</strong> combina contrato escrito y AFORE sin pluriempleo; <strong>Formalidad Contractual Compuesta</strong> pondera contrato escrito (45%), aguinaldo (30%) y AFORE (25%), distinta de la TIL1 oficial del INEGI. <strong>Blindaje / Riesgo IA</strong> es una rúbrica estimada propia de DataROI por campo CMPE.
+        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1 ({metaPipeline.etiqueta_corte}):</strong>{' '}
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{ventanas.cierreTexto}</code>, corte <code className="text-slate-700">{metaPipeline.etiqueta_corte}</code>). <strong>Formalidad Oficial INEGI</strong> corresponde a <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>); <strong>Empleo Estable con Prestaciones</strong> y <strong>Cobertura Contractual Subordinada (45/30/25)</strong> miden prestaciones patronales en asalariados. Las <strong>Canastas Básicas</strong> usan la línea de pobreza urbana INEGI; el <strong>Embudo Universitario</strong> proviene de ANUIES; el <strong>Riesgo IA (IRIAM)</strong> evalúa 6 vectores propios de México y la <strong>Radiografía de Costos Ocultos (2026)</strong> es una reconstrucción empírica de precios y tarifas vigentes en México.
       </footer>
 
     </div>
