@@ -122,7 +122,7 @@ export async function generateMetadata({
   });
 
   const primaTxt = ind.primaPrepaPct >= 0 ? `+${ind.primaPrepaPct}%` : `${ind.primaPrepaPct}%`;
-  const titleBase = `${nombreEjecutivo} (${cvePad}) — Salario, ROI y Empleabilidad`;
+  const titleBase = `${nombreEjecutivo} (${cvePad}) | Salario, ROI y Empleabilidad`;
   const titleOg = `${titleBase} | DataROI México`;
   const description = `Salario promedio ${fmtMoneda(sueldoMensual)} MXN/mes (${primaTxt} vs. Prepa), Calificación DataROI ${evalScore.scoreEntero}/100, empleabilidad y retorno de inversión (${payload.metaPipeline.etiqueta_corte}) con microdatos ENOE INEGI y ANUIES.`;
 

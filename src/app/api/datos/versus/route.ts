@@ -4,7 +4,8 @@ import {
   getSatelitesTodosCacheado,
   getPrediccionesRealesTodasCacheado,
   getPerfilEdadAnuiesTodosCacheado,
-  getCostosOcultosTodosCacheado
+  getCostosOcultosTodosCacheado,
+  getPilaresMediosPorRegSexoCacheado
 } from '@/lib/dataroiServerData';
 
 export async function GET(req: NextRequest) {
@@ -22,11 +23,12 @@ export async function GET(req: NextRequest) {
       )
     ).slice(0, 3);
 
-    const [todosSatelites, todasSeries, todosPerfilEdad, todosCostosOcultos] = await Promise.all([
+    const [todosSatelites, todasSeries, todosPerfilEdad, todosCostosOcultos, pilaresMediosPorRegSexo] = await Promise.all([
       getSatelitesTodosCacheado(),
       getPrediccionesRealesTodasCacheado(),
       getPerfilEdadAnuiesTodosCacheado(),
-      getCostosOcultosTodosCacheado()
+      getCostosOcultosTodosCacheado(),
+      getPilaresMediosPorRegSexoCacheado()
     ]);
 
     const carreras: Record<string, {
@@ -65,7 +67,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(
       {
-        carreras
+        carreras,
+        pilaresMediosPorRegSexo
       },
       {
         headers: {

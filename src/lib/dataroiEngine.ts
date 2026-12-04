@@ -985,11 +985,15 @@ export function calcularAniosRetornoDinamico(params: {
   escenario: 'publica' | 'privada_media' | 'privada_elite';
   semestres?: number | null;
   capexMxn?: number | null;
+  costoOperativoMxn?: number | null;
   costosRoi?: CostosEscenarioROI | null;
 }): number | null {
-  const { sueldoCarrera, sueldoPrepa, cve, escenario, semestres, capexMxn, costosRoi } = params;
+  const { sueldoCarrera, sueldoPrepa, cve, escenario, semestres, capexMxn, costoOperativoMxn, costosRoi } = params;
   const sem = semestres && semestres > 0 ? semestres : (padCve(cve) === '091100' ? 12 : 9);
-  const capex = obtenerCapExDinamico(cve, capexMxn).costoEquipo;
+  const capex =
+    costoOperativoMxn != null && Number.isFinite(costoOperativoMxn) && costoOperativoMxn >= 0
+      ? Math.round(costoOperativoMxn)
+      : obtenerCapExDinamico(cve, capexMxn).costoEquipo;
   const cfg = (costosRoi || COSTOS_ROI_DEFAULT)[escenario];
   const inversionTotal = sem * (cfg.colegiatura_mensual * 6) + cfg.titulacion + capex;
   const bonoAnual = (sueldoCarrera - sueldoPrepa) * 12;

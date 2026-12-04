@@ -34,7 +34,7 @@ import {
 import MicroAyuda from '@/components/MicroAyuda';
 import {
   Home, ShieldAlert, Scale, ChevronRight, ChevronLeft, Trophy,
-  ShieldCheck, Sparkles, Building, CheckCircle2,
+  ShieldCheck, Compass, Building, CheckCircle2,
   Briefcase, Medal, Banknote, AlertCircle,
   TrendingUp, TrendingDown, Minus, Activity,
   ArrowUpDown, ChevronDown, ChevronUp, AlertTriangle,
@@ -171,8 +171,8 @@ const PREFERENCIAS = [
   { id: 'empleabilidad', label: 'Alta Empleabilidad', corto: 'Empleabilidad', icon: <Briefcase className="w-4 h-4" />, desc: 'Bajo desempleo abierto y baja saturación de egresados ANUIES.' },
   { id: 'formalidad', label: 'Empleo Estable y Prestaciones', corto: 'Empleo Estable', icon: <ShieldCheck className="w-4 h-4" />, desc: 'Contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
   { id: 'corporativo', label: 'Mundo Corporativo', corto: 'Corporativo', icon: <Building className="w-4 h-4" />, desc: 'Alta inserción en grandes empresas y corporativos transnacionales.' },
-  { id: 'emprendimiento', label: 'Independencia y PYME', corto: 'Independiente', icon: <Sparkles className="w-4 h-4" />, desc: 'Ideal para consultorio propio, despacho, agencia o autoempleo.' },
-  { id: 'remoto', label: 'Trabajo desde casa (ENOE)', corto: 'Desde casa', icon: <Home className="w-4 h-4" />, desc: 'Observado en domicilio en la ENOE; no incluye esquemas híbridos corporativos.' },
+  { id: 'emprendimiento', label: 'Independencia y PYME', corto: 'Independiente', icon: <Compass className="w-4 h-4" />, desc: 'Ideal para consultorio propio, despacho, agencia o autoempleo.' },
+  { id: 'remoto', label: 'Trabajo desde casa (ENOE)', corto: 'Desde casa', icon: <Home className="w-4 h-4" />, desc: 'Observado en domicilio en la ENOE. No incluye esquemas híbridos corporativos.' },
   { id: 'movilidad', label: 'Movilidad Social', corto: 'Meritocracia', icon: <Scale className="w-4 h-4" />, desc: 'Contratación sin nepotismo, apertura socioeconómica y salto salarial.' },
   { id: 'equidad', label: 'Equidad Laboral', corto: 'Equidad', icon: <CheckCircle2 className="w-4 h-4" />, desc: 'Paridad salarial de género y cobertura de licencia parental.' },
   { id: 'ia', label: 'Blindaje ante IA', corto: 'Blindaje IA', icon: <ShieldAlert className="w-4 h-4" />, desc: 'Baja exposición al reemplazo por Inteligencia Artificial.' },
@@ -1163,7 +1163,7 @@ export default function DescubridorClient({
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `DataROI (${etiquetaCorte}) — Ranking en ${infoRegActiva.corto} (${etiquetaGeneroCorto})`,
+          title: `DataROI (${etiquetaCorte}) | Ranking en ${infoRegActiva.corto} (${etiquetaGeneroCorto})`,
           text: `Consulta el ranking de carreras en ${infoRegActiva.nombre} con DataROI.`,
           url
         });
@@ -1249,21 +1249,17 @@ export default function DescubridorClient({
         const itemP = (c.desglosePrioridades || []).find((d: any) => d.orden === idx + 1);
         if (itemP) {
           let estiloRubro: EstiloCeldaExcel | undefined = undefined;
-          let prefijoMedalla = '';
           if (itemP.rankRubro === 1) {
             estiloRubro = 'gold';
-            prefijoMedalla = '🥇 ';
           } else if (itemP.rankRubro === 2) {
             estiloRubro = 'silver';
-            prefijoMedalla = '🥈 ';
           } else if (itemP.rankRubro === 3) {
             estiloRubro = 'bronze';
-            prefijoMedalla = '🥉 ';
           }
 
           celdasPrioridades.push(
             estiloRubro
-              ? { v: `${prefijoMedalla}#${itemP.rankRubro} de ${itemP.totalViables}`, s: estiloRubro }
+              ? { v: `#${itemP.rankRubro} de ${itemP.totalViables}`, s: estiloRubro }
               : `#${itemP.rankRubro} de ${itemP.totalViables}`
           );
           celdasPrioridades.push(itemP.datoCorto || itemP.datoReal);
@@ -1273,13 +1269,13 @@ export default function DescubridorClient({
       }
 
       return [
-        celdaId(pos === 1 ? '🥇 #1' : pos === 2 ? '🥈 #2' : pos === 3 ? '🥉 #3' : `#${pos}`),
+        celdaId(`#${pos}`),
         celdaId(c.cve_carrera),
         celdaId(c.nombre_carrera),
         celdaId(Math.round(c.matchScore)),
         modoEvaluacion === 'afinidad'
           ? { v: Math.round(c.scoreDataROI), s: sem.grado === 'A' ? 'winner' : sem.grado === 'C' ? 'warning' : 'bold' }
-          : { v: `Grado ${sem.grado} — ${sem.etiqueta}`, s: sem.grado === 'A' ? 'winner' : sem.grado === 'C' ? 'warning' : 'default' },
+          : { v: `Grado ${sem.grado} · ${sem.etiqueta}`, s: sem.grado === 'A' ? 'winner' : sem.grado === 'C' ? 'warning' : 'default' },
         { v: c.sueldo_esperado, s: 'bold' },
         c.premioVsPrepaPct,
         c.perfilActivo?.tendencia_salarial || c.tendencia_salarial || 'Estable',
@@ -1742,7 +1738,7 @@ export default function DescubridorClient({
                     Elige de 1 a {MAX_PRIORIDADES} prioridades en orden de importancia ({activos.length}/{MAX_PRIORIDADES})
                   </h2>
                   <p className="text-xs text-slate-500">
-                    La primera que elijas tendrá el mayor peso en tu ecuación de afinidad; todas suman exactamente 100%.
+                    La primera que elijas tendrá el mayor peso en tu ecuación de afinidad. Todas suman exactamente 100%.
                   </p>
                 </div>
                 {activos.length > 0 && (
@@ -1854,7 +1850,7 @@ export default function DescubridorClient({
                     : 'bg-slate-200 text-slate-600 cursor-not-allowed'
                 }`}
               >
-                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <Target className="w-4 h-4" aria-hidden="true" />
                 {activos.length > 0 ? `Ver mis ${totalFiltradas} carreras por Afinidad` : 'Elige al menos 1 prioridad'}
               </button>
             )}
@@ -2319,7 +2315,7 @@ export default function DescubridorClient({
                     ? `Evaluación objetiva de las ${totalFiltradas} carreras en los 6 Pilares Universales (0–100) con opción de comparar hasta ${MAX_COMPARAR} Cara a Cara.`
                     : `Posición competitiva según tus prioridades (#Lugar / ${totalFiltradas}) y opción de comparar hasta ${MAX_COMPARAR} carreras Cara a Cara.`}
                 </span>
-                <span className="inline-flex items-center gap-1">· CapEx <MicroAyuda termino="capex" /> · Saturación <MicroAyuda termino="anuies" /></span>
+                <span className="inline-flex items-center gap-1">· Equipo y materiales <MicroAyuda termino="capex" /> · Saturación <MicroAyuda termino="anuies" /></span>
               </div>
             </div>
 
@@ -2329,7 +2325,7 @@ export default function DescubridorClient({
                 className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
               >
                 {copiadoRanking ? <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" /> : <Share2 className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />}
-                {copiadoRanking ? '¡Link copiado!' : 'Compartir'}
+                {copiadoRanking ? 'Enlace copiado' : 'Compartir'}
               </button>
 
               <button

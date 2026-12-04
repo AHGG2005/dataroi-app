@@ -32,7 +32,7 @@ import {
 import {
   FlaskConical, Search, Microscope, ArrowUpDown, Download,
   FileSpreadsheet, MapPin, Users, ChevronRight,
-  ChevronDown, ChevronUp, TrendingUp, TrendingDown, Sparkles, Filter,
+  ChevronDown, ChevronUp, TrendingUp, TrendingDown, Filter,
   Info, Crosshair, X
 } from 'lucide-react';
 
@@ -68,12 +68,12 @@ const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'sueldo_joven_22_29', grupo: 'salario_empleo', nombre: 'Salario Joven 22–29 años (MXN)', corto: 'Salario Joven 22–29', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en ENOE para recién egresados de 22 a 29 años.' },
   { id: 'prima_prepa_pct', grupo: 'salario_empleo', nombre: 'Prima Salarial vs. Preparatoria (%)', corto: 'Prima vs. Prepa', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Diferencial porcentual del salario universitario sobre el sueldo base de bachillerato en la región.' },
   { id: 'calidad_oit_pct', grupo: 'salario_empleo', nombre: 'Empleo Estable con Prestaciones (%)', corto: 'Empleo Estable', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados con contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
-  { id: 'formalidad_pct', grupo: 'salario_empleo', nombre: 'Formalidad Oficial INEGI (%)', corto: 'Formalidad INEGI', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Tasa oficial de formalidad INEGI (emp_ppal == 2, equivalente a 100 - TIL1), incluyendo empleo independiente formal.' },
+  { id: 'formalidad_pct', grupo: 'salario_empleo', nombre: 'Formalidad Oficial INEGI (%)', corto: 'Formalidad INEGI', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Tasa oficial de formalidad laboral del INEGI que incluye subordinados con prestaciones y empleo independiente formal.' },
   { id: 'tasa_desempleo', grupo: 'salario_empleo', nombre: 'Tasa de Desempleo Abierto (%)', corto: 'Desempleo Abierto', unidad: '%', mejorAlto: false, pasoInterpretacion: 1, descripcion: 'Porcentaje de la PEA universitaria activa que se encuentra desocupada buscando trabajo.' },
   { id: 'saturacion_pct', grupo: 'salario_empleo', nombre: 'Índice de Saturación ANUIES (%)', corto: 'Saturación ANUIES', unidad: '%', mejorAlto: false, pasoInterpretacion: 20, descripcion: 'Presión de egresados frente a las plazas laborales disponibles (tasa de reemplazo 3.0% + expansión).' },
   { id: 'tasa_admision_pct', grupo: 'salario_empleo', nombre: 'Tasa de Admisión ANUIES (%)', corto: 'Admisión ANUIES', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de aspirantes aceptados respecto al total de solicitudes en Anuarios ANUIES.' },
   { id: 'tasa_titulacion_pct', grupo: 'salario_empleo', nombre: 'Tasa de Titulación ANUIES (%)', corto: 'Titulación ANUIES', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de titulados respecto al total de egresados anuales en Anuarios ANUIES.' },
-  { id: 'riesgo_ia_score', grupo: 'salario_empleo', nombre: 'Riesgo de Automatización por IA IRIAM (%)', corto: 'Riesgo IA (IRIAM)', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Puntaje de exposición algorítmica IRIAM calibrado sobre 6 vectores laborales en México.' },
+  { id: 'riesgo_ia_score', grupo: 'salario_empleo', nombre: 'Riesgo frente a IA en México (%)', corto: 'Riesgo IA', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Puntaje de exposición algorítmica calibrado sobre 7 factores laborales en México.' },
   { id: 'blindaje_ia_pct', grupo: 'salario_empleo', nombre: 'Blindaje Humano ante IA (%)', corto: 'Blindaje IA', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Nivel de resiliencia humana frente a la automatización por Inteligencia Artificial.' },
   { id: 'pct_contrato', grupo: 'condiciones_trabajo', nombre: 'Cobertura de Contrato Escrito (%)', corto: 'Contrato Escrito', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados subordinados que cuentan con contrato escrito estable.' },
   { id: 'pct_aguinaldo', grupo: 'condiciones_trabajo', nombre: 'Cobertura de Aguinaldo de Ley (%)', corto: 'Aguinaldo', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de ocupados que reciben aguinaldo anual conforme a la ley.' },
@@ -85,7 +85,7 @@ const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'pct_pyme', grupo: 'condiciones_trabajo', nombre: 'Inserción en Sector PYME (%)', corto: 'Sector PYME', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que ejerce en pequeñas y medianas empresas (6 a 100 empleados).' },
   { id: 'pct_micro', grupo: 'condiciones_trabajo', nombre: 'Práctica Independiente y Microempresa (%)', corto: 'Independiente / Micro', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje en consultorio propio, despacho independiente, freelance o microempresa.' },
   { id: 'pct_gobierno', grupo: 'condiciones_trabajo', nombre: 'Administración Pública y Gobierno (%)', corto: 'Sector Gobierno', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que labora en instituciones gubernamentales y sector público.' },
-  { id: 'pct_home_office', grupo: 'condiciones_trabajo', nombre: 'Trabajo desde casa (ENOE) (%)', corto: 'Desde casa (ENOE)', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje observado que trabaja desde su domicilio en la ENOE; no incluye esquemas híbridos corporativos.' },
+  { id: 'pct_home_office', grupo: 'condiciones_trabajo', nombre: 'Trabajo desde casa (ENOE) (%)', corto: 'Desde casa (ENOE)', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje observado que trabaja desde su domicilio en la ENOE. No incluye esquemas híbridos corporativos.' },
   { id: 'pct_matricula_publica', grupo: 'condiciones_trabajo', nombre: 'Oferta en Universidad Pública ANUIES (%)', corto: 'Matrícula Pública', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de la matrícula registrada en instituciones públicas según ANUIES.' },
   { id: 'indice_privilegio', grupo: 'barreras_sociedad', nombre: 'Índice de Privilegio / Estrato Origen (1–4)', corto: 'Estrato Origen', unidad: 'estrato', mejorAlto: false, pasoInterpretacion: 0.5, descripcion: 'Estrato socioeconómico promedio del hogar de origen en escala INEGI de 1.0 a 4.0.' },
   { id: 'pct_nepotismo', grupo: 'barreras_sociedad', nombre: 'Ingreso por Redes Familiares / Nepotismo (%)', corto: 'Nepotismo', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Porcentaje de profesionistas que consiguieron su empleo mediante familiares o conocidos.' },
@@ -96,13 +96,13 @@ const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
 ];
 
 const PRESETS_CORRELACION = [
-  { label: '💸 Carga Oculta vs. Salario', x: 'indice_carga_oculta', y: 'sueldo_mensual' },
-  { label: '🎓 Estrato vs. Salario', x: 'indice_privilegio', y: 'sueldo_mensual' },
-  { label: '🤖 IA vs. Salario', x: 'riesgo_ia_score', y: 'sueldo_mensual' },
-  { label: '🏥 SGMM vs. Salario', x: 'pct_sgmm', y: 'sueldo_mensual' },
-  { label: '🤝 Nepotismo vs. Empleo Estable', x: 'pct_nepotismo', y: 'calidad_oit_pct' },
-  { label: '📈 Saturación vs. Desemp.', x: 'saturacion_pct', y: 'tasa_desempleo' },
-  { label: '🏠 Desde casa vs. Salario', x: 'pct_home_office', y: 'sueldo_mensual' }
+  { label: 'Carga Oculta vs. Salario', x: 'indice_carga_oculta', y: 'sueldo_mensual' },
+  { label: 'Estrato vs. Salario', x: 'indice_privilegio', y: 'sueldo_mensual' },
+  { label: 'Riesgo IA vs. Salario', x: 'riesgo_ia_score', y: 'sueldo_mensual' },
+  { label: 'SGMM vs. Salario', x: 'pct_sgmm', y: 'sueldo_mensual' },
+  { label: 'Nepotismo vs. Empleo Estable', x: 'pct_nepotismo', y: 'calidad_oit_pct' },
+  { label: 'Saturación vs. Desempleo', x: 'saturacion_pct', y: 'tasa_desempleo' },
+  { label: 'Desde casa vs. Salario', x: 'pct_home_office', y: 'sueldo_mensual' }
 ];
 
 const formatoMoneda = (valor: number) =>
@@ -999,7 +999,7 @@ function LaboratorioContenido() {
                 </div>
 
                 <div className="text-[11px] text-slate-200 font-semibold pt-1.5 mt-1.5 border-t border-slate-800 leading-snug flex items-start gap-1.5">
-                  <span className="flex-1">📐 {textoPendienteOLS}.</span>
+                  <span className="flex-1">{textoPendienteOLS}.</span>
                   <MicroAyuda termino="ols" tone="dark" />
                 </div>
               </>
@@ -1247,7 +1247,7 @@ function LaboratorioContenido() {
             <div>
               <div className="flex items-center justify-between gap-1 mb-1">
                 <span className="text-[11px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" aria-hidden="true" /> Radar de Correlaciones
+                  <Crosshair className="w-3 h-3" aria-hidden="true" /> Radar de Correlaciones
                 </span>
                 <span className="text-[11px] font-bold text-slate-600">Clic = cargar Eje X</span>
               </div>
@@ -1617,7 +1617,7 @@ function LaboratorioContenido() {
 
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
         <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1 ({metaPipeline.etiqueta_corte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: <code className="text-slate-700">{ventanas.cierreTexto}</code>. <strong>Formalidad Oficial INEGI</strong> corresponde a <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>); <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio; <strong>Admisión, Titulación y Matrícula Pública</strong> provienen de ANUIES; <strong>Riesgo IA (IRIAM)</strong> e <strong>Índice de Carga Oculta (2026)</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: <code className="text-slate-700">{ventanas.cierreTexto}</code>. <strong>Formalidad Oficial INEGI</strong> corresponde a <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>). <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio. <strong>Admisión, Titulación y Matrícula Pública</strong> provienen de ANUIES. El índice de <strong>Riesgo frente a IA en México</strong> y el <strong>Índice de Carga Oculta (2026)</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
       </footer>
 
     </div>

@@ -20,7 +20,7 @@ import {
   ArrowRight,
   TrendingUp,
   TrendingDown,
-  Sparkles,
+  Wallet,
   KeyRound,
   Trash2,
   Loader2,
@@ -268,7 +268,7 @@ export default function ActualizarDatosPage() {
       resumen = `${rows.length.toLocaleString('es-MX')} celdas edad/ANUIES · ${carreras} carreras`;
     } else if (tipo === 'costos_ocultos') {
       const carreras = new Set(rows.map(r => String(r.cve_carrera || '').padStart(6, '0'))).size;
-      resumen = `${carreras} carreras con costos ocultos y justificación IRIAM`;
+      resumen = `${carreras} carreras con costos ocultos y riesgo frente a IA`;
     } else {
       const carreras = new Set(rows.map(r => String(r.cve_carrera || '').padStart(6, '0'))).size;
       resumen = `${rows.length.toLocaleString('es-MX')} celdas certificadas · ${carreras} carreras`;
@@ -531,15 +531,15 @@ export default function ActualizarDatosPage() {
           <div className="bg-slate-800/85 border border-slate-700/80 rounded-2xl p-3.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Corte Activo en BD</span>
             <strong className="text-lg font-black text-blue-400 block mt-0.5">
-              {snap ? snap.etiqueta_corte : '—'}
+              {snap ? snap.etiqueta_corte : 'N/D'}
             </strong>
-            <span className="text-[10.5px] text-slate-400">Serie: {snap ? snap.rango_anios : '—'}</span>
+            <span className="text-[10.5px] text-slate-400">Serie: {snap ? snap.rango_anios : 'N/D'}</span>
           </div>
 
           <div className="bg-slate-800/85 border border-slate-700/80 rounded-2xl p-3.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Carreras Certificadas</span>
             <strong className="text-lg font-black text-white block mt-0.5">
-              {snap ? `${snap.total_carreras_certificadas} carreras` : '—'}
+              {snap ? `${snap.total_carreras_certificadas} carreras` : 'N/D'}
             </strong>
             <span className="text-[10.5px] text-slate-400">{snap ? `${snap.total_filas_satelites.toLocaleString('es-MX')} celdas satélite` : ''}</span>
           </div>
@@ -547,7 +547,7 @@ export default function ActualizarDatosPage() {
           <div className="bg-slate-800/85 border border-slate-700/80 rounded-2xl p-3.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Media Lic. Nacional</span>
             <strong className="text-lg font-black text-emerald-400 block mt-0.5">
-              {snap ? `${formatoMoneda(snap.media_salarial_nacional)}/mes` : '—'}
+              {snap ? `${formatoMoneda(snap.media_salarial_nacional)}/mes` : 'N/D'}
             </strong>
             <span className="text-[10.5px] text-slate-400">
               {snap ? `${snap.total_filas_predicciones.toLocaleString('es-MX')} filas mercado` : ''}
@@ -557,7 +557,7 @@ export default function ActualizarDatosPage() {
           <div className="bg-slate-800/85 border border-slate-700/80 rounded-2xl p-3.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Base Prepa Nacional</span>
             <strong className="text-lg font-black text-amber-300 block mt-0.5">
-              {snap ? `${formatoMoneda(snap.sueldo_prepa_nacional)}/mes` : '—'}
+              {snap ? `${formatoMoneda(snap.sueldo_prepa_nacional)}/mes` : 'N/D'}
             </strong>
             <span className="text-[10.5px] text-slate-400">
               {snap
@@ -569,7 +569,7 @@ export default function ActualizarDatosPage() {
           <div className="col-span-2 lg:col-span-1 bg-slate-800/85 border border-slate-700/80 rounded-2xl p-3.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Satélites Prepa · v1.1</span>
             <strong className="text-lg font-black text-sky-300 block mt-0.5">
-              {snap ? `${snap.total_filas_satelites_prepa}/18 celdas` : '—'}
+              {snap ? `${snap.total_filas_satelites_prepa}/18 celdas` : 'N/D'}
             </strong>
             <span className="text-[10.5px] text-slate-400 block">
               {snap?.calidad_oit_prepa_nacional != null
@@ -613,7 +613,7 @@ export default function ActualizarDatosPage() {
                 1. Selecciona los archivos del nuevo corte (processed_data/)
               </h2>
               <p className="text-xs text-slate-500">
-                Puedes subir todos a la vez o solo los que cambiaron; el envío se divide automáticamente en lotes pequeños.
+                Puedes subir todos a la vez o solo los que cambiaron. El envío se divide automáticamente en lotes pequeños.
               </p>
             </div>
           </div>
@@ -661,7 +661,7 @@ export default function ActualizarDatosPage() {
 
               {archivoPred && (
                 <p className={`text-[11px] font-bold mt-2 ${archivoPred.error ? 'text-rose-600' : 'text-emerald-700'}`}>
-                  {archivoPred.error || `✓ ${archivoPred.resumen}`}
+                  {archivoPred.error || `Listo: ${archivoPred.resumen}`}
                 </p>
               )}
             </div>
@@ -707,7 +707,7 @@ export default function ActualizarDatosPage() {
 
               {archivoPrepa && (
                 <p className={`text-[11px] font-bold mt-2 ${archivoPrepa.error ? 'text-rose-600' : 'text-emerald-700'}`}>
-                  {archivoPrepa.error || `✓ ${archivoPrepa.resumen}`}
+                  {archivoPrepa.error || `Listo: ${archivoPrepa.resumen}`}
                 </p>
               )}
             </div>
@@ -753,7 +753,7 @@ export default function ActualizarDatosPage() {
 
               {archivoSat && (
                 <p className={`text-[11px] font-bold mt-2 ${archivoSat.error ? 'text-rose-600' : 'text-emerald-700'}`}>
-                  {archivoSat.error || `✓ ${archivoSat.resumen}`}
+                  {archivoSat.error || `Listo: ${archivoSat.resumen}`}
                 </p>
               )}
             </div>
@@ -799,7 +799,7 @@ export default function ActualizarDatosPage() {
 
               {archivoSatPrepa && (
                 <p className={`text-[11px] font-bold mt-2 ${archivoSatPrepa.error ? 'text-rose-600' : 'text-emerald-700'}`}>
-                  {archivoSatPrepa.error || `✓ ${archivoSatPrepa.resumen}`}
+                  {archivoSatPrepa.error || `Listo: ${archivoSatPrepa.resumen}`}
                 </p>
               )}
             </div>
@@ -817,7 +817,7 @@ export default function ActualizarDatosPage() {
                     <h3 className="text-xs font-black text-slate-900">Metadatos del Corte (JSON o edición manual)</h3>
                     <span className="text-[10px] font-mono text-slate-500 block">
                       {nombreJsonMeta
-                        ? `✓ ${nombreJsonMeta} · Corte ${metaUltimoAnio} Q${metaUltimoTrim}${
+                        ? `Listo: ${nombreJsonMeta} · Corte ${metaUltimoAnio} Q${metaUltimoTrim}${
                             metaCanasta.canasta_completa_urbana != null
                               ? ` · Canasta LP Urbana ${formatoMoneda(metaCanasta.canasta_completa_urbana)}`
                               : ''
@@ -893,7 +893,7 @@ export default function ActualizarDatosPage() {
 
               {archivoPerfilEdad && (
                 <p className={`text-[11px] font-bold mt-2 ${archivoPerfilEdad.error ? 'text-rose-600' : 'text-emerald-700'}`}>
-                  {archivoPerfilEdad.error || `✓ ${archivoPerfilEdad.resumen}`}
+                  {archivoPerfilEdad.error || `Listo: ${archivoPerfilEdad.resumen}`}
                 </p>
               )}
             </div>
@@ -908,9 +908,9 @@ export default function ActualizarDatosPage() {
             }`}>
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-teal-600 shrink-0" />
+                  <Wallet className="w-4 h-4 text-teal-600 shrink-0" />
                   <div>
-                    <h3 className="text-xs font-black text-slate-900">Costos Ocultos y IA IRIAM (v1.1)</h3>
+                    <h3 className="text-xs font-black text-slate-900">Costos Ocultos y Riesgo IA (v1.1)</h3>
                     <span className="text-[10px] font-mono text-slate-500">costos_ocultos_carrera (opcional)</span>
                   </div>
                 </div>
@@ -939,7 +939,7 @@ export default function ActualizarDatosPage() {
 
               {archivoCostosOcultos && (
                 <p className={`text-[11px] font-bold mt-2 ${archivoCostosOcultos.error ? 'text-rose-600' : 'text-emerald-700'}`}>
-                  {archivoCostosOcultos.error || `✓ ${archivoCostosOcultos.resumen}`}
+                  {archivoCostosOcultos.error || `Listo: ${archivoCostosOcultos.resumen}`}
                 </p>
               )}
             </div>
@@ -1051,7 +1051,7 @@ export default function ActualizarDatosPage() {
                       <span className="font-black text-slate-800 block">Catálogo CMPE opcional (dim_carreras)</span>
                       <span className="text-[10.5px] text-slate-500">
                         {archivoDim
-                          ? (archivoDim.error || `✓ ${archivoDim.nombre} (${archivoDim.resumen})`)
+                          ? (archivoDim.error || `Listo: ${archivoDim.nombre} (${archivoDim.resumen})`)
                           : 'Úsalo solo si el INEGI agrega nuevas claves de licenciatura (cols: cve_carrera, nombre_carrera).'}
                       </span>
                     </div>
@@ -1191,7 +1191,7 @@ export default function ActualizarDatosPage() {
               </div>
               <div>
                 <h2 className="text-lg font-black text-slate-900">
-                  {resultadoIngesta.dryRun ? 'Validación Simulada Exitosa' : '¡Plataforma Actualizada en Tiempo Real!'}
+                  {resultadoIngesta.dryRun ? 'Validación Simulada Exitosa' : 'Plataforma actualizada en tiempo real'}
                 </h2>
                 <p className="text-xs text-slate-600 font-medium">{resultadoIngesta.mensaje}</p>
               </div>
@@ -1340,7 +1340,7 @@ export default function ActualizarDatosPage() {
                 {resultadoIngesta.impacto.carreras_nuevas.length > 0 && (
                   <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs">
                     <span className="font-black text-emerald-900 flex items-center gap-1.5 mb-1.5">
-                      <Sparkles className="w-4 h-4 text-emerald-600" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                       Nuevas licenciaturas incorporadas automáticamente al Catálogo:
                     </span>
                     <div className="flex flex-wrap gap-1.5">

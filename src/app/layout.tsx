@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL('https://dataroi-app.vercel.app'),
   title: {
-    default: 'DataROI México — Retorno de Inversión y Empleabilidad Universitaria',
+    default: 'DataROI México | Retorno de Inversión y Empleabilidad Universitaria',
     template: '%s | DataROI México'
   },
   description:
@@ -28,13 +28,13 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'es_MX',
     siteName: 'DataROI México',
-    title: 'DataROI México — Retorno de Inversión y Empleabilidad Universitaria',
+    title: 'DataROI México | Retorno de Inversión y Empleabilidad Universitaria',
     description:
       'Evalúa salarios reales, retorno de inversión educativa (ROI), formalidad y blindaje ante IA con microdatos ENOE INEGI y ANUIES.'
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'DataROI México — Retorno de Inversión y Empleabilidad Universitaria',
+    title: 'DataROI México | Retorno de Inversión y Empleabilidad Universitaria',
     description:
       'Auditoría salarial y de empleabilidad de carreras universitarias en México con datos ENOE INEGI y ANUIES.'
   }

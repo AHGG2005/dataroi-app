@@ -46,6 +46,27 @@ function encodeWinAnsiLiteral(str: string): string {
   return out;
 }
 
+function splitParrafosPdf(text: string): string[] {
+  return String(text || '')
+    .split(/\r?\n\s*\r?\n/)
+    .map(p => p.trim())
+    .filter(Boolean);
+}
+
+function splitListaPipePdf(text: string): string[] {
+  return String(text || '')
+    .split('|')
+    .map(i => i.trim())
+    .filter(Boolean);
+}
+
+function fmtMoneyShortPdf(v: number): string {
+  const abs = Math.abs(v || 0);
+  if (abs >= 1_000_000) return `$${(v / 1_000_000).toFixed(2)}M`;
+  if (abs >= 1000) return `$${(v / 1000).toFixed(1)}k`;
+  return `$${Math.round(v || 0)}`;
+}
+
 function wrapTextByChars(text: string, maxCharsPerLine: number): string[] {
   const words = sanitizePdfText(text).split(/\s+/).filter(Boolean);
   const lines: string[] = [];
@@ -241,7 +262,7 @@ class VectorPageCanvas {
   }
 }
 
-function buildAndDownloadPdfDocument(pages: VectorPageCanvas[], filename: string) {
+function buildPdfBytes(pages: VectorPageCanvas[]): Uint8Array {
   const objects: string[] = [];
   objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
 
@@ -293,7 +314,10 @@ function buildAndDownloadPdfDocument(pages: VectorPageCanvas[], filename: string
   for (let i = 0; i < pdfContent.length; i++) {
     bytes[i] = pdfContent.charCodeAt(i) & 0xff;
   }
+  return bytes;
+}
 
+function triggerDownloadPdf(bytes: Uint8Array, filename: string) {
   const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -367,6 +391,28 @@ export interface ReporteCarreraPDFPayload {
   tasaTitulacionAnuies?: number | null;
   costosOcultosTexto?: string | null;
   tipoExposicionIA?: string | null;
+  costosOcultosDetalle?: {
+    indiceCarga: number;
+    categoriaCarga: string;
+    invInicialMin: number;
+    invInicialMax: number;
+    gastoSemMin: number;
+    gastoSemMax: number;
+    totalEstMin: number;
+    totalEstMax: number;
+    totalSupMin: number;
+    totalSupMax: number;
+    ahorroPct: number;
+    esParaguas?: boolean;
+    reqTecnologia: string;
+    reqMateriales: string;
+    reqUniformes: string;
+    reqPracticas: string;
+    explicacionExtendida: string;
+    categoriaRiesgoIA: string;
+    tipoExposicionIA: string;
+    justificacionIAMx: string;
+  } | null;
   inversionTotalROI: number;
   aniosRetornoTexto: string;
   semaforoROI: string;
@@ -410,28 +456,29 @@ export interface ReporteCarreraPDFPayload {
   nombreArchivo: string;
 }
 
-export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
+function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorPageCanvas[] {
   const p1 = new VectorPageCanvas();
   const p2 = new VectorPageCanvas();
+  const paginas: VectorPageCanvas[] = [p1, p2];
 
   p1.rect(0, 0, p1.W, p1.H, C_BG);
 
   p1.roundedRect(24, 16, 794, 52, 10, C_DARK);
   p1.text('DATAROI MÉXICO · REPORTE EJECUTIVO DE AUDITORÍA UNIVERSITARIA (ENOE INEGI + ANUIES)', 38, 25, 8.2, true, [0.58, 0.77, 0.99]);
   p1.text(`${d.nombre_carrera} (CVE: ${d.cve_carrera})`, 38, 39, 13.5, true, C_WHITE);
+  const etiquetaScoreLimpia = String(d.etiquetaScoreDataROI || 'Auditada').replace(/—/g, '·');
   const scoreTxtHeader = d.scoreDataROI != null
-    ? `  |  Calificación DataROI: ${Math.round(d.scoreDataROI)}/100 (${d.etiquetaScoreDataROI || 'Auditada'}${d.lugarScoreRegion ? ` · ${d.lugarScoreRegion}` : ''})`
+    ? `  |  Calificación DataROI: ${Math.round(d.scoreDataROI)}/100 (${etiquetaScoreLimpia}${d.lugarScoreRegion ? ` · ${d.lugarScoreRegion}` : ''})`
     : '';
   const iaExpPdf = d.tipoExposicionIA ? ` · ${d.tipoExposicionIA.toUpperCase()}` : '';
   p1.text(
-    `Región: ${d.regionNombre}  |  Perfil: ${d.perfilEtiqueta}  |  Muestra: ${d.nEncuestados} enc.  |  IRIAM IA: ${100 - d.riesgoIA}% blindaje (Riesgo ${d.riesgoIA}%${iaExpPdf})${scoreTxtHeader}`,
+    `Región: ${d.regionNombre}  |  Perfil: ${d.perfilEtiqueta}  |  Muestra: ${d.nEncuestados} enc.  |  Riesgo IA: ${d.riesgoIA}/100 (${100 - d.riesgoIA}% resguardo${iaExpPdf})${scoreTxtHeader}`,
     38,
     54,
     7.7,
     false,
     [0.82, 0.86, 0.92]
   );
-  p1.text('PÁGINA 1 / 2', 804, 26, 8.5, true, [0.58, 0.77, 0.99], 'right');
 
   const kpiW = 192;
   const kpiGap = 8.6;
@@ -595,53 +642,47 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
   p1.text('Base Preparatoria Regional', 316, 546, 7.4, true, C_AMBER);
 
   p1.roundedRect(504, 294, 314, 278, 10, C_WHITE, C_BORDER);
-  p1.text('HUELLA ESTRUCTURAL (6 PILARES VS. MEDIA)', 516, 304, 9.5, true, C_DARK);
-  p1.text('Azul = Esta Carrera  |  Gris punteado = Media Contextual', 516, 317, 7.4, false, C_SLATE);
+  p1.text('DESEMPEÑO EN 6 PILARES VS. MEDIA', 516, 304, 9.5, true, C_DARK);
+  p1.text('Círculo = Esta Carrera  |  Marca negra = Media Contextual', 516, 317, 7.4, false, C_SLATE);
 
-  const cx = 661;
-  const cy = 406;
-  const maxR = 60;
+  const lLeft = 524;
+  const lRight = 800;
+  const lWidth = lRight - lLeft;
+  let yPilar = 338;
 
-  [0.33, 0.66, 1.0].forEach(level => {
-    const ringPts = Array.from({ length: 6 }, (_, i) => {
-      const ang = -Math.PI / 2 + i * (Math.PI / 3);
-      return { x: cx + maxR * level * Math.cos(ang), y: cy + maxR * level * Math.sin(ang) };
+  d.datosRadar.slice(0, 6).forEach(item => {
+    const valCar = Math.max(0, Math.min(100, Math.round(Number(item.Carrera ?? 0))));
+    const valMed = Math.max(0, Math.min(100, Math.round(Number(item['Media Contextual'] ?? 0))));
+    const diff = valCar - valMed;
+    const stemCol: RGB = diff >= 3 ? C_EMERALD : diff <= -3 ? C_AMBER : C_BLUE;
+
+    p1.text(item.nombreCorto, lLeft, yPilar, 7.6, true, C_DARK);
+    const diffStr = `${diff > 0 ? `+${diff}` : diff} vs. Media (${valMed})`;
+    p1.text(diffStr, lRight - 36, yPilar + 0.3, 6.8, true, diff >= 3 ? C_EMERALD : diff <= -3 ? C_AMBER : C_SLATE, 'right');
+    p1.text(`${valCar}/100`, lRight, yPilar - 0.2, 7.8, true, C_DARK, 'right');
+
+    const tY = yPilar + 12.5;
+    p1.roundedRect(lLeft, tY, lWidth, 5.5, 2.75, C_SLATE_LIGHT, C_BORDER, 0.4);
+    [25, 50, 75].forEach(tick => {
+      const xTick = lLeft + (lWidth * tick) / 100;
+      p1.line(xTick, tY, xTick, tY + 5.5, C_BORDER, 0.6);
     });
-    p1.polygon(ringPts, C_BORDER, 0.6, false);
+
+    const xMed = lLeft + (lWidth * valMed) / 100;
+    const xCar = lLeft + (lWidth * valCar) / 100;
+    const sLeft = Math.min(xMed, xCar);
+    const sWidth = Math.max(2, Math.abs(xCar - xMed));
+    p1.roundedRect(sLeft, tY + 0.5, sWidth, 4.5, 2.2, stemCol);
+    p1.rect(xMed - 1.1, tY - 3, 2.2, 11.5, C_DARK);
+    p1.circle(xCar, tY + 2.75, 4.4, stemCol, C_WHITE, 1.4);
+
+    yPilar += 36;
   });
 
-  const radarMediaPts: { x: number; y: number }[] = [];
-  const radarCarreraPts: { x: number; y: number }[] = [];
-
-  d.datosRadar.slice(0, 6).forEach((item, i) => {
-    const ang = -Math.PI / 2 + i * (Math.PI / 3);
-    const xEnd = cx + maxR * Math.cos(ang);
-    const yEnd = cy + maxR * Math.sin(ang);
-    p1.line(cx, cy, xEnd, yEnd, C_BORDER, 0.6, false);
-
-    const rM = (Math.max(10, Math.min(100, item['Media Contextual'])) / 100) * maxR;
-    const rC = (Math.max(10, Math.min(100, item.Carrera)) / 100) * maxR;
-    radarMediaPts.push({ x: cx + rM * Math.cos(ang), y: cy + rM * Math.sin(ang) });
-    radarCarreraPts.push({ x: cx + rC * Math.cos(ang), y: cy + rC * Math.sin(ang) });
-
-    const lx = cx + (maxR + 14) * Math.cos(ang);
-    const ly = cy + (maxR + 12) * Math.sin(ang) - 4;
-    const al = Math.abs(Math.cos(ang)) < 0.2 ? 'center' : Math.cos(ang) > 0 ? 'left' : 'right';
-    p1.text(`${item.nombreCorto} (${item.Carrera})`, lx, ly, 7.1, true, C_DARK, al);
-  });
-
-  p1.polygon(radarMediaPts, C_SLATE, 1.3, true, C_SLATE, 'GS_Alpha15');
-  p1.polygon(radarCarreraPts, C_BLUE, 2.3, false, C_BLUE, 'GS_Alpha25');
-
-  d.datosRadar.slice(0, 6).forEach((item, idx) => {
-    const col = idx % 3;
-    const row = Math.floor(idx / 3);
-    const bx = 516 + col * 98;
-    const by = 496 + row * 33;
-    p1.roundedRect(bx, by, 92, 28, 6, C_BG, C_BORDER);
-    p1.text(item.nombreCorto, bx + 46, by + 4, 6.9, false, C_SLATE, 'center');
-    const diffTxt = `${item.diff > 0 ? `+${item.diff}` : item.diff} vs. Media`;
-    p1.text(diffTxt, bx + 46, by + 14.5, 7.8, true, item.diff >= 3 ? C_EMERALD : item.diff <= -3 ? C_AMBER : C_DARK, 'center');
+  [0, 25, 50, 75, 100].forEach((tick, i) => {
+    const xTick = lLeft + (lWidth * tick) / 100;
+    const al = i === 0 ? 'left' : i === 4 ? 'right' : 'center';
+    p1.text(String(tick), xTick, 554, 6.8, false, C_SLATE, al);
   });
 
   p2.rect(0, 0, p2.W, p2.H, C_BG);
@@ -649,11 +690,10 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
   p2.roundedRect(24, 16, 794, 40, 9, C_DARK);
   p2.text(`${d.nombre_carrera} (CVE: ${d.cve_carrera}) · Radiografía Regional, Empleadores, Prestaciones y Barreras`, 36, 25, 11, true, C_WHITE);
   p2.text(`Región Activa: ${d.regionNombre} (${d.perfilEtiqueta})`, 36, 40, 8, false, [0.75, 0.82, 0.92]);
-  p2.text('PÁGINA 2 / 2', 804, 26, 8.5, true, [0.58, 0.77, 0.99], 'right');
 
   p2.roundedRect(24, 64, 400, 226, 10, C_WHITE, C_BORDER);
   p2.text('COMPARATIVA POR MACRO-REGIÓN (SALARIO Y FORMALIDAD INEGI)', 36, 74, 8.9, true, C_DARK);
-  p2.text('Termómetros de Salario (izq.) y Formalidad Oficial INEGI emp_ppal (der.) con marca negra de Prepa.', 36, 86, 7.0, false, C_SLATE);
+  p2.text('Termómetros de Salario (izq.) y Formalidad Oficial INEGI (der.) con marca negra de Prepa.', 36, 86, 7.0, false, C_SLATE);
 
   const maxSueldoReg = Math.max(
     22000,
@@ -724,7 +764,7 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
   [
     { label: 'Empleo Estable y Prest.', pct: `${d.tasaEmpleoCalidadPct}%`, count: `${d.countCalidad.toLocaleString('es-MX')} ocup.`, col: C_BLUE },
     { label: 'Formal Básico / Indep.', pct: `${d.tasaFormalBasicoPct}%`, count: `${d.countFormalBasico.toLocaleString('es-MX')} ocup.`, col: C_SKY },
-    { label: 'Informalidad (TIL1)', pct: `${d.tasaInformalidadPct}%`, count: `${d.countInformal.toLocaleString('es-MX')} ocup.`, col: C_SLATE }
+    { label: 'Informalidad laboral', pct: `${d.tasaInformalidadPct}%`, count: `${d.countInformal.toLocaleString('es-MX')} ocup.`, col: C_SLATE }
   ].forEach((m, idx) => {
     const mx = 446 + idx * 122;
     p2.roundedRect(mx, 98, miniW, 27, 5, C_BG, C_BORDER, 0.5);
@@ -750,56 +790,40 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
     p2.text(`Salto vs. Solo Prepa: ${partesPrepa.join('  |  ')}`, 454, 132.5, 6.6, true, C_DARK);
   }
 
-  p2.text('MOSAICO DE EMPLEADORES (COMPOSICIÓN 100%)', 446, tieneContrastePrepaPdf ? 148 : 138, 8.2, true, C_DARK);
+  p2.text('DISTRIBUCIÓN DE EMPLEADORES (100% OCUPADOS)', 446, tieneContrastePrepaPdf ? 148 : 138, 8.2, true, C_DARK);
 
-  const empTop2 = d.empleadores.slice(0, 2);
-  const empRest = d.empleadores.slice(2, 5);
-  const yTopEmp = tieneContrastePrepaPdf ? 159 : 151;
-  const hTopEmp = tieneContrastePrepaPdf ? 56 : 61;
-
-  empTop2.forEach((emp, i) => {
-    const bx = i === 0 ? 446 : 632;
-    const bw = i === 0 ? 180 : 174;
-    const bgCol = i === 0 ? C_BLUE : C_DARK;
-    const subCol: RGB = i === 0 ? [0.82, 0.90, 1.0] : [0.75, 0.82, 0.90];
-    const personas = Math.round(d.ocupadosCount * (emp.value / 100));
-
-    p2.roundedRect(bx, yTopEmp, bw, hTopEmp, 7, bgCol);
-    p2.text(`#${i + 1} SECTOR`, bx + 10, yTopEmp + 6, 6.6, true, subCol);
-    p2.text(`${personas.toLocaleString('es-MX')} prof.`, bx + bw - 10, yTopEmp + 6, 6.6, true, subCol, 'right');
-    p2.text(`${emp.value.toFixed(1)}%`, bx + 10, yTopEmp + 19, 13.5, true, C_WHITE);
-    const nomCorto =
-      emp.name.length > 34
-        ? `${emp.name.slice(0, 31).trimEnd()}...`
-        : emp.name;
-    p2.text(nomCorto, bx + 10, yTopEmp + 38, 7.0, true, C_WHITE);
+  const empPalette: RGB[] = [
+    [0.114, 0.306, 0.847],
+    [0.059, 0.463, 0.431],
+    [0.706, 0.325, 0.035],
+    [0.278, 0.333, 0.412],
+    [0.580, 0.639, 0.722]
+  ];
+  const listaEmp = d.empleadores.slice(0, 5);
+  const yBarEmp = tieneContrastePrepaPdf ? 160 : 150;
+  const xBarEmp = 446;
+  const wBarEmp = 360;
+  p2.roundedRect(xBarEmp, yBarEmp, wBarEmp, 9, 3.5, C_SLATE_LIGHT, C_BORDER, 0.4);
+  const sumEmpPct = Math.max(1, listaEmp.reduce((a, b) => a + Math.max(0, b.value), 0));
+  let curEmpX = xBarEmp;
+  listaEmp.forEach((emp, i) => {
+    const segW = (wBarEmp * Math.max(0, emp.value)) / sumEmpPct;
+    if (segW > 0.5) {
+      p2.rect(curEmpX, yBarEmp + 0.5, segW, 8, empPalette[i] || empPalette[4]);
+      curEmpX += segW;
+    }
   });
 
-  const yRestEmp = yTopEmp + hTopEmp + 5;
-  const hRestEmp = 281 - yRestEmp;
-
-  empRest.forEach((emp, i) => {
-    const ncol = empRest.length;
-    const bw = ncol === 3 ? 116 : 177;
-    const gap = 6;
-    const bx = 446 + i * (bw + gap);
-    const bgCol = i === 0 ? C_BLUE_LIGHT : C_BG;
-    const borderCol = i === 0 ? C_BLUE_SOFT : C_BORDER;
+  const yEmpListStart = yBarEmp + 14;
+  const empRowH = 21;
+  listaEmp.forEach((emp, i) => {
+    const ry = yEmpListStart + i * empRowH;
+    p2.roundedRect(446, ry, 360, 18.5, 3.5, i % 2 === 0 ? C_BG : C_WHITE, C_BORDER, 0.45);
+    p2.roundedRect(452, ry + 5.5, 7, 7, 1.5, empPalette[i] || empPalette[4]);
+    p2.text(emp.name, 464, ry + 5.5, 7.0, true, C_DARK);
     const personas = Math.round(d.ocupadosCount * (emp.value / 100));
-
-    p2.roundedRect(bx, yRestEmp, bw, hRestEmp, 7, bgCol, borderCol, 0.7);
-    p2.text(`#${i + 3} SECTOR`, bx + 8, yRestEmp + 6, 6.4, true, i === 0 ? C_BLUE : C_SLATE);
-    p2.text(`${personas.toLocaleString('es-MX')} prof.`, bx + bw - 8, yRestEmp + 6, 6.3, false, C_SLATE, 'right');
-    p2.text(`${emp.value.toFixed(1)}%`, bx + 8, yRestEmp + 18, 11.5, true, C_DARK);
-    const maxC = ncol === 3 ? 21 : 32;
-    const allLines = wrapTextByChars(emp.name, maxC);
-    const lines = allLines.slice(0, 2);
-    if (allLines.length > 2 && lines[1]) {
-      lines[1] = lines[1].length > maxC - 3 ? `${lines[1].slice(0, maxC - 3).trimEnd()}...` : `${lines[1]}...`;
-    }
-    lines.forEach((ln, li) => {
-      p2.text(ln, bx + 8, yRestEmp + 34 + li * 8.5, 6.7, true, C_DARK);
-    });
+    p2.text(`${emp.value.toFixed(1)}%`, 738, ry + 5.4, 7.4, true, i === 0 ? C_BLUE : C_DARK, 'right');
+    p2.text(`${personas.toLocaleString('es-MX')} ocup.`, 801, ry + 5.6, 6.7, false, C_SLATE, 'right');
   });
 
   const tienePrepaPrest = d.prestaciones.some(item => item.prepaVal != null);
@@ -977,7 +1001,268 @@ export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
     p2.text(pieV11Partes.join('  |  '), 24, 579, 6.7, true, C_SLATE);
   }
 
-  buildAndDownloadPdfDocument([p1, p2], d.nombreArchivo);
+  // PÁGINA 3: RADIOGRAFÍA DE COSTOS OCULTOS (2026) Y RIESGO FRENTE A IA EN MÉXICO
+  if (d.costosOcultosDetalle) {
+    const det = d.costosOcultosDetalle;
+    const p3 = new VectorPageCanvas();
+    paginas.push(p3);
+    p3.rect(0, 0, p3.W, p3.H, C_BG);
+
+    p3.roundedRect(24, 16, 794, 40, 9, C_DARK);
+    p3.text(`${d.nombre_carrera} (CVE: ${d.cve_carrera}) · Costos Ocultos en México (2026) y Riesgo frente a IA`, 36, 25, 10.6, true, C_WHITE);
+    p3.text(`Región Activa: ${d.regionNombre} (${d.perfilEtiqueta})`, 36, 40, 8, false, [0.75, 0.82, 0.92]);
+
+    const Y_MAX_P3 = 550;
+
+    // Columna Izquierda (Costos Ocultos)
+    p3.roundedRect(24, 64, 486, 498, 10, C_WHITE, C_BORDER);
+    p3.text('RADIOGRAFÍA DE COSTOS OCULTOS EN MÉXICO (2026)', 36, 74, 8.9, true, C_DARK);
+    p3.text('Equipo, software, materiales, uniformes y prácticas fuera de la colegiatura.', 36, 86, 6.9, false, C_SLATE);
+
+    const badgeCargaCol: RGB = det.indiceCarga >= 75 ? C_ROSE : det.indiceCarga >= 45 ? C_AMBER : C_EMERALD;
+    const badgeCargaBg: RGB = det.indiceCarga >= 75 ? [1.0, 0.945, 0.949] : det.indiceCarga >= 45 ? C_AMBER_LIGHT : C_EMERALD_LIGHT;
+    const cargaTxt = `Carga Oculta ${det.indiceCarga}/100 · ${det.categoriaCarga}`;
+    p3.roundedRect(354, 72, 144, 18, 4.5, badgeCargaBg, badgeCargaCol, 0.6);
+    p3.text(cargaTxt, 426, 77.5, 6.9, true, badgeCargaCol, 'center');
+
+    const kBoxes = [
+      {
+        titulo: 'Inversión Inicial',
+        valor: `${fmtMoneyShortPdf(det.invInicialMin)}-${fmtMoneyShortPdf(det.invInicialMax)}`,
+        sub: 'Equipo base',
+        fill: C_BG,
+        stroke: C_BORDER,
+        titleCol: C_SLATE,
+        valCol: C_DARK
+      },
+      {
+        titulo: 'Gasto Semestral',
+        valor: `${fmtMoneyShortPdf(det.gastoSemMin)}-${fmtMoneyShortPdf(det.gastoSemMax)}`,
+        sub: 'Por semestre',
+        fill: C_BG,
+        stroke: C_BORDER,
+        titleCol: C_SLATE,
+        valCol: C_DARK
+      },
+      {
+        titulo: 'Total Estándar',
+        valor: `${fmtMoneyShortPdf(det.totalEstMin)}-${fmtMoneyShortPdf(det.totalEstMax)}`,
+        sub: 'Carrera completa',
+        fill: C_DARK,
+        stroke: C_DARK,
+        titleCol: C_BLUE_SOFT,
+        valCol: C_WHITE
+      },
+      {
+        titulo: `Supervivencia (-${det.ahorroPct}%)`,
+        valor: `${fmtMoneyShortPdf(det.totalSupMin)}-${fmtMoneyShortPdf(det.totalSupMax)}`,
+        sub: 'Con ahorro MX',
+        fill: C_EMERALD_LIGHT,
+        stroke: C_EMERALD,
+        titleCol: C_EMERALD,
+        valCol: C_DARK
+      }
+    ];
+    kBoxes.forEach((kb, idx) => {
+      const bx = 36 + idx * 117.5;
+      p3.roundedRect(bx, 100, 111.5, 40, 6, kb.fill, kb.stroke, 0.6);
+      p3.text(kb.titulo, bx + 7, 105.5, 6.4, true, kb.titleCol);
+      p3.text(kb.valor, bx + 7, 116.5, 8.6, true, kb.valCol);
+      p3.text(kb.sub, bx + 7, 129.5, 6.1, false, kb.fill === C_DARK ? [0.80, 0.85, 0.92] : C_SLATE);
+    });
+
+    p3.text('QUÉ VAS A NECESITAR', 36, 148, 7.6, true, C_DARK);
+
+    const reqCajas = [
+      {
+        titulo: 'TECNOLOGÍA Y SOFTWARE',
+        items: splitListaPipePdf(det.reqTecnologia),
+        fallback: 'Sin requerimientos especializados.',
+        colTit: C_BLUE
+      },
+      {
+        titulo: 'MATERIALES E INSTRUMENTAL',
+        items: splitListaPipePdf(det.reqMateriales),
+        fallback: 'Bibliografía y materiales estándar.',
+        colTit: C_DARK
+      },
+      {
+        titulo: 'UNIFORMES Y BIOSEGURIDAD',
+        items: splitListaPipePdf(det.reqUniformes),
+        fallback: 'No requiere equipo de protección específico.',
+        colTit: C_DARK
+      },
+      {
+        titulo: 'PRÁCTICAS Y SALIDAS DE CAMPO',
+        items: splitListaPipePdf(det.reqPracticas),
+        fallback: 'Sin gastos extraordinarios de campo.',
+        colTit: C_DARK
+      }
+    ].map(c => {
+      const lista = c.items.length > 0 ? c.items : [c.fallback];
+      const wrappedItems = lista.map(it => wrapTextByChars(it, 60));
+      const totalLines = wrappedItems.reduce((acc, lines) => acc + lines.length, 0);
+      const h = 21 + totalLines * 8.1 + Math.max(0, wrappedItems.length - 1) * 1.8 + 4;
+      return { ...c, wrappedItems, h };
+    });
+
+    let yReqRow = 159;
+    for (let r = 0; r < 2; r++) {
+      const cIzq = reqCajas[r * 2];
+      const cDer = reqCajas[r * 2 + 1];
+      const rowH = Math.max(cIzq.h, cDer.h);
+      [
+        { caja: cIzq, x: 36 },
+        { caja: cDer, x: 270 }
+      ].forEach(({ caja, x }) => {
+        p3.roundedRect(x, yReqRow, 228, rowH, 5.5, C_BG, C_BORDER, 0.5);
+        p3.text(caja.titulo, x + 7, yReqRow + 5.5, 6.4, true, caja.colTit);
+        let yIt = yReqRow + 17;
+        caja.wrappedItems.forEach(lines => {
+          p3.circle(x + 9.5, yIt + 2.8, 1.3, C_BLUE);
+          lines.forEach(ln => {
+            p3.text(ln, x + 14, yIt, 6.5, false, C_DARK);
+            yIt += 8.1;
+          });
+          yIt += 1.8;
+        });
+      });
+      yReqRow += rowH + 5;
+    }
+
+    const yReparto = yReqRow + 4;
+    p3.roundedRect(36, yReparto, 462, Math.max(40, Y_MAX_P3 - yReparto), 6, C_BG, C_BORDER, 0.5);
+    p3.text('CÓMO SE REPARTE EL GASTO', 44, yReparto + 6, 7.2, true, C_DARK);
+
+    const parrafosReparto = splitParrafosPdf(det.explicacionExtendida);
+    let yTxtRep = yReparto + 18;
+    const overflowReparto: string[] = [];
+
+    parrafosReparto.forEach(par => {
+      const lines = wrapTextByChars(par, 128);
+      if (overflowReparto.length > 0) {
+        overflowReparto.push(par);
+        return;
+      }
+      for (let i = 0; i < lines.length; i++) {
+        if (yTxtRep + 8.6 <= Y_MAX_P3 - 4) {
+          p3.text(lines[i], 44, yTxtRep, 6.7, false, C_DARK);
+          yTxtRep += 8.6;
+        } else {
+          overflowReparto.push(lines.slice(i).join(' '));
+          break;
+        }
+      }
+      yTxtRep += 5.0;
+    });
+
+    // Columna Derecha (Riesgo frente a IA en México)
+    p3.roundedRect(520, 64, 298, 498, 10, C_WHITE, C_BORDER);
+    p3.text('RIESGO FRENTE A IA EN MÉXICO', 532, 74, 8.9, true, C_DARK);
+    p3.text('Evaluado con 7 factores del mercado laboral mexicano.', 532, 86, 6.9, false, C_SLATE);
+
+    const colIA: RGB = d.riesgoIA <= 20 ? C_EMERALD : d.riesgoIA <= 60 ? C_BLUE : C_ROSE;
+    const bgIA: RGB = d.riesgoIA <= 20 ? C_EMERALD_LIGHT : d.riesgoIA <= 60 ? C_BLUE_LIGHT : [1.0, 0.945, 0.949];
+    p3.roundedRect(532, 100, 274, 38, 6, C_BG, C_BORDER, 0.6);
+    p3.text('Nivel de exposición', 540, 105, 6.5, true, C_SLATE);
+    p3.text(`${d.riesgoIA}/100`, 540, 114.5, 13.5, true, C_DARK);
+    p3.text('A mayor puntaje, mayor riesgo', 592, 119.5, 6.3, false, C_SLATE);
+
+    const etiqIA = det.categoriaRiesgoIA || (d.riesgoIA <= 20 ? 'Bajo Riesgo' : d.riesgoIA <= 60 ? 'Riesgo Moderado' : 'Alto Riesgo');
+    p3.roundedRect(698, 107, 100, 18, 4.5, bgIA, colIA, 0.6);
+    p3.text(etiqIA, 748, 112.5, 6.8, true, colIA, 'center');
+
+    p3.roundedRect(532, 143, 274, 6, 3, C_SLATE_LIGHT, C_BORDER, 0.4);
+    p3.roundedRect(532, 143, Math.max(12, (274 * Math.min(100, d.riesgoIA)) / 100), 6, 3, colIA);
+
+    p3.text('POR QUÉ TIENE ESTA CALIFICACIÓN EN MÉXICO', 532, 157, 7.2, true, C_DARK);
+    const parrafosIA = splitParrafosPdf(det.justificacionIAMx || 'Evaluación calibrada para el mercado mexicano.');
+    let yIA = 170;
+    const overflowIA: string[] = [];
+    const maxYIA = Y_MAX_P3 - 40;
+
+    parrafosIA.forEach(par => {
+      const lines = wrapTextByChars(par, 77);
+      for (let i = 0; i < lines.length; i++) {
+        if (yIA + 9.0 <= maxYIA) {
+          p3.text(lines[i], 532, yIA, 6.9, false, C_DARK);
+          yIA += 9.0;
+        } else {
+          overflowIA.push(lines.slice(i).join(' '));
+          break;
+        }
+      }
+      yIA += 5.5;
+    });
+
+    const yFootIA = Math.min(maxYIA + 4, yIA + 2);
+    p3.line(532, yFootIA, 806, yFootIA, C_BORDER, 0.5);
+    const footLinesIA = wrapTextByChars(
+      '7 factores evaluados en México: cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía.',
+      78
+    );
+    footLinesIA.forEach((ln, li) => {
+      p3.text(ln, 532, yFootIA + 6 + li * 8.2, 6.3, false, C_SLATE);
+    });
+
+    p3.text(
+      'Nota de transparencia: Reconstrucción empírica de precios y tarifas vigentes en México (2026) orientada al presupuesto estudiantil, distinta de los microdatos oficiales ENOE (INEGI) y ANUIES.',
+      24,
+      574,
+      6.6,
+      false,
+      C_SLATE
+    );
+
+    if (overflowReparto.length > 0 || overflowIA.length > 0) {
+      const p4 = new VectorPageCanvas();
+      paginas.push(p4);
+      p4.rect(0, 0, p4.W, p4.H, C_BG);
+      p4.roundedRect(24, 16, 794, 40, 9, C_DARK);
+      p4.text(`${d.nombre_carrera} (CVE: ${d.cve_carrera}) · Continuación de Costos Ocultos y Riesgo frente a IA`, 36, 25, 10.6, true, C_WHITE);
+      p4.text(`Región Activa: ${d.regionNombre} (${d.perfilEtiqueta})`, 36, 40, 8, false, [0.75, 0.82, 0.92]);
+
+      p4.roundedRect(24, 64, 390, 498, 10, C_WHITE, C_BORDER);
+      p4.text('CÓMO SE REPARTE EL GASTO (CONTINUACIÓN)', 36, 76, 8.6, true, C_DARK);
+      let y4L = 94;
+      overflowReparto.forEach(txt => {
+        wrapTextByChars(txt, 98).forEach(ln => {
+          if (y4L <= 548) {
+            p4.text(ln, 36, y4L, 7.2, false, C_DARK);
+            y4L += 9.8;
+          }
+        });
+        y4L += 5;
+      });
+
+      p4.roundedRect(426, 64, 392, 498, 10, C_WHITE, C_BORDER);
+      p4.text('RIESGO FRENTE A IA EN MÉXICO (CONTINUACIÓN)', 438, 76, 8.6, true, C_DARK);
+      let y4R = 94;
+      overflowIA.forEach(txt => {
+        wrapTextByChars(txt, 98).forEach(ln => {
+          if (y4R <= 548) {
+            p4.text(ln, 438, y4R, 7.2, false, C_DARK);
+            y4R += 9.8;
+          }
+        });
+        y4R += 5;
+      });
+    }
+  }
+
+  paginas.forEach((pg, idx) => {
+    pg.text(`PÁGINA ${idx + 1} / ${paginas.length}`, 804, 26, 8.5, true, [0.58, 0.77, 0.99], 'right');
+  });
+
+  return paginas;
+}
+
+export function generarBytesReporteCarreraPDF(d: ReporteCarreraPDFPayload): Uint8Array {
+  return buildPdfBytes(construirPaginasReporteCarreraPDF(d));
+}
+
+export function descargarReporteCarreraPDF(d: ReporteCarreraPDFPayload) {
+  triggerDownloadPdf(generarBytesReporteCarreraPDF(d), d.nombreArchivo);
 }
 
 // ============================================================================
@@ -1022,7 +1307,7 @@ export interface ComparativaVersusPDFPayload {
 const C_MAGENTA_DALTONICO: RGB = [0.745, 0.094, 0.365];
 const C_ORANGE_DALTONICO: RGB = [0.761, 0.255, 0.047];
 
-export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
+export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload): Uint8Array {
   const p = new VectorPageCanvas();
   p.rect(0, 0, p.W, p.H, C_BG);
 
@@ -1220,7 +1505,7 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
       invalido: Infinity
     },
     {
-      label: 'Formalidad Oficial INEGI (emp_ppal)',
+      label: 'Formalidad Oficial INEGI',
       vals: v.carreras.map(c => (c.formalidadInegiPct != null ? c.formalidadInegiPct : 999)),
       fmt: (n: number) => (n >= 900 ? 'N/D' : `${n.toFixed(1)}%`),
       mejorAlto: true,
@@ -1267,11 +1552,19 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
       invalido: Infinity
     },
     {
-      label: 'Tipo Exposición IA (IRIAM México)',
+      label: 'Exposición frente a IA en México',
       vals: v.carreras.map(c => c.blindajeIA),
       fmt: (n: number, idx: number) => {
         const exp = v.carreras[idx]?.tipoExposicionIA;
-        return exp ? `${exp.toUpperCase()} (${n}% blindaje)` : `${n}% blindaje`;
+        const etiq =
+          exp === 'resiliente'
+            ? 'Resiliente'
+            : exp === 'automatizacion'
+              ? 'Automatización'
+              : exp === 'aumentacion'
+                ? 'Aumentación'
+                : '';
+        return etiq ? `${etiq} (${n}% resguardo)` : `${n}% resguardo`;
       },
       mejorAlto: true,
       invalido: Infinity
@@ -1326,5 +1619,9 @@ export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
     );
   });
 
-  buildAndDownloadPdfDocument([p], v.nombreArchivo);
+  return buildPdfBytes([p]);
+}
+
+export function descargarComparativaVersusPDF(v: ComparativaVersusPDFPayload) {
+  triggerDownloadPdf(generarBytesComparativaVersusPDF(v), v.nombreArchivo);
 }

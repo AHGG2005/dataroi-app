@@ -645,7 +645,7 @@ export default function GraficaPredictiva({
           <div className="mb-3 flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-600">
             <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <span>
-              <strong>Serie estabilizada:</strong> Muestra regional anual acotada; se muestra la trayectoria consolidada Nacional.
+              <strong>Serie estabilizada:</strong> Muestra regional anual acotada. Se muestra la trayectoria consolidada Nacional.
             </span>
           </div>
         )}
@@ -803,7 +803,7 @@ export default function GraficaPredictiva({
           <Info className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
           <span>
             {muestraModeradaAviso
-              ? 'Nota: Carrera de nicho (< 25,000 ocupados); trayectoria suavizada estadísticamente para evitar saltos por muestra pequeña.'
+              ? 'Nota: Carrera de nicho (< 25,000 ocupados). Trayectoria suavizada estadísticamente para evitar saltos por muestra pequeña.'
               : 'Series ajustadas por inflación a pesos constantes mediante el Índice Nacional de Precios al Consumidor (INPC).'}
           </span>
           <MicroAyuda termino="inpc" />

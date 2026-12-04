@@ -5,7 +5,7 @@ import { HelpCircle, X } from 'lucide-react';
 
 export const GLOSARIO_MICRO_AYUDA = {
   capex: {
-    titulo: 'CapEx (Equipamiento)',
+    titulo: 'Equipo y materiales',
     texto: 'Gasto único estimado en herramientas técnicas propias de la carrera (cómputo, instrumental, software o licencias).'
   },
   pea: {
@@ -14,7 +14,7 @@ export const GLOSARIO_MICRO_AYUDA = {
   },
   saturacion: {
     titulo: 'Saturación ANUIES',
-    texto: 'Compara cuántos nuevos egresados salen cada año (ANUIES) frente a los puestos disponibles; arriba de 100% hay más egresados que vacantes.'
+    texto: 'Compara cuántos nuevos egresados salen cada año (ANUIES) frente a los puestos disponibles. Arriba de 100% hay más egresados que vacantes.'
   },
   pearson: {
     titulo: 'Correlación de Pearson (r)',
@@ -29,16 +29,16 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'Porcentaje de la variación observada entre carreras en el eje Y que se relaciona linealmente con la variable del eje X.'
   },
   mincer: {
-    titulo: 'Costo de Oportunidad (Mincer)',
-    texto: 'Incluye no solo colegiaturas y materiales, sino también el ingreso de preparatoria que dejas de ganar mientras estudias.'
+    titulo: 'Costo de oportunidad',
+    texto: 'Incluye colegiaturas, gastos operativos e ingresos de preparatoria que dejas de percibir mientras cursas la licenciatura.'
   },
   empleo_estable: {
     titulo: 'Empleo Estable con Prestaciones',
     texto: 'Porcentaje de profesionistas con contrato escrito, fondo de retiro AFORE y un solo empleo principal sin pluriempleo forzado.'
   },
   formalidad: {
-    titulo: 'Formalidad Oficial INEGI (100 - TIL1)',
-    texto: 'Tasa oficial de formalidad laboral basada en el INEGI (emp_ppal == 2): incluye subordinados con prestaciones y profesionistas independientes registrados, complementada aparte por la cobertura contractual 45/30/25.'
+    titulo: 'Formalidad Oficial INEGI',
+    texto: 'Tasa oficial de formalidad laboral del INEGI que incluye subordinados con prestaciones e independientes registrados (criterio emp_ppal == 2, equivalente a 100 menos TIL1).'
   },
   canasta_basica: {
     titulo: 'Canastas Básicas Urbanas (INEGI)',
@@ -46,11 +46,11 @@ export const GLOSARIO_MICRO_AYUDA = {
   },
   costos_ocultos: {
     titulo: 'Costos Ocultos Operativos (2026)',
-    texto: 'Gastos extra fuera de colegiatura y titulación (equipo, software, instrumental, uniformes, prácticas y gastos trampa), contrastando escenario Estándar frente a Modo Supervivencia.'
+    texto: 'Gastos reales fuera de colegiatura y titulación (equipo, software, instrumental, uniformes y prácticas). Estándar asume equipo nuevo y compras regulares. Modo Supervivencia reduce el gasto con equipo usado o reacondicionado, software libre, préstamos escolares y compras en grupo.'
   },
   iriam: {
-    titulo: 'Riesgo IA en México (Modelo IRIAM)',
-    texto: 'Índice propio calibrado sobre 6 vectores de México: Reserva de Ley/Cédula y NOM-241, informalidad frente a sindicalismo, infraestructura regional, fiscalización SAT CFDI 4.0 vs. efectivo, costo de tokens vs. salario junior y tejido MIPYME.'
+    titulo: 'Riesgo frente a IA en México',
+    texto: 'Índice de 0 a 100 (a mayor número, mayor exposición a automatización) evaluado con 7 factores de México: cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía.'
   },
   inpc: {
     titulo: 'INPC (Pesos Constantes)',
@@ -79,11 +79,15 @@ export type TerminoMicroAyuda = keyof typeof GLOSARIO_MICRO_AYUDA;
 export default function MicroAyuda({
   termino,
   className = '',
-  tone = 'light'
+  tone = 'light',
+  placement = 'bottom',
+  align = 'center'
 }: {
   termino: TerminoMicroAyuda;
   className?: string;
   tone?: 'light' | 'dark';
+  placement?: 'bottom' | 'top';
+  align?: 'center' | 'left' | 'right';
 }) {
   const [abierto, setAbierto] = useState(false);
   const rootRef = useRef<HTMLSpanElement | null>(null);
@@ -194,7 +198,17 @@ export default function MicroAyuda({
             e.preventDefault();
             e.stopPropagation();
           }}
-          className="fixed inset-x-4 bottom-4 z-50 sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:-translate-x-1/2 sm:top-full sm:mt-2 sm:w-68 rounded-xl bg-slate-900 text-white p-3.5 shadow-2xl border border-slate-700 text-left whitespace-normal"
+          className={`fixed inset-x-4 bottom-4 z-[70] sm:absolute sm:inset-x-auto ${
+            placement === 'top'
+              ? 'sm:bottom-full sm:mb-2 sm:top-auto sm:mt-0'
+              : 'sm:bottom-auto sm:top-full sm:mt-2'
+          } ${
+            align === 'left'
+              ? 'sm:left-0 sm:translate-x-0'
+              : align === 'right'
+                ? 'sm:right-0 sm:left-auto sm:translate-x-0'
+                : 'sm:left-1/2 sm:-translate-x-1/2'
+          } sm:w-72 rounded-xl bg-slate-900 text-white p-3.5 shadow-2xl border border-slate-700 text-left whitespace-normal`}
         >
           <span className="flex items-start justify-between gap-2 mb-1.5">
             <strong className="text-xs font-black text-blue-300 leading-tight">{entry.titulo}</strong>

@@ -82,10 +82,10 @@ import MicroAyuda from '@/components/MicroAyuda';
 import {
   ArrowLeft, ArrowRight, Building2, ShieldAlert, ShieldCheck,
   Scale, Award, AlertCircle,
-  MapPin, Sparkles, CheckCircle2, Compass, Users, Home, Clock, Lock,
+  MapPin, CheckCircle2, Compass, Users, Home, Clock, Lock,
   Calculator, ThumbsUp, AlertTriangle, Share2, Download, Printer, Check,
   FileSpreadsheet, SlidersHorizontal, Briefcase, Landmark, GraduationCap, Crown, ChevronDown, TrendingUp,
-  Wallet, Cpu, Layers, Info, PiggyBank
+  Wallet, Cpu, Layers, Info
 } from 'lucide-react';
 
 type TipoUniversidadROI = 'publica' | 'privada_media' | 'privada_elite' | 'personalizada';
@@ -93,7 +93,7 @@ type NivelTrabajoEstudio = 0 | 0.5 | 1;
 type SegmentoCalidadHover = 'calidad' | 'basico' | 'informal' | null;
 type ModoReferenciaPrestaciones = 'licenciatura' | 'preparatoria';
 type SeccionFichaId = 'resumen-roi' | 'salario-pilares' | 'regiones-empleo' | 'prestaciones-barreras';
-type TabCostosOcultos = 'necesitar' | 'trampa' | 'ahorro' | 'analisis';
+type TabCostosOcultos = 'necesitar' | 'reparto';
 
 const COLORES_SLOTS_VERSUS = [
   { hex: '#2563EB', btnClass: 'bg-blue-600 text-white border-blue-600 shadow-xs' },
@@ -112,8 +112,26 @@ const PALETA_EMPLEADORES_ACCESIBLE = [
 const formatoMoneda = (valor: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(valor || 0);
 
-const formatoMonedaCorta = (valor: number) =>
-  valor >= 1000 ? `$${(valor / 1000).toFixed(1)}k` : `$${valor}`;
+const formatoMonedaCorta = (valor: number) => {
+  const abs = Math.abs(valor || 0);
+  if (abs >= 1_000_000) return `$${(valor / 1_000_000).toFixed(2)}M`;
+  if (abs >= 1000) return `$${(valor / 1000).toFixed(1)}k`;
+  return `$${Math.round(valor || 0)}`;
+};
+
+function splitListaPipe(texto?: string | null): string[] {
+  return String(texto || '')
+    .split('|')
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
+function splitParrafos(texto?: string | null): string[] {
+  return String(texto || '')
+    .split(/\r?\n\s*\r?\n/)
+    .map(p => p.trim())
+    .filter(Boolean);
+}
 
 function formatearAniosROI(anios: number | null): string {
   if (anios === null) return 'Sin retorno positivo frente a Prepa';
@@ -234,7 +252,7 @@ function calcularMetricasSocialesContextual({
   if (enBandaEst || enBandaNep) {
     cuadrante = {
       nombre: 'Perfil Intermedio (En Transición)',
-      desc: `Dentro de la banda de tolerancia muestral Kish (n eff=${Math.round(nKish)}: ±${tolEst.toFixed(2)} estrato, ±${tolNep.toFixed(1)}% contactos).`,
+      desc: `Dentro del margen de tolerancia muestral (±${tolEst.toFixed(2)} estrato, ±${tolNep.toFixed(1)}% contactos).`,
       badge: 'bg-slate-100 text-slate-700 border-slate-300'
     };
   } else if (esBajoNepotismo && esAltoEstrato) {
@@ -340,10 +358,10 @@ function generarDiagnosticoEjecutivoV2(params: {
   }
 
   const diffPriv = Number((estrato - benchContextual.indice_privilegio).toFixed(2));
-  if (diffPriv <= 0) {
+  if (diffPriv < -0.15) {
     pros.push({ score: 18 + Math.abs(diffPriv) * 65, texto: `Apertura socioeconómica: accesible a estudiantes de estratos medios y populares (estrato ${estrato.toFixed(2)}/4).` });
-  } else {
-    contras.push({ score: 16 + diffPriv * 65, texto: `Concentración socioeconómica: predomina alumnado de estrato superior al promedio regional (${estrato.toFixed(2)}/4, +${diffPriv} vs. media).` });
+  } else if (diffPriv > 0.15) {
+    contras.push({ score: 16 + diffPriv * 65, texto: `Concentración socioeconómica: predominan egresados ocupados de estrato superior al promedio regional (${estrato.toFixed(2)}/4, +${diffPriv} vs. media).` });
   }
 
   // Nepotismo: exige <= 38% absoluto además de <= media regional para felicitar meritocracia
@@ -358,26 +376,26 @@ function generarDiagnosticoEjecutivoV2(params: {
   if (riesgoIA <= 40) {
     pros.push({ score: 20 + (45 - riesgoIA) * 1.1, texto: `Blindaje humano sólido (${100 - riesgoIA}% de resiliencia frente al reemplazo por Inteligencia Artificial).` });
   } else {
-    contras.push({ score: 18 + (riesgoIA - 39) * 1.1, texto: `Exposición tecnológica a IA (${riesgoIA}% de tareas susceptibles de automatización algorítmica).` });
+    contras.push({ score: 18 + (riesgoIA - 39) * 1.1, texto: `Exposición alta frente a la IA en México (${riesgoIA}/100 en el índice de riesgo, sobre todo en puestos de entrada o de oficina).` });
   }
 
   const diffCalidad = Number((tasaEmpleoCalidadPct - mediaCalidadContexto).toFixed(1));
   const notaPrepaCalidad = calidadPrepa !== null
-    ? `; salto de ${tasaEmpleoCalidadPct - calidadPrepa >= 0 ? '+' : ''}${(tasaEmpleoCalidadPct - calidadPrepa).toFixed(1)} pts vs. Prepa (${calidadPrepa}%)`
+    ? `, salto de ${tasaEmpleoCalidadPct - calidadPrepa >= 0 ? '+' : ''}${(tasaEmpleoCalidadPct - calidadPrepa).toFixed(1)} pts vs. Prepa (${calidadPrepa}%)`
     : '';
   const formalidadMediaReg = benchContextual.pct_formalidad_inegi || 73.0;
   if (diffCalidad >= 1.5 && tasaInformalidadPct < 36.0) {
     pros.push({ score: 20 + diffCalidad * 2.0, texto: `Sólida cobertura de Empleo Estable con Prestaciones (${tasaEmpleoCalidadPct}% con contrato y retiro pleno${notaPrepaCalidad}).` });
     if (tasaInformalidadPct >= 22.0) {
-      contras.push({ score: 9 + tasaInformalidadPct * 0.2, texto: `Informalidad residual INEGI (TIL1): el ${tasaInformalidadPct}% aún ejerce fuera de la formalidad (${tasaFormalidadPct}% Formalidad Oficial INEGI).` });
+      contras.push({ score: 9 + tasaInformalidadPct * 0.2, texto: `Informalidad residual INEGI: el ${tasaInformalidadPct}% aún ejerce fuera de la formalidad (${tasaFormalidadPct}% Formalidad Oficial INEGI).` });
     }
   } else if (tasaFormalidadPct >= formalidadMediaReg - 6.0 && tasaInformalidadPct <= 35.0) {
-    pros.push({ score: 17 + (tasaFormalidadPct - 50) * 0.4, texto: `Alta Formalidad Oficial INEGI (${tasaFormalidadPct}%, ${tasaFormalidadPct >= formalidadMediaReg ? 'sobre' : 'cerca de'} la media regional; ${tasaFormalidadContractualPct}% con prestaciones patronales subordinadas).` });
+    pros.push({ score: 17 + (tasaFormalidadPct - 50) * 0.4, texto: `Alta Formalidad Oficial INEGI (${tasaFormalidadPct}%, ${tasaFormalidadPct >= formalidadMediaReg ? 'sobre' : 'cerca de'} la media regional, ${tasaFormalidadContractualPct}% con prestaciones patronales subordinadas).` });
     if (diffCalidad < -4.0) {
-      contras.push({ score: 13 + Math.abs(diffCalidad) * 0.4, texto: `Menor empleo asalariado tradicional (${tasaEmpleoCalidadPct}% subordinado con contrato y AFORE; predomina práctica formal independiente).` });
+      contras.push({ score: 13 + Math.abs(diffCalidad) * 0.4, texto: `Menor empleo asalariado tradicional (${tasaEmpleoCalidadPct}% subordinado con contrato y AFORE, predomina práctica formal independiente).` });
     }
   } else {
-    contras.push({ score: 19 + tasaInformalidadPct * 0.5, texto: `Incidencia de informalidad laboral (${tasaInformalidadPct}% según TIL1 del INEGI; ${tasaFormalidadPct}% Formalidad Oficial INEGI y ${tasaFormalidadContractualPct}% cobertura subordinada 45/30/25).` });
+    contras.push({ score: 19 + tasaInformalidadPct * 0.5, texto: `Incidencia de informalidad laboral (${tasaInformalidadPct}% según registro oficial INEGI, ${tasaFormalidadPct}% de formalidad total y ${tasaFormalidadContractualPct}% de cobertura subordinada).` });
   }
 
   // Ecosistema empleador consolidado en un único hallazgo por sector dominante (sin auto-contradicciones)
@@ -440,7 +458,7 @@ function generarDiagnosticoEjecutivoV2(params: {
   if (pHomeOffice >= benchContextual.pct_home_office && pHomeOffice >= 3.0) {
     pros.push({ score: 12 + pHomeOffice, texto: `Mayor flexibilidad de ubicación (${pHomeOffice.toFixed(1)}% trabajando desde casa en ENOE vs. ${benchContextual.pct_home_office}% regional).` });
   } else if (benchContextual.pct_home_office >= 5.0 && pHomeOffice < benchContextual.pct_home_office) {
-    contras.push({ score: 10 + Math.max(0, 8.0 - pHomeOffice), texto: `Alta exigencia de presencialidad física (${(100 - pHomeOffice).toFixed(1)}% presencial; solo ${pHomeOffice.toFixed(1)}% desde casa en ENOE).` });
+    contras.push({ score: 10 + Math.max(0, 8.0 - pHomeOffice), texto: `Alta exigencia de presencialidad física (${(100 - pHomeOffice).toFixed(1)}% presencial, solo ${pHomeOffice.toFixed(1)}% desde casa en ENOE).` });
   }
 
   if (nivelCapEx === 1) {
@@ -1430,7 +1448,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
   const listaEmpleadores = [
     { id: 'pyme', name: 'PYME (Empresas y Planteles 6–100 emp.)', value: pPyme, icon: <Briefcase className="w-3.5 h-3.5" aria-hidden="true" /> },
-    { id: 'micro', name: 'Microempresa y Práctica Independiente', value: pMicro, icon: <Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> },
+    { id: 'micro', name: 'Microempresa y Práctica Independiente', value: pMicro, icon: <Compass className="w-3.5 h-3.5" aria-hidden="true" /> },
     { id: 'corp', name: 'Gran Corporativo y Transnacional', value: pCorp, icon: <Building2 className="w-3.5 h-3.5" aria-hidden="true" /> },
     { id: 'gob', name: 'Administración Pública y Gobierno', value: pGob, icon: <Landmark className="w-3.5 h-3.5" aria-hidden="true" /> },
     ...(pAcademiaOtros > 0.5 ? [{ id: 'acad', name: 'Otros sectores / Tamaño no especificado', value: pAcademiaOtros, icon: <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" /> }] : [])
@@ -1581,7 +1599,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `DataROI (${metaPipeline.etiqueta_corte}) — ${nombreEjecutivoCarrera} (${regionCortoUI})`,
+          title: `DataROI (${metaPipeline.etiqueta_corte}) | ${nombreEjecutivoCarrera} (${regionCortoUI})`,
           text: `Calificación DataROI ${scoreEnteroActual}/100 y radiografía salarial de ${nombreEjecutivoCarrera} en ${REGIONES_META[regionActiva].nombre}.`,
           url
         });
@@ -1603,7 +1621,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       ['Corte Oficial Activo', { v: metaPipeline.etiqueta_corte, s: 'bold' }, `Serie histórica ENOE ${ventanas.rangoTexto} (${metaPipeline.etiqueta_pesos_base})`],
       [
         { v: 'Calificación Integral DataROI (0–100)', s: 'bold' },
-        { v: `${scoreEnteroActual} / 100 pts (Grado ${semaforoScoreActual.grado} — ${semaforoScoreActual.etiqueta})`, s: semaforoScoreActual.grado === 'A' ? 'winner' : semaforoScoreActual.grado === 'C' ? 'warning' : 'gold' },
+        { v: `${scoreEnteroActual} / 100 pts (Grado ${semaforoScoreActual.grado} · ${semaforoScoreActual.etiqueta})`, s: semaforoScoreActual.grado === 'A' ? 'winner' : semaforoScoreActual.grado === 'C' ? 'warning' : 'gold' },
         `Ponderación de 6 Pilares: Retorno ${evalScoreActual.pilares.retornoSalarial}, Empleo ${evalScoreActual.pilares.empleabilidad}, Empleo Estable ${evalScoreActual.pilares.calidadOIT}, Mérito ${evalScoreActual.pilares.meritocracia}, Futuro ${evalScoreActual.pilares.blindajeFuturo}, Estabilidad ${evalScoreActual.pilares.estabilidadVida}`
       ],
       ['Macro-Región y Perspectiva de Género', { v: `${REGIONES_META[regionActiva].nombre} (${etiquetaGeneroActual})`, s: 'bold' }, REGIONES_META[regionActiva].estados],
@@ -1623,7 +1641,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         }
       ] as ValorCeldaExcel[]] : []),
       [`Tendencia Salarial Real (${ventanas.rangoTexto})`, { v: statsMercado?.tendenciaEtiqueta || 'Estable', s: 'bold' }, 'Evaluada sobre la trayectoria real deflactada con el INPC'],
-      ['Inversión Requerida en Equipamiento (CapEx)', { v: `${formatoMoneda(capex.costoEquipo)} MXN (${capex.etiquetaLarga})`, s: 'bold' }, capex.detalle],
+      ['Equipo y Materiales Estimados', { v: `${formatoMoneda(capex.costoEquipo)} MXN (${capex.etiquetaLarga})`, s: 'bold' }, capex.detalle],
       ...(canastasCarrera !== null ? [[
         'Poder Adquisitivo en Canastas Básicas (INEGI)',
         { v: `${canastasCarrera} Canastas Básicas Urbanas (vs. ${canastasPrepa ?? 'N/D'} con Solo Prepa)`, s: 'winner' as EstiloCeldaExcel },
@@ -1642,11 +1660,11 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       ...(costoOculto && costoOcultoCalc ? [[
         'Radiografía de Costos Ocultos (2026)',
         { v: `Índice ${costoOculto.indice_carga_oculta}/100 (${costoOculto.categoria_carga}) · Estándar: ${formatoMoneda(costoOcultoCalc.estMin)}–${formatoMoneda(costoOcultoCalc.estMax)}`, s: (costoOculto.indice_carga_oculta >= 70 ? 'warning' : 'bold') as EstiloCeldaExcel },
-        `Modo Supervivencia: ${formatoMoneda(costoOcultoCalc.supMin)}–${formatoMoneda(costoOcultoCalc.supMax)} (-${costoOcultoCalc.ahorroPct}%) · Pico: ${costoOculto.etapa_pico_gasto}`
+        `Modo Supervivencia: ${formatoMoneda(costoOcultoCalc.supMin)}–${formatoMoneda(costoOcultoCalc.supMax)} (-${costoOcultoCalc.ahorroPct}%)`
       ] as ValorCeldaExcel[]] : []),
       ...(costoOculto ? [[
-        'Riesgo IA en México (Modelo IRIAM)',
-        { v: `${riesgoIA}/100 (${costoOculto.categoria_riesgo_ia} · ${costoOculto.tipo_exposicion_ia})`, s: (riesgoIA <= 40 ? 'winner' : 'warning') as EstiloCeldaExcel },
+        'Riesgo frente a IA en México',
+        { v: `${riesgoIA}/100 (${costoOculto.categoria_riesgo_ia})`, s: (riesgoIA <= 40 ? 'winner' : 'warning') as EstiloCeldaExcel },
         costoOculto.justificacion_ia_mx
       ] as ValorCeldaExcel[]] : []),
       [
@@ -1666,11 +1684,11 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       ],
       [
         'Simulación Personalizada Activa (Bolsillo)',
-        { v: `${formatearAniosROI(aniosRetornoBolsillo)} — ${semaforoROI.etiqueta}`, s: 'section' },
+        { v: `${formatearAniosROI(aniosRetornoBolsillo)} (${semaforoROI.etiqueta})`, s: 'section' },
         `${supuestoROICortoTexto} · Ganancia neta a 10 años: ${formatoMoneda(gananciaNeta10Anios)}`
       ],
       [
-        'Simulación Económica Total (Con Costo de Oportunidad Mincer)',
+        'Simulación Económica Total (Con Costo de Oportunidad)',
         { v: `${formatearAniosROI(aniosRetornoEconomicoMincer)} (Inversión económica total: ${formatoMoneda(inversionEconomicaTotalMincer)})`, s: 'bold' },
         `Incluye ${formatoMoneda(costoOportunidadNeto)} MXN de sueldos de preparatoria no percibidos durante ${mesesEstudioTotales} meses de estudio (${
           nivelTrabajoEstudio === 0 ? 'Sin trabajar al estudiar' : nivelTrabajoEstudio === 0.5 ? 'Trabajando medio tiempo 50%' : 'Trabajando tiempo completo 100%'
@@ -1705,10 +1723,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
       if (diffFavorable >= umbralSignificativo) {
         estiloValor = 'winner';
-        veredictoTxt = '★ Ventaja Sólida vs. Media';
+        veredictoTxt = 'Ventaja Sólida vs. Media';
       } else if (diffFavorable <= -umbralSignificativo) {
         estiloValor = 'warning';
-        veredictoTxt = '▲ Rezago / Mayor Fricción';
+        veredictoTxt = 'Rezago / Mayor Fricción';
       }
 
       return [cat, ind, { v: valCar, s: estiloValor }, valMed, valPrepa, diff, lugarReg, { v: veredictoTxt, s: estiloValor === 'bold' ? 'default' : estiloValor }, unidad];
@@ -1729,11 +1747,11 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       ),
       filaBench(
         '2. Calidad y Mercado',
-        'Formalidad Oficial INEGI (emp_ppal)',
+        'Formalidad Oficial INEGI',
         tasaFormalidadPct,
         mediaFormalidadCtx,
         formalidadPrepaExacta,
-        '% de ocupados (100 - TIL1)',
+        '% de ocupados formales',
         true,
         3.0,
         lugaresActivos?.formalidad ?? '#1'
@@ -1785,7 +1803,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     const filasHoja3: ValorCeldaExcel[][] = filasComparativaRegional.map(r => {
       const esAct = r.region === regionActiva;
       return [
-        { v: esAct ? `★ ${r.nombreCorto} (Activa)` : r.nombreCorto, s: esAct ? 'section' : 'bold' },
+        { v: esAct ? `${r.nombreCorto} (Activa)` : r.nombreCorto, s: esAct ? 'section' : 'bold' },
         r.estados,
         r.celdaDisponible ? 'Muestra Certificada' : 'Muestra Insuficiente',
         r.celdaDisponible ? { v: r.scoreDataROIRegional, s: r.scoreDataROIRegional === maxScoreReg ? 'winner' : 'bold' } : 'Sin muestra',
@@ -1870,7 +1888,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       capexEtiqueta: capex.etiquetaLarga,
       riesgoIA,
       scoreDataROI: scoreEnteroActual,
-      etiquetaScoreDataROI: `Grado ${semaforoScoreActual.grado} — ${semaforoScoreActual.etiqueta}`,
+      etiquetaScoreDataROI: `Grado ${semaforoScoreActual.grado} · ${semaforoScoreActual.etiqueta}`,
       rangoAniosTexto: ventanas.rangoTexto,
       etiquetaPesosBase: metaPipeline.etiqueta_pesos_base,
       sueldoActivo: sueldoParaRadar,
@@ -1901,9 +1919,33 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       tasaAdmisionAnuies: embudoAnuiesRegion.tasaAdmision,
       tasaTitulacionAnuies: embudoAnuiesRegion.tasaTitulacion,
       costosOcultosTexto: costoOcultoCalc
-        ? `${costoOculto?.categoria_carga || 'Carga'} (${costoOculto?.indice_carga_oculta}/100): Est. ${formatoMoneda(costoOcultoCalc.estMin)}-${formatoMoneda(costoOcultoCalc.estMax)} | Sup. ${formatoMoneda(costoOcultoCalc.supMin)}-${formatoMoneda(costoOcultoCalc.supMax)}`
+        ? `${costoOculto?.categoria_carga || 'Carga'} (${costoOculto?.indice_carga_oculta}/100): Est. ${formatoMonedaCorta(costoOcultoCalc.estMin)}-${formatoMonedaCorta(costoOcultoCalc.estMax)} | Sup. ${formatoMonedaCorta(costoOcultoCalc.supMin)}-${formatoMonedaCorta(costoOcultoCalc.supMax)}`
         : null,
       tipoExposicionIA: costoOculto?.tipo_exposicion_ia ?? sateliteActual?.tipo_exposicion_ia ?? null,
+      costosOcultosDetalle: costoOculto && costoOcultoCalc
+        ? {
+            indiceCarga: costoOculto.indice_carga_oculta,
+            categoriaCarga: costoOculto.categoria_carga,
+            invInicialMin: costoOculto.inversion_inicial_min_mxn,
+            invInicialMax: costoOculto.inversion_inicial_max_mxn,
+            gastoSemMin: costoOculto.gasto_semestral_min_mxn,
+            gastoSemMax: costoOculto.gasto_semestral_max_mxn,
+            totalEstMin: costoOcultoCalc.estMin,
+            totalEstMax: costoOcultoCalc.estMax,
+            totalSupMin: costoOcultoCalc.supMin,
+            totalSupMax: costoOcultoCalc.supMax,
+            ahorroPct: costoOcultoCalc.ahorroPct,
+            esParaguas: costoOcultoCalc.esParaguas,
+            reqTecnologia: costoOculto.req_tecnologia_software,
+            reqMateriales: costoOculto.req_materiales_instrumental,
+            reqUniformes: costoOculto.req_uniformes_epp_bioseguridad,
+            reqPracticas: costoOculto.req_practicas_salidas_otros,
+            explicacionExtendida: costoOculto.explicacion_extendida,
+            categoriaRiesgoIA: costoOculto.categoria_riesgo_ia,
+            tipoExposicionIA: costoOculto.tipo_exposicion_ia,
+            justificacionIAMx: costoOculto.justificacion_ia_mx
+          }
+        : null,
       inversionTotalROI: inversionDirectaBolsillo,
       aniosRetornoTexto: formatearAniosROI(aniosRetornoBolsillo),
       semaforoROI: semaforoROI.etiqueta,
@@ -2016,7 +2058,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
           >
             {enlaceCopiado ? <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" /> : <Share2 className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />}
-            {enlaceCopiado ? '¡Enlace copiado!' : 'Compartir vista'}
+            {enlaceCopiado ? 'Enlace copiado' : 'Compartir vista'}
           </button>
 
           {/* Menú agrupado en móvil (< 640px) */}
@@ -2430,11 +2472,11 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-slate-100">
               <div>
                 <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-blue-600" aria-hidden="true" />
-                  Diagnóstico Ejecutivo en {regionCortoUI}
+                  <Scale className="w-5 h-5 text-blue-600" aria-hidden="true" />
+                  Lo bueno y lo difícil de esta carrera
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Síntesis automática evaluada contra las medias dinámicas de esta región y perfil.
+                  Resumen comparado contra el promedio de otras licenciaturas en esta región y perfil.
                 </p>
               </div>
               <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 shrink-0">
@@ -2579,7 +2621,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-black text-slate-700 inline-flex items-center gap-1.5">
                     <span>Gasto Operativo:</span>
-                    <MicroAyuda termino="costos_ocultos" />
+                    <MicroAyuda termino="costos_ocultos" placement="top" align="left" />
                   </span>
                   <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200" role="group" aria-label="Modo de gasto operativo">
                     <button
@@ -2608,17 +2650,20 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     </button>
                   </div>
                 </div>
+                <p className="text-[10.5px] text-slate-600 leading-snug">
+                  Estándar calcula equipo nuevo y tarifas regulares. Modo Supervivencia asume equipo usado o reacondicionado, software libre, préstamos escolares y compras en grupo.
+                </p>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                   <span>
                     Rango real: <strong className="text-slate-900 font-black">{formatoMoneda(costoOcultoCalc.rangoMin)}–{formatoMoneda(costoOcultoCalc.rangoMax)}</strong>
                   </span>
                   <span>
-                    Media ROI: <strong className="text-blue-700 font-black">{formatoMoneda(costoOperativoROI)}</strong>
+                    Gasto operativo usado en el cálculo: <strong className="text-blue-700 font-black">{formatoMoneda(costoOperativoROI)}</strong>
                   </span>
                 </div>
                 {costoOcultoCalc.esParaguas && (
                   <p className="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-md px-2 py-1 leading-snug">
-                    Carrera paraguas: el ROI estima la trayectoria mayoritaria; revisa el rango completo abajo.
+                    Carrera paraguas: el ROI estima la trayectoria mayoritaria. Revisa el rango completo abajo.
                   </p>
                 )}
               </div>
@@ -2774,8 +2819,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               <div className="sm:col-span-2 pt-2 border-t border-slate-100 space-y-1 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-700 font-medium inline-flex items-center gap-1.5">
-                    <span>Balance Económico Neto con Costo de Oportunidad (Mincer, 10 años):</span>
-                    <MicroAyuda termino="mincer" />
+                    <span>Balance Económico Neto con Costo de Oportunidad (10 años):</span>
+                    <MicroAyuda termino="mincer" placement="top" />
                   </span>
                   <strong className={`font-black shrink-0 ${gananciaNeta10AniosMincer >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
                     {gananciaNeta10AniosMincer >= 0 ? `+${formatoMoneda(gananciaNeta10AniosMincer)}` : formatoMoneda(gananciaNeta10AniosMincer)}
@@ -2786,7 +2831,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 </p>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-600">
-                    ROI Económico Mincer (incl. {formatoMoneda(costoOportunidadNeto)} de ingresos no percibidos):
+                    Retorno con costo de oportunidad (incl. {formatoMoneda(costoOportunidadNeto)} no percibidos):
                   </span>
                   <strong className="text-slate-800 font-black shrink-0">
                     {aniosRetornoEconomicoMincer === null ? 'Negativo' : formatearAniosROI(aniosRetornoEconomicoMincer)}
@@ -2882,7 +2927,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                   </div>
 
                   <p className="text-[11px] text-slate-600 leading-snug">
-                    Descuenta flujos futuros de 30 años (años 1–5 salario joven 22–29; años 6–30 consolidado 30+) ajustados por ocupación ({(100 - desempleoSeguro).toFixed(1)}%) e incluye costo de oportunidad durante {semestresROI} semestres.
+                    Descuenta flujos futuros de 30 años (años 1 a 5 salario joven 22–29, años 6 a 30 consolidado 30+) ajustados por ocupación ({(100 - desempleoSeguro).toFixed(1)}%) e incluye costo de oportunidad durante {semestresROI} semestres.
                   </p>
                 </div>
               )}
@@ -2892,7 +2937,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
       </div>
 
-      {/* FILA 1B: RADIOGRAFÍA DE COSTOS OCULTOS (2026) + MODELO IRIAM MÉXICO */}
+      {/* FILA 1B: RADIOGRAFÍA DE COSTOS OCULTOS (2026) + RIESGO FRENTE A IA */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
         <div className="lg:col-span-8 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
           {costoOculto && costoOcultoCalc ? (
@@ -2907,7 +2952,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     <MicroAyuda termino="costos_ocultos" />
                   </div>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    Estudio empírico de equipamiento, materiales, uniformes, prácticas y gastos trampa fuera de la colegiatura.
+                    Estudio empírico de equipo, software, materiales, uniformes y prácticas fuera de la colegiatura.
                   </p>
                 </div>
 
@@ -2920,12 +2965,6 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                         : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                   }`}>
                     Carga Oculta {costoOculto.indice_carga_oculta}/100 · {costoOculto.categoria_carga}
-                  </span>
-                  <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
-                    Pico: {costoOculto.etapa_pico_gasto}
-                  </span>
-                  <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
-                    Sensibilidad: {costoOculto.sensibilidad_macro}
                   </span>
                 </div>
               </div>
@@ -2969,12 +3008,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 </div>
               </div>
 
-              <div className="no-print flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200" role="tablist" aria-label="Desglose de costos ocultos">
+              <div className="no-print flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 w-fit" role="tablist" aria-label="Desglose de costos ocultos">
                 {([
                   { id: 'necesitar' as TabCostosOcultos, label: 'Qué vas a necesitar' },
-                  { id: 'trampa' as TabCostosOcultos, label: 'Gastos Trampa' },
-                  { id: 'ahorro' as TabCostosOcultos, label: 'Estrategias de Ahorro MX' },
-                  { id: 'analisis' as TabCostosOcultos, label: 'Análisis Completo' }
+                  { id: 'reparto' as TabCostosOcultos, label: 'Cómo se reparte el gasto' }
                 ]).map(tab => (
                   <button
                     key={tab.id}
@@ -2997,49 +3034,40 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 <div className={tabCostosOcultos === 'necesitar' ? 'block' : 'hidden print-show-all'}>
                   <h3 className="hidden print:block font-black text-slate-900 text-xs mb-1.5">Qué vas a necesitar</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div className="bg-white p-3 rounded-xl border border-slate-200/80">
-                      <span className="text-[11px] font-black text-blue-800 uppercase tracking-wider block mb-1">Tecnología y Software</span>
-                      <p className="text-slate-700 leading-snug">{costoOculto.req_tecnologia_software || 'Sin requerimientos especializados.'}</p>
-                    </div>
-                    <div className="bg-white p-3 rounded-xl border border-slate-200/80">
-                      <span className="text-[11px] font-black text-slate-800 uppercase tracking-wider block mb-1">Materiales e Instrumental</span>
-                      <p className="text-slate-700 leading-snug">{costoOculto.req_materiales_instrumental || 'Bibliografía y materiales estándar.'}</p>
-                    </div>
-                    <div className="bg-white p-3 rounded-xl border border-slate-200/80">
-                      <span className="text-[11px] font-black text-slate-800 uppercase tracking-wider block mb-1">Uniformes y Bioseguridad</span>
-                      <p className="text-slate-700 leading-snug">{costoOculto.req_uniformes_epp_bioseguridad || 'No requiere equipamiento EPP específico.'}</p>
-                    </div>
-                    <div className="bg-white p-3 rounded-xl border border-slate-200/80">
-                      <span className="text-[11px] font-black text-slate-800 uppercase tracking-wider block mb-1">Prácticas y Salidas de Campo</span>
-                      <p className="text-slate-700 leading-snug">{costoOculto.req_practicas_salidas_otros || 'Sin gastos extraordinarios de campo.'}</p>
-                    </div>
+                    {([
+                      { titulo: 'Tecnología y Software', items: splitListaPipe(costoOculto.req_tecnologia_software), fallback: 'Sin requerimientos especializados.', colorTitulo: 'text-blue-800' },
+                      { titulo: 'Materiales e Instrumental', items: splitListaPipe(costoOculto.req_materiales_instrumental), fallback: 'Bibliografía y materiales estándar.', colorTitulo: 'text-slate-800' },
+                      { titulo: 'Uniformes y Bioseguridad', items: splitListaPipe(costoOculto.req_uniformes_epp_bioseguridad), fallback: 'No requiere equipo de protección específico.', colorTitulo: 'text-slate-800' },
+                      { titulo: 'Prácticas y Salidas de Campo', items: splitListaPipe(costoOculto.req_practicas_salidas_otros), fallback: 'Sin gastos extraordinarios de campo.', colorTitulo: 'text-slate-800' }
+                    ]).map(bloque => (
+                      <div key={bloque.titulo} className="bg-white p-3 rounded-xl border border-slate-200/80">
+                        <span className={`text-[11px] font-black uppercase tracking-wider block mb-1.5 ${bloque.colorTitulo}`}>
+                          {bloque.titulo}
+                        </span>
+                        {bloque.items.length > 0 ? (
+                          <ul className="list-disc pl-4 space-y-1.5 text-slate-700 leading-snug">
+                            {bloque.items.map((item, idx) => (
+                              <li key={idx}>{item}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-slate-700 leading-snug">{bloque.fallback}</p>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 </div>
 
-                <div className={tabCostosOcultos === 'trampa' ? 'block' : 'hidden print-show-all'}>
-                  <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-300/80 text-amber-950">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5 mb-1.5">
-                      <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
-                      Gastos Trampa Frecuentes
-                    </h3>
-                    <p className="text-xs text-slate-800 leading-relaxed">{costoOculto.gastos_trampa}</p>
-                  </div>
-                </div>
-
-                <div className={tabCostosOcultos === 'ahorro' ? 'block' : 'hidden print-show-all'}>
-                  <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-300/80 text-emerald-950">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-emerald-900 flex items-center gap-1.5 mb-1.5">
-                      <PiggyBank className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-                      Estrategias de Ahorro Realistas en México
-                    </h3>
-                    <p className="text-xs text-slate-800 leading-relaxed">{costoOculto.estrategias_ahorro_mx}</p>
-                  </div>
-                </div>
-
-                <div className={tabCostosOcultos === 'analisis' ? 'block' : 'hidden print-show-all'}>
+                <div className={tabCostosOcultos === 'reparto' ? 'block' : 'hidden print-show-all'}>
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">Análisis Completo del Costo Operativo</h3>
-                    <p className="text-xs text-slate-700 leading-relaxed">{costoOculto.explicacion_extendida}</p>
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
+                      Cómo se reparte el gasto
+                    </h3>
+                    <div className="space-y-2.5 text-xs text-slate-700 leading-relaxed">
+                      {splitParrafos(costoOculto.explicacion_extendida).map((parrafo, idx) => (
+                        <p key={idx}>{parrafo}</p>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -3047,88 +3075,89 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               <div className="pt-2.5 border-t border-slate-100 flex items-start gap-1.5 text-[11px] text-slate-600 leading-snug">
                 <Info className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
-                  <strong className="text-slate-700">Nota de transparencia:</strong> Reconstrucción empírica de precios y tarifas vigentes en México (2026) orientada al presupuesto estudiantil; distinta de los microdatos oficiales ENOE (INEGI) y ANUIES.
+                  <strong className="text-slate-700">Nota de transparencia:</strong> Reconstrucción empírica de precios y tarifas vigentes en México (2026) orientada al presupuesto estudiantil, distinta de los microdatos oficiales ENOE (INEGI) y ANUIES.
                 </span>
               </div>
             </>
           ) : (
             <div className="text-xs text-slate-600 p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <strong className="text-slate-800 block mb-1">Equipamiento estimado (CapEx): {formatoMoneda(capex.costoEquipo)}</strong>
+              <strong className="text-slate-800 block mb-1">Equipo y materiales estimados: {formatoMoneda(capex.costoEquipo)}</strong>
               <p>{capex.detalle}</p>
             </div>
           )}
         </div>
 
-        {/* MODELO IRIAM MÉXICO */}
-        <div className="lg:col-span-4 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
-                    <Cpu className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
-                    <span>Riesgo IA en México (IRIAM)</span>
-                  </h2>
-                  <MicroAyuda termino="iriam" />
-                </div>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Calibrado sobre 6 vectores laborales de México.
-                </p>
+        {/* RIESGO FRENTE A IA EN MÉXICO */}
+        <div className="lg:col-span-4 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-start gap-4">
+          <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
+            <div>
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
+                  <Cpu className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
+                  <span>Riesgo frente a IA en México</span>
+                </h2>
+                <MicroAyuda termino="iriam" />
               </div>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Evaluado con 7 factores del mercado laboral mexicano.
+              </p>
             </div>
-
-            {(() => {
-              const tipoExp = (costoOculto?.tipo_exposicion_ia || sateliteActual?.tipo_exposicion_ia || (riesgoIA <= 20 ? 'resiliente' : riesgoIA <= 60 ? 'aumentacion' : 'automatizacion')) as string;
-              const badgeExp =
-                tipoExp === 'resiliente'
-                  ? { label: 'Resiliente ante IA', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
-                  : tipoExp === 'automatizacion'
-                    ? { label: 'Automatización Alta', cls: 'bg-rose-50 text-rose-800 border-rose-200' }
-                    : { label: 'Aumentación (Copiloto)', cls: 'bg-blue-50 text-blue-800 border-blue-200' };
-              return (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-                    <div>
-                      <span className="text-[11px] font-bold text-slate-600 block">Puntaje IRIAM (Exposición)</span>
-                      <strong className="text-2xl font-black text-slate-950">{riesgoIA}/100</strong>
-                      <span className="text-[11px] font-bold text-slate-600 ml-1.5">({100 - riesgoIA}% Blindaje)</span>
-                    </div>
-                    <div className="text-right space-y-1">
-                      <span className={`inline-block text-[11px] font-black px-2.5 py-0.5 rounded-lg border ${badgeExp.cls}`}>
-                        {badgeExp.label}
-                      </span>
-                      {costoOculto?.categoria_riesgo_ia && (
-                        <span className="block text-[11px] font-bold text-slate-700">{costoOculto.categoria_riesgo_ia}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        riesgoIA <= 20
-                          ? 'bg-emerald-600'
-                          : riesgoIA <= 60
-                            ? 'bg-blue-600'
-                            : 'bg-rose-600'
-                      }`}
-                      style={{ width: `${Math.max(6, Math.min(100, riesgoIA))}%` }}
-                    />
-                  </div>
-
-                  <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 text-xs text-slate-700 leading-relaxed">
-                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-1">
-                      Justificación Estructural México
-                    </span>
-                    <p>{costoOculto?.justificacion_ia_mx || 'Evaluación de exposición algorítmica calibrada por campo CMPE y dinámica laboral mexicana.'}</p>
-                  </div>
-                </>
-              );
-            })()}
           </div>
 
+          {(() => {
+            const clsBadgeIA =
+              riesgoIA <= 20
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : riesgoIA <= 60
+                  ? 'bg-blue-50 text-blue-800 border-blue-200'
+                  : 'bg-rose-50 text-rose-800 border-rose-200';
+            const etiquetaIA =
+              costoOculto?.categoria_riesgo_ia ||
+              (riesgoIA <= 20 ? 'Bajo Riesgo' : riesgoIA <= 45 ? 'Riesgo Moderado' : riesgoIA <= 60 ? 'Riesgo Elevado' : 'Alto Riesgo');
+            const parrafosIA = splitParrafos(
+              costoOculto?.justificacion_ia_mx ||
+                'Evaluación de exposición tecnológica calibrada para el mercado laboral mexicano.'
+            );
+            return (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                  <div>
+                    <span className="text-[11px] font-bold text-slate-600 block">Nivel de exposición</span>
+                    <strong className="text-2xl font-black text-slate-950">{riesgoIA}/100</strong>
+                    <span className="text-[10.5px] font-semibold text-slate-600 block">A mayor puntaje, mayor riesgo</span>
+                  </div>
+                  <span className={`inline-block text-[11px] font-black px-2.5 py-1 rounded-lg border ${clsBadgeIA}`}>
+                    {etiquetaIA}
+                  </span>
+                </div>
+
+                <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      riesgoIA <= 20
+                        ? 'bg-emerald-600'
+                        : riesgoIA <= 60
+                          ? 'bg-blue-600'
+                          : 'bg-rose-600'
+                    }`}
+                    style={{ width: `${Math.max(6, Math.min(100, riesgoIA))}%` }}
+                  />
+                </div>
+
+                <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 text-xs text-slate-700 leading-relaxed space-y-2.5">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 block">
+                    Por qué tiene esta calificación en México
+                  </span>
+                  {parrafosIA.map((parrafo, idx) => (
+                    <p key={idx}>{parrafo}</p>
+                  ))}
+                </div>
+              </>
+            );
+          })()}
+
           <p className="text-[11px] text-slate-600 pt-2.5 border-t border-slate-100 leading-snug">
-            <strong>6 Vectores IRIAM:</strong> Ley/Cédula, informalidad vs. sindicato, infraestructura regional, SAT CFDI 4.0 vs. efectivo, costo tokens vs. salario junior y tejido MIPYME.
+            <strong>7 factores evaluados en México:</strong> cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía.
           </p>
         </div>
       </div>
@@ -3256,7 +3285,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             </div>
             <p className="text-xs text-slate-600 mb-4">
               {edadUsaRespaldoNacional
-                ? `Muestra por grupo etario insuficiente en ${regionCortoUI}; se muestran los escalones nacionales observados en ENOE (${etiquetaGeneroActual}).`
+                ? `Muestra por grupo etario insuficiente en ${regionCortoUI}. Se muestran los escalones nacionales observados en ENOE (${etiquetaGeneroActual}).`
                 : `Progresión salarial real observada por etapa profesional en ENOE (${regionCortoUI} · ${etiquetaGeneroActual}) con referencia de Solo Prepa joven (22–29).`}
             </p>
 
@@ -3731,7 +3760,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               </span>
             </div>
             <p className="text-xs text-slate-600 mb-3">
-              Titular según clasificación oficial INEGI (<strong className="text-slate-900">{tasaFormalidadPct}% Formalidad Oficial INEGI</strong>, <code className="text-slate-700">100 - TIL1</code>). En empleo subordinado con prestaciones patronales: <strong className="text-slate-800">{tasaFormalidadContractualPct}% Cobertura Contractual Subordinada (45/30/25)</strong>{formalidadContractualPrepa !== null ? ` (vs. ${formalidadContractualPrepa}% Prepa)` : ''}.
+              Titular según clasificación oficial INEGI (<strong className="text-slate-900">{tasaFormalidadPct}% Formalidad Oficial INEGI</strong>). En empleo subordinado con prestaciones patronales: <strong className="text-slate-800">{tasaFormalidadContractualPct}% Cobertura Contractual Subordinada</strong>{formalidadContractualPrepa !== null ? ` (vs. ${formalidadContractualPrepa}% Prepa)` : ''}.
             </p>
 
             <div
@@ -3759,7 +3788,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               <button
                 type="button"
                 aria-pressed={segmentoCalidadHover === 'informal'}
-                aria-label={`Informalidad TIL1 INEGI: ${tasaInformalidadPct}%`}
+                aria-label={`Informalidad laboral INEGI: ${tasaInformalidadPct}%`}
                 onClick={() => setSegmentoCalidadHover(prev => (prev === 'informal' ? null : 'informal'))}
                 onMouseEnter={() => setSegmentoCalidadHover('informal')}
                 style={{ width: `${tasaInformalidadPct}%` }}
@@ -3829,7 +3858,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               >
                 <div className="flex items-center gap-1.5 font-bold text-slate-800">
                   <span className="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0" aria-hidden="true" />
-                  <span>Informalidad (TIL1)</span>
+                  <span>Informalidad laboral</span>
                 </div>
                 <p className="text-lg font-black text-slate-900 mt-0.5">{tasaInformalidadPct}%</p>
                 <p className="text-[11px] text-slate-600">{countInformal.toLocaleString('es-MX')} ocupados</p>
@@ -4214,7 +4243,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                   <span>{rangosDinamicosSatelites.homeOfficeMax}%</span>
                 </div>
                 <span className="block text-[11px] text-slate-600 mt-1">
-                  Observado en domicilio; no incluye esquemas híbridos corporativos.
+                  Observado en domicilio, no incluye esquemas híbridos corporativos.
                 </span>
               </div>
 
@@ -4257,7 +4286,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
         <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1 ({metaPipeline.etiqueta_corte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{ventanas.cierreTexto}</code>, corte <code className="text-slate-700">{metaPipeline.etiqueta_corte}</code>). <strong>Formalidad Oficial INEGI</strong> corresponde a <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>); <strong>Empleo Estable con Prestaciones</strong> y <strong>Cobertura Contractual Subordinada (45/30/25)</strong> miden prestaciones patronales en asalariados. Las <strong>Canastas Básicas</strong> usan la línea de pobreza urbana INEGI; el <strong>Embudo Universitario</strong> proviene de ANUIES; el <strong>Riesgo IA (IRIAM)</strong> evalúa 6 vectores propios de México y la <strong>Radiografía de Costos Ocultos (2026)</strong> es una reconstrucción empírica de precios y tarifas vigentes en México.
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{ventanas.cierreTexto}</code>, corte <code className="text-slate-700">{metaPipeline.etiqueta_corte}</code>). <strong>Formalidad Oficial INEGI</strong> corresponde a <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>). <strong>Empleo Estable con Prestaciones</strong> y <strong>Cobertura Contractual Subordinada</strong> miden prestaciones patronales en asalariados. Las <strong>Canastas Básicas</strong> usan la línea de pobreza urbana INEGI, el <strong>Embudo Universitario</strong> proviene de ANUIES, el índice de <strong>Riesgo frente a IA en México</strong> evalúa 7 factores laborales nacionales y la <strong>Radiografía de Costos Ocultos (2026)</strong> es una reconstrucción empírica de precios y tarifas vigentes en México.
       </footer>
 
     </div>

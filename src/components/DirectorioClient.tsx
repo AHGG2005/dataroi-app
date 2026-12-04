@@ -256,7 +256,7 @@ export default function DirectorioClient({
       'Saturacion_ANUIES_Pct',
       'Meritocracia_Pct',
       'Blindaje_IA_Pct',
-      'Inversion_Equipo_CapEx_MXN',
+      'Inversion_Equipo_MXN',
       'Indice_Carga_Oculta',
       'Categoria_Carga_Oculta',
       'ROI_Univ_Publica_Anios',
@@ -274,7 +274,7 @@ export default function DirectorioClient({
         { v: c.nombre_carrera, s: 'bold' },
         c.is_stem ? 'Sí' : 'No',
         { v: Math.round(c.score_dataroi), s: sem.grado === 'A' ? 'winner' : sem.grado === 'C' ? 'warning' : 'bold' },
-        `Grado ${sem.grado} — ${sem.etiqueta}`,
+        `Grado ${sem.grado} · ${sem.etiqueta}`,
         { v: c.sueldo_mensual, s: 'bold' },
         c.premio_prepa_pct,
         c.tendencia_etiqueta,
@@ -342,7 +342,7 @@ export default function DirectorioClient({
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'DataROI México — Catálogo Nacional de Carreras',
+          title: 'DataROI México | Catálogo Nacional de Carreras',
           text: `Consulta la Calificación Integral DataROI, salarios reales INEGI (${etiquetaCorte}) y riesgo IA de las ${directorio.length} licenciaturas certificadas en México.`,
           url
         });
@@ -388,7 +388,7 @@ export default function DirectorioClient({
               <strong className="text-lg font-black text-white mt-0.5 block">
                 {totalEncuestadosCatalogo.toLocaleString('es-MX')}
               </strong>
-              <span className="text-[10px] text-slate-400">encuestados INEGI</span>
+              <span className="text-[10px] text-slate-400">encuestados INEGI (cortes T1)</span>
             </div>
 
             <div className="col-span-2 sm:col-span-1 bg-slate-800/90 p-3.5 rounded-2xl border border-slate-700/80 flex flex-col justify-between">
@@ -703,7 +703,7 @@ export default function DirectorioClient({
 
       <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
         <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1 ({etiquetaCorte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {etiquetaPesosBase}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{cierreTexto}</code>, corte <code className="text-slate-700">{etiquetaCorte}</code>). <strong>Formalidad Oficial INEGI</strong> mide <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>); <strong>Empleo Estable con Prestaciones</strong> mide ocupación subordinada con contrato escrito y fondo AFORE sin pluriempleo. El indicador <strong>Blindaje / Riesgo IA (IRIAM)</strong> y la alerta de <strong>Carga Oculta (2026)</strong> están calibrados para el mercado mexicano.
+        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {etiquetaPesosBase}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{cierreTexto}</code>, corte <code className="text-slate-700">{etiquetaCorte}</code>). <strong>Formalidad Oficial INEGI</strong> mide <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>). <strong>Empleo Estable con Prestaciones</strong> mide ocupación subordinada con contrato escrito y fondo AFORE sin pluriempleo. El indicador de <strong>Riesgo frente a IA en México</strong> y la alerta de <strong>Carga Oculta (2026)</strong> están calibrados para el mercado mexicano.
       </footer>
     </div>
   );

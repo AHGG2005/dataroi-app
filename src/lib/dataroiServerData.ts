@@ -1077,6 +1077,50 @@ export async function getNavbarResumenCacheado(): Promise<{
   };
 }
 
+export async function getPilaresMediosPorRegSexoCacheado(): Promise<
+  Record<CodigoGenero, Record<RegionClave, ResultadoScoreDataROI['pilares']>>
+> {
+  'use cache';
+  cacheLife('days');
+  cacheTag('dataroi-datos');
+
+  const [{ metaPipeline, prepaRows, satPrepaRows }, todosSatelites, todasPredicciones] = await Promise.all([
+    getCatalogoYMetaCacheado(),
+    getSatelitesTodosCacheado(),
+    getPrediccionesRealesTodasCacheado()
+  ]);
+
+  const ventanas = calcularVentanasTemporales(
+    todasPredicciones.map(r => Number(r.anio)),
+    metaPipeline
+  );
+  const benchmarksPrepa = construirBenchmarksPrepaMap(prepaRows, ventanas, satPrepaRows);
+  const benchmarksSatPorRegSexo: Record<string, BenchmarkSateliteItem> = {};
+  REGIONES_ORDEN.forEach(reg => {
+    ([0, 1, 2] as CodigoGenero[]).forEach(sx => {
+      benchmarksSatPorRegSexo[`${reg}_${sx}`] = calcularBenchmarkDinamicoSatelites(todosSatelites, reg, sx);
+    });
+  });
+
+  const medias = calcularMediasMercadoPorSexo(
+    todasPredicciones,
+    todosSatelites,
+    ventanas,
+    benchmarksPrepa,
+    benchmarksSatPorRegSexo
+  );
+
+  const salida = {} as Record<CodigoGenero, Record<RegionClave, ResultadoScoreDataROI['pilares']>>;
+  ([0, 1, 2] as CodigoGenero[]).forEach(sx => {
+    salida[sx] = {} as Record<RegionClave, ResultadoScoreDataROI['pilares']>;
+    REGIONES_ORDEN.forEach(reg => {
+      salida[sx][reg] = medias[sx][reg].pilaresMedios;
+    });
+  });
+
+  return salida;
+}
+
 export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise<CarreraDetallePayload | null> {
   'use cache';
   cacheLife('days');

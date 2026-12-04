@@ -36,6 +36,7 @@ import {
   clasificarTendenciaRealDinamica,
   calcularIndicadoresSatelite,
   obtenerCapExDinamico,
+  calcularCostoOcultoROI,
   calcularAniosRetornoDinamico,
   esCeldaSateliteValida,
   normalizarRegion,
@@ -68,7 +69,6 @@ import {
   SlidersHorizontal,
   Trophy,
   AlertTriangle,
-  Sparkles,
   Loader2,
   MapPin,
   Users,
@@ -241,6 +241,9 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
   const [hidratado, setHidratado] = useState(false);
 
   const [datosVersus, setDatosVersus] = useState<Record<string, CarreraVersusApiData>>({});
+  const [pilaresMediosPorRegSexo, setPilaresMediosPorRegSexo] = useState<
+    Record<number, Record<string, Record<ClavePilarDataROI, number>>> | null
+  >(null);
   const [cargando, setCargando] = useState(false);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -351,6 +354,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       .then(json => {
         if (cancelado) return;
         setDatosVersus(json.carreras || {});
+        setPilaresMediosPorRegSexo(json.pilaresMediosPorRegSexo || null);
         setCargando(false);
       })
       .catch(err => {
@@ -526,6 +530,13 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         Arraigo_Local_Pct: indSat.pctArraigoLocal
       });
 
+      const costoOcultoCalc = costoOcultoResumen
+        ? calcularCostoOcultoROI(costoOcultoResumen, 'estandar')
+        : null;
+      const costoEquipo = costoOcultoCalc
+        ? costoOcultoCalc.montoActivo
+        : obtenerCapExDinamico(cve, info?.capex_mxn).costoEquipo;
+
       const roiPublica = calcularAniosRetornoDinamico({
         sueldoCarrera: sueldoActivo,
         sueldoPrepa: prepaSalario,
@@ -533,6 +544,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         escenario: 'publica',
         semestres: info?.semestres_default,
         capexMxn: info?.capex_mxn,
+        costoOperativoMxn: costoEquipo,
         costosRoi: resumen.metaPipeline.costos_roi
       });
       const roiPrivada = calcularAniosRetornoDinamico({
@@ -542,9 +554,9 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         escenario: 'privada_media',
         semestres: info?.semestres_default,
         capexMxn: info?.capex_mxn,
+        costoOperativoMxn: costoEquipo,
         costosRoi: resumen.metaPipeline.costos_roi
       });
-      const costoEquipo = obtenerCapExDinamico(cve, info?.capex_mxn).costoEquipo;
 
       const sueldosPorRegion: Record<string, number | null> = {};
       const sueldosMacro = MACRO_REGIONES_5.map(reg => {
@@ -590,7 +602,12 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
           ? Number(Number(anuiesCelda.tasa_titulacion_pct).toFixed(1))
           : null;
 
-      const fmtK = (n: number) => `$${Math.round(n / 1000)}k`;
+      const fmtK = (n: number) => {
+        const abs = Math.abs(n || 0);
+        if (abs >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
+        if (abs >= 1000) return `$${Math.round(n / 1000)}k`;
+        return `$${Math.round(n || 0)}`;
+      };
       const costosOcultosEstandarTxt = costoOcultoResumen
         ? `${fmtK(costoOcultoResumen.total_estandar_min_mxn)}–${fmtK(costoOcultoResumen.total_estandar_max_mxn)}`
         : null;
@@ -617,7 +634,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         primaVsPrepaPct,
         roiPublica,
         roiPrivada,
-        roiPublicaTxt: roiPublica === null ? 'Sin retorno vs Prepa' : `${roiPublica} años`,
+        roiPublicaTxt: roiPublica === null ? 'Sin retorno vs. Prepa' : roiPublica === 1 ? '1 año' : `${roiPublica} años`,
         costoEquipo,
         indiceCargaOculta: costoOcultoResumen ? Math.round(Number(costoOcultoResumen.indice_carga_oculta)) : null,
         categoriaCargaOculta: costoOcultoResumen?.categoria_carga ?? null,
@@ -668,16 +685,36 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
   const datosBarrasRegionales = useMemo(() => {
     if (perfilesComparados.length < 2) return [];
     return MACRO_REGIONES_5.map(reg => {
-      const fila: Record<string, string | number> = {
+      const fila: Record<string, string | number | null> = {
         region: REGIONES_META[reg]?.corto || reg
       };
       perfilesComparados.forEach(p => {
-        const match = p.sueldosMacro.find(m => m.reg === reg);
-        fila[p.cve] = match?.sueldo ?? 0;
+        const val = p.sueldosPorRegion[reg];
+        fila[p.cve] = val && val > 0 ? val : null;
       });
       return fila;
     });
   }, [perfilesComparados]);
+
+  const regionesSinMuestraNota = useMemo(() => {
+    if (perfilesComparados.length < 2) return [] as { nombre: string; regiones: string[] }[];
+    return perfilesComparados
+      .map(p => ({
+        nombre: p.nombreCorto,
+        regiones: MACRO_REGIONES_5.filter(reg => !(p.sueldosPorRegion[reg] && p.sueldosPorRegion[reg]! > 0)).map(
+          reg => REGIONES_META[reg]?.corto || reg
+        )
+      }))
+      .filter(item => item.regiones.length > 0);
+  }, [perfilesComparados]);
+
+  const pilaresMediosActivos = useMemo(() => {
+    return (
+      pilaresMediosPorRegSexo?.[generoActivo]?.[regionActiva] ||
+      pilaresMediosPorRegSexo?.[0]?.nacional ||
+      null
+    );
+  }, [pilaresMediosPorRegSexo, generoActivo, regionActiva]);
 
   const urlCompartible = useMemo(() => {
     const qs = new URLSearchParams();
@@ -762,7 +799,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       'Índice Carga Oculta (0-100)',
       'Costos Ocultos Estándar',
       'Costos Ocultos Supervivencia',
-      'Riesgo IA IRIAM (%)',
+      'Riesgo frente a IA (%)',
       'Tipo Exposición IA',
       'Teletrabajo ENOE (%)',
       'Carga Hogar (h/sem)',
@@ -1033,7 +1070,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                             : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
                         }`}
                       >
-                        {sel ? '✓ ' : '+ '}
+                        {sel ? <Check className="w-3 h-3 inline mr-1" aria-hidden="true" /> : '+ '}
                         {formatearNombreCarreraEjecutivo(c, info?.nombre_carrera || c)}
                       </button>
                     );
@@ -1081,7 +1118,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         {/* Estado amigable 0 o 1 carrera */}
         {cvesSeleccionadas.length < 2 && (
           <section className="bg-white rounded-2xl border border-dashed border-blue-300 p-8 text-center space-y-3">
-            <Sparkles className="w-8 h-8 text-blue-600 mx-auto" />
+            <Scale className="w-8 h-8 text-blue-600 mx-auto" />
             <h2 className="text-lg font-black text-slate-900">
               {cvesSeleccionadas.length === 0
                 ? 'Selecciona entre 2 y 3 carreras para iniciar la comparativa'
@@ -1182,7 +1219,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
               ))}
             </section>
 
-            {/* Gráfico Lollipop Horizontal de 6 Pilares (Daltonismo seguro, SIN RadarChart) */}
+            {/* Gráfico de 6 Pilares con carriles separados + promedio regional */}
             <section className="print-avoid-break bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
@@ -1190,7 +1227,20 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                     Desempeño en los 6 Pilares DataROI (0–100)
                   </h2>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    Comparación lineal directa (círculo azul, cuadrado carmín, diamante naranja) en {REGIONES_META[regionActiva].corto}.
+                    {(() => {
+                      const formas = perfilesComparados.map(p =>
+                        p.paleta.forma === 'circle'
+                          ? `${p.nombreCorto} (círculo azul)`
+                          : p.paleta.forma === 'square'
+                            ? `${p.nombreCorto} (cuadrado carmín)`
+                            : `${p.nombreCorto} (diamante naranja)`
+                      );
+                      const lista =
+                        formas.length <= 1
+                          ? formas[0] || ''
+                          : `${formas.slice(0, -1).join(', ')} y ${formas[formas.length - 1]}`;
+                      return `Comparación directa de ${lista} frente a la marca vertical de promedio en ${REGIONES_META[regionActiva].corto}.`;
+                    })()}
                   </p>
                 </div>
 
@@ -1201,6 +1251,12 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                       <span>{p.nombreCorto}</span>
                     </span>
                   ))}
+                  {pilaresMediosActivos && (
+                    <span className="inline-flex items-center gap-1.5 text-slate-700 pl-2 border-l border-slate-200">
+                      <span className="w-0.5 h-3.5 bg-slate-800 inline-block" aria-hidden="true" />
+                      <span>Promedio {REGIONES_META[regionActiva].corto}</span>
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1215,7 +1271,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                   </p>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-3.5">
                   {PILARES_DATAROI_DEF.map(pilar => {
                     const puntos = perfilesComparados.map(p => ({
                       cve: p.cve,
@@ -1224,71 +1280,97 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                       sinMuestra: p.sinMuestraContexto,
                       valor: Math.max(0, Math.min(100, Math.round(p.pilares[pilar.key as ClavePilarDataROI] ?? 0)))
                     }));
-                    const maxVal = Math.max(...puntos.filter(x => !x.sinMuestra).map(x => x.valor), 0);
+                    const mediaPilarRaw = pilaresMediosActivos?.[pilar.key as ClavePilarDataROI];
+                    const mediaPilar =
+                      typeof mediaPilarRaw === 'number' && Number.isFinite(mediaPilarRaw)
+                        ? Math.max(0, Math.min(100, Math.round(mediaPilarRaw)))
+                        : null;
 
                     return (
-                      <div key={pilar.key} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 space-y-2.5">
+                      <div key={pilar.key} className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs sm:text-sm font-black text-slate-900">{pilar.label}</span>
                             <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
                               Peso {pilar.pesoPct}%
                             </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 text-xs font-black">
-                            {puntos.map(pt => (
-                              <span
-                                key={pt.cve}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200"
-                              >
-                                <MarkerSvg forma={pt.paleta.forma} color={pt.paleta.hex} size={11} />
-                                <span>{pt.sinMuestra ? 'Sin muestra' : `${pt.valor}/100`}</span>
+                            {mediaPilar !== null && (
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-800">
+                                Promedio regional: {mediaPilar}/100
                               </span>
-                            ))}
+                            )}
                           </div>
                         </div>
 
-                        <div className="relative h-9 flex items-center">
-                          <div className="w-full h-2 rounded-full bg-slate-200 relative overflow-visible">
+                        <div className="space-y-2">
+                          {puntos.map(pt => (
                             <div
-                              className="h-2 rounded-full bg-slate-400/50 transition-all"
-                              style={{ width: `${maxVal}%` }}
-                            />
-                            {[0, 25, 50, 75, 100].map(tick => (
-                              <div
-                                key={tick}
-                                className="absolute top-0 bottom-0 w-px bg-slate-300/80"
-                                style={{ left: `${tick}%` }}
-                              />
-                            ))}
-                            {puntos.map((pt, idx) =>
-                              pt.sinMuestra ? null : (
-                                <div
-                                  key={pt.cve}
-                                  title={`${pt.nombre}: ${pt.valor}/100`}
-                                  className="absolute -translate-x-1/2 -translate-y-1/2 transition-all"
-                                  style={{
-                                    left: `${pt.valor}%`,
-                                    top: idx === 0 ? '0px' : idx === 1 ? '4px' : '8px',
-                                    zIndex: 10 + idx
-                                  }}
-                                >
-                                  <MarkerSvg forma={pt.paleta.forma} color={pt.paleta.hex} size={15} />
+                              key={pt.cve}
+                              className="grid grid-cols-[96px_1fr_54px] sm:grid-cols-[156px_1fr_62px] items-center gap-2.5"
+                            >
+                              <span className="text-[11px] font-bold text-slate-700 truncate" title={pt.nombre}>
+                                {pt.nombre}
+                              </span>
+
+                              {pt.sinMuestra ? (
+                                <div className="h-5 flex items-center text-[11px] font-semibold text-amber-800">
+                                  Sin muestra directa en región
                                 </div>
-                              )
-                            )}
-                          </div>
+                              ) : (
+                                <div className="relative h-5 flex items-center px-1.5">
+                                  <div className="w-full h-2.5 rounded-full bg-slate-200/90 relative overflow-visible">
+                                    <div
+                                      className="h-2.5 rounded-full transition-all"
+                                      style={{
+                                        width: `${pt.valor}%`,
+                                        backgroundColor: pt.paleta.hex,
+                                        opacity: 0.35
+                                      }}
+                                    />
+                                    {[25, 50, 75].map(tick => (
+                                      <div
+                                        key={tick}
+                                        className="absolute top-0 bottom-0 w-px bg-slate-300/90"
+                                        style={{ left: `${tick}%` }}
+                                      />
+                                    ))}
+                                    {mediaPilar !== null && (
+                                      <div
+                                        title={`Promedio regional: ${mediaPilar}/100`}
+                                        className="absolute -top-1.5 -bottom-1.5 w-[2px] bg-slate-800 z-10 pointer-events-none"
+                                        style={{ left: `${mediaPilar}%` }}
+                                      />
+                                    )}
+                                    <div
+                                      title={`${pt.nombre}: ${pt.valor}/100`}
+                                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 transition-all"
+                                      style={{ left: `${pt.valor}%` }}
+                                    >
+                                      <MarkerSvg forma={pt.paleta.forma} color={pt.paleta.hex} size={13} />
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+
+                              <span className="text-xs font-black text-slate-900 text-right tabular-nums">
+                                {pt.sinMuestra ? 'N/D' : `${pt.valor}/100`}
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     );
                   })}
-                  <div className="flex justify-between text-[11px] font-mono text-slate-600 px-1">
-                    <span>0</span>
-                    <span>25</span>
-                    <span>50</span>
-                    <span>75</span>
-                    <span>100</span>
+                  <div className="grid grid-cols-[96px_1fr_54px] sm:grid-cols-[156px_1fr_62px] gap-2.5 px-3.5">
+                    <span />
+                    <div className="flex justify-between text-[11px] font-mono text-slate-600 px-1.5">
+                      <span>0</span>
+                      <span>25</span>
+                      <span>50</span>
+                      <span>75</span>
+                      <span>100</span>
+                    </div>
+                    <span />
                   </div>
                 </div>
               )}
@@ -1317,6 +1399,9 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                       formatter={(value: unknown, name: unknown) => {
                         const cve = String(name);
                         const match = perfilesComparados.find(p => p.cve === cve);
+                        if (value === null || value === undefined || value === '') {
+                          return ['Sin muestra directa', match?.nombreCorto || cve];
+                        }
                         return [formatoMoneda(Number(value) || 0), match?.nombreCorto || cve];
                       }}
                     />
@@ -1338,6 +1423,15 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+              {regionesSinMuestraNota.length > 0 && (
+                <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 leading-snug">
+                  <strong>Nota sobre cobertura regional:</strong>{' '}
+                  {regionesSinMuestraNota
+                    .map(item => `${item.nombre} sin muestra directa en ${item.regiones.join(', ')}`)
+                    .join(' · ')}
+                  .
+                </p>
+              )}
             </section>
 
             {/* Tabla comparativa de ganadores */}
@@ -1405,7 +1499,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                         mayorMejor: true
                       },
                       {
-                        label: 'Formalidad Oficial INEGI (100 - TIL1)',
+                        label: 'Formalidad Oficial INEGI',
                         vals: perfilesComparados.map(p => p.formalidadPct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.formalidadPct.toFixed(1)}%`,
                         mayorMejor: true
@@ -1440,7 +1534,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                         mayorMejor: false
                       },
                       {
-                        label: 'Tipo de Exposición IA (IRIAM México)',
+                        label: 'Exposición frente a IA en México',
                         vals: perfilesComparados.map(p => p.riesgoIA) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => {
                           const etiq =
@@ -1449,7 +1543,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                               : p.tipoExposicionIA === 'automatizacion'
                                 ? 'Automatización'
                                 : 'Aumentación';
-                          return `${etiq} (IRIAM ${p.riesgoIA}/100)`;
+                          return `${etiq} (${p.riesgoIA}/100 riesgo)`;
                         },
                         mayorMejor: false
                       },

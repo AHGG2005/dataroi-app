@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Subir Nuevo Corte ENOE/ANUIES — Administración',
+  title: 'Subir Nuevo Corte ENOE/ANUIES | Administración',
   robots: {
     index: false,
     follow: false
