@@ -2136,7 +2136,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       <div className={`print-avoid-break bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white rounded-3xl border border-slate-800 border-t-4 ${semaforoScoreActual.topBorderClass || 'border-t-emerald-500'} shadow-lg p-6 md:p-7`}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
 
-          <div className="lg:col-span-5 flex flex-col justify-between gap-3">
+          <div className="lg:col-span-5 flex flex-col justify-center gap-3">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-slate-800/95 text-slate-100 border border-slate-600/80 font-mono">
@@ -2144,10 +2144,6 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 </span>
                 <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40">
                   Corte {metaPipeline.etiqueta_corte}
-                </span>
-                <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1 ${capex.badgeDark}`}>
-                  {capex.etiquetaLarga}
-                  <MicroAyuda termino="capex" tone="dark" />
                 </span>
                 <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1 ${
                   riesgoIA <= 40
@@ -2218,10 +2214,6 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 </div>
               </div>
             </div>
-
-            <p className="text-xs text-slate-300 pt-3 border-t border-slate-800 leading-relaxed">
-              {capex.detalle}
-            </p>
           </div>
 
           <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -3039,22 +3031,27 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       { titulo: 'Materiales e Instrumental', items: splitListaPipe(costoOculto.req_materiales_instrumental), fallback: 'Bibliografía y materiales estándar.', colorTitulo: 'text-slate-800' },
                       { titulo: 'Uniformes y Bioseguridad', items: splitListaPipe(costoOculto.req_uniformes_epp_bioseguridad), fallback: 'No requiere equipo de protección específico.', colorTitulo: 'text-slate-800' },
                       { titulo: 'Prácticas y Salidas de Campo', items: splitListaPipe(costoOculto.req_practicas_salidas_otros), fallback: 'Sin gastos extraordinarios de campo.', colorTitulo: 'text-slate-800' }
-                    ]).map(bloque => (
-                      <div key={bloque.titulo} className="bg-white p-3 rounded-xl border border-slate-200/80">
-                        <span className={`text-[11px] font-black uppercase tracking-wider block mb-1.5 ${bloque.colorTitulo}`}>
-                          {bloque.titulo}
-                        </span>
-                        {bloque.items.length > 0 ? (
-                          <ul className="list-disc pl-4 space-y-1.5 text-slate-700 leading-snug">
-                            {bloque.items.map((item, idx) => (
-                              <li key={idx}>{item}</li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="text-slate-700 leading-snug">{bloque.fallback}</p>
-                        )}
-                      </div>
-                    ))}
+                    ]).map(bloque => {
+                      const esNoAplica = bloque.items.length === 1 && /^No requiere\b/i.test(bloque.items[0]);
+                      return (
+                        <div key={bloque.titulo} className="bg-white p-3 rounded-xl border border-slate-200/80">
+                          <span className={`text-[11px] font-black uppercase tracking-wider block mb-1.5 ${bloque.colorTitulo}`}>
+                            {bloque.titulo}
+                          </span>
+                          {bloque.items.length === 0 ? (
+                            <p className="text-slate-500 leading-snug">{bloque.fallback}</p>
+                          ) : esNoAplica ? (
+                            <p className="text-slate-500 leading-snug">{bloque.items[0]}</p>
+                          ) : (
+                            <ul className="list-disc pl-4 space-y-1.5 text-slate-700 leading-snug">
+                              {bloque.items.map((item, idx) => (
+                                <li key={idx}>{item}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -3075,7 +3072,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               <div className="pt-2.5 border-t border-slate-100 flex items-start gap-1.5 text-[11px] text-slate-600 leading-snug">
                 <Info className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
-                  <strong className="text-slate-700">Nota de transparencia:</strong> Reconstrucción empírica de precios y tarifas vigentes en México (2026) orientada al presupuesto estudiantil, distinta de los microdatos oficiales ENOE (INEGI) y ANUIES.
+                  <strong className="text-slate-700">Nota de transparencia:</strong> Estimación de precios y tarifas vigentes en México (2026) aparte de los microdatos oficiales ENOE (INEGI) y ANUIES. Excluye colegiatura, renta, transporte diario y útiles escolares comunes (libretas o plumas), y el equipamiento exacto cambia según cada universidad y sede de prácticas.
                 </span>
               </div>
             </>

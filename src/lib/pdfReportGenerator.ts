@@ -1012,10 +1012,10 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     p3.text(`${d.nombre_carrera} (CVE: ${d.cve_carrera}) · Costos Ocultos en México (2026) y Riesgo frente a IA`, 36, 25, 10.6, true, C_WHITE);
     p3.text(`Región Activa: ${d.regionNombre} (${d.perfilEtiqueta})`, 36, 40, 8, false, [0.75, 0.82, 0.92]);
 
-    const Y_MAX_P3 = 550;
+    const Y_MAX_P3 = 546;
 
     // Columna Izquierda (Costos Ocultos)
-    p3.roundedRect(24, 64, 486, 498, 10, C_WHITE, C_BORDER);
+    p3.roundedRect(24, 64, 486, 492, 10, C_WHITE, C_BORDER);
     p3.text('RADIOGRAFÍA DE COSTOS OCULTOS EN MÉXICO (2026)', 36, 74, 8.9, true, C_DARK);
     p3.text('Equipo, software, materiales, uniformes y prácticas fuera de la colegiatura.', 36, 86, 6.9, false, C_SLATE);
 
@@ -1099,11 +1099,12 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
         colTit: C_DARK
       }
     ].map(c => {
+      const esNoAplica = c.items.length === 0 || (c.items.length === 1 && /^No requiere\b/i.test(c.items[0]));
       const lista = c.items.length > 0 ? c.items : [c.fallback];
-      const wrappedItems = lista.map(it => wrapTextByChars(it, 60));
+      const wrappedItems = lista.map(it => wrapTextByChars(it, esNoAplica ? 64 : 60));
       const totalLines = wrappedItems.reduce((acc, lines) => acc + lines.length, 0);
       const h = 21 + totalLines * 8.1 + Math.max(0, wrappedItems.length - 1) * 1.8 + 4;
-      return { ...c, wrappedItems, h };
+      return { ...c, esNoAplica, wrappedItems, h };
     });
 
     let yReqRow = 159;
@@ -1119,9 +1120,13 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
         p3.text(caja.titulo, x + 7, yReqRow + 5.5, 6.4, true, caja.colTit);
         let yIt = yReqRow + 17;
         caja.wrappedItems.forEach(lines => {
-          p3.circle(x + 9.5, yIt + 2.8, 1.3, C_BLUE);
+          if (!caja.esNoAplica) {
+            p3.circle(x + 9.5, yIt + 2.8, 1.3, C_BLUE);
+          }
+          const textX = caja.esNoAplica ? x + 7 : x + 14;
+          const textCol = caja.esNoAplica ? C_SLATE : C_DARK;
           lines.forEach(ln => {
-            p3.text(ln, x + 14, yIt, 6.5, false, C_DARK);
+            p3.text(ln, textX, yIt, 6.5, false, textCol);
             yIt += 8.1;
           });
           yIt += 1.8;
@@ -1157,7 +1162,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     });
 
     // Columna Derecha (Riesgo frente a IA en México)
-    p3.roundedRect(520, 64, 298, 498, 10, C_WHITE, C_BORDER);
+    p3.roundedRect(520, 64, 298, 492, 10, C_WHITE, C_BORDER);
     p3.text('RIESGO FRENTE A IA EN MÉXICO', 532, 74, 8.9, true, C_DARK);
     p3.text('Evaluado con 7 factores del mercado laboral mexicano.', 532, 86, 6.9, false, C_SLATE);
 
@@ -1205,14 +1210,13 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
       p3.text(ln, 532, yFootIA + 6 + li * 8.2, 6.3, false, C_SLATE);
     });
 
-    p3.text(
-      'Nota de transparencia: Reconstrucción empírica de precios y tarifas vigentes en México (2026) orientada al presupuesto estudiantil, distinta de los microdatos oficiales ENOE (INEGI) y ANUIES.',
-      24,
-      574,
-      6.6,
-      false,
-      C_SLATE
+    const notaTransparenciaLines = wrapTextByChars(
+      'Nota de transparencia: Estimación de precios y tarifas vigentes en México (2026) aparte de los microdatos oficiales ENOE (INEGI) y ANUIES. Excluye colegiatura, renta, transporte diario y útiles escolares comunes (libretas o plumas), y el equipamiento exacto cambia según cada universidad y sede de prácticas.',
+      215
     );
+    notaTransparenciaLines.slice(0, 2).forEach((ln, li) => {
+      p3.text(ln, 24, 564 + li * 8.2, 6.3, false, C_SLATE);
+    });
 
     if (overflowReparto.length > 0 || overflowIA.length > 0) {
       const p4 = new VectorPageCanvas();
