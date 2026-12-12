@@ -574,8 +574,9 @@ function LaboratorioContenido() {
 
   const textoPendienteOLS = useMemo(() => {
     const deltaY = regresionOLS.slope * metaEjeX.pasoInterpretacion;
-    const signo = deltaY >= 0 ? '+' : '-';
     const magnitudY = formatearValorVariable(Math.abs(deltaY), metaEjeY.unidad);
+    const esCeroRedondeado = /^[$]?0(\.0+)?[%a-zA-Z\s]*$/.test(magnitudY);
+    const signo = esCeroRedondeado ? '+' : deltaY >= 0 ? '+' : '-';
     const pasoXTexto =
       metaEjeX.unidad === 'MXN'
         ? `+$${metaEjeX.pasoInterpretacion.toLocaleString('es-MX')}`
@@ -1359,8 +1360,8 @@ function LaboratorioContenido() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-64">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 w-full lg:w-auto">
+            <div className="relative w-full sm:w-64 min-w-0">
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 type="search"
@@ -1381,7 +1382,7 @@ function LaboratorioContenido() {
                 const meta = CATALOGO_VARIABLES_CRUDAS.find(v => v.id === nuevaId);
                 if (meta) setOrdenDesc(meta.mejorAlto);
               }}
-              className="min-h-[36px] bg-slate-900 text-white rounded-xl px-3.5 py-2 text-xs font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full sm:w-auto max-w-full min-w-0 min-h-[36px] bg-slate-900 text-white rounded-xl px-3.5 py-2 text-xs font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {GRUPOS_VARIABLES_META.map(g => (
                 <optgroup key={g.id} label={g.label}>
@@ -1616,8 +1617,8 @@ function LaboratorioContenido() {
       </div>
 
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1 ({metaPipeline.etiqueta_corte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: <code className="text-slate-700">{ventanas.cierreTexto}</code>. <strong>Formalidad Oficial INEGI</strong> corresponde a <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>). <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio. <strong>Admisión, Titulación y Matrícula Pública</strong> provienen de ANUIES. El índice de <strong>Riesgo frente a IA en México</strong> y el <strong>Índice de Carga Oculta (2026)</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
+        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1.3 ({metaPipeline.etiqueta_corte}):</strong>{' '}
+        Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: {ventanas.cierreTexto}. <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio. <strong>Admisión, Titulación y Matrícula Pública</strong> provienen de ANUIES. El índice de <strong>Riesgo frente a IA en México</strong> y el <strong>Índice de Carga Oculta (2026)</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
       </footer>
 
     </div>

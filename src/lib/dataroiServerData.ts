@@ -27,6 +27,7 @@ import {
   clasificarTendenciaRealDinamica,
   calcularIndicadoresSatelite,
   obtenerCapExDinamico,
+  calcularCostoOcultoROI,
   calcularAniosRetornoDinamico,
   esCeldaSateliteValida,
   normalizarRegion,
@@ -248,6 +249,12 @@ export async function getCatalogoYMetaCacheado(): Promise<{
 
   if (!carreras || carreras.length === 0) {
     throw new Error('dim_carreras devolvió 0 filas; se aborta para no envenenar caché.');
+  }
+  if (!prepaRows || prepaRows.length === 0) {
+    throw new Error('benchmarks_prepa devolvió 0 filas; se aborta para no envenenar caché.');
+  }
+  if (!satPrepaRows || satPrepaRows.length === 0) {
+    throw new Error('satelites_prepa devolvió 0 filas; se aborta para no envenenar caché.');
   }
 
   return { carreras, metaPipeline, prepaRows, satPrepaRows };
@@ -747,28 +754,28 @@ export async function getDirectorioNacionalCacheado(): Promise<{
     });
 
     const capexObj = obtenerCapExDinamico(cve, carrera.capex_mxn);
-    const roiPub =
-      calcularAniosRetornoDinamico({
-        sueldoCarrera: sueldoMensual,
-        sueldoPrepa: sueldoPrepaNac,
-        cve,
-        escenario: 'publica',
-        semestres: carrera.semestres_default,
-        capexMxn: carrera.capex_mxn,
-        costosRoi: metaPipeline.costos_roi
-      }) ?? 99.9;
-    const roiPriv =
-      calcularAniosRetornoDinamico({
-        sueldoCarrera: sueldoMensual,
-        sueldoPrepa: sueldoPrepaNac,
-        cve,
-        escenario: 'privada_media',
-        semestres: carrera.semestres_default,
-        capexMxn: carrera.capex_mxn,
-        costosRoi: metaPipeline.costos_roi
-      }) ?? 99.9;
-
     const costoOc = mapaCostosOcultos.get(cve);
+    const costoOperativoMxn = costoOc ? calcularCostoOcultoROI(costoOc, 'estandar').montoActivo : null;
+    const roiPub = calcularAniosRetornoDinamico({
+      sueldoCarrera: sueldoMensual,
+      sueldoPrepa: sueldoPrepaNac,
+      cve,
+      escenario: 'publica',
+      semestres: carrera.semestres_default,
+      capexMxn: carrera.capex_mxn,
+      costoOperativoMxn,
+      costosRoi: metaPipeline.costos_roi
+    });
+    const roiPriv = calcularAniosRetornoDinamico({
+      sueldoCarrera: sueldoMensual,
+      sueldoPrepa: sueldoPrepaNac,
+      cve,
+      escenario: 'privada_media',
+      semestres: carrera.semestres_default,
+      capexMxn: carrera.capex_mxn,
+      costoOperativoMxn,
+      costosRoi: metaPipeline.costos_roi
+    });
 
     directorio.push({
       cve_carrera: cve,
@@ -790,7 +797,7 @@ export async function getDirectorioNacionalCacheado(): Promise<{
       score_dataroi: evalScore.score,
       pea_activa: peaActiva,
       n_encuestados: numSeguro(sat.n_encuestados_reales, 0),
-      costo_capex: capexObj.costoEquipo,
+      costo_capex: costoOperativoMxn ?? capexObj.costoEquipo,
       roi_publica_anios: roiPub,
       roi_privada_anios: roiPriv,
       sector_lider: obtenerSectorLider(sat),
@@ -821,11 +828,17 @@ export async function getDescubridorDatosCacheado(): Promise<{
   cacheLife('days');
   cacheTag('dataroi-datos');
 
-  const [{ carreras, metaPipeline, prepaRows, satPrepaRows }, todosSatelites, todasSeries] = await Promise.all([
+  const [{ carreras, metaPipeline, prepaRows, satPrepaRows }, todosSatelites, todasSeries, todosCostosOcultos] = await Promise.all([
     getCatalogoYMetaCacheado(),
     getSatelitesTodosCacheado(),
-    getPrediccionesRealesTodasCacheado()
+    getPrediccionesRealesTodasCacheado(),
+    getCostosOcultosTodosCacheado()
   ]);
+
+  const mapaCostoOperativoEstandar = new Map<string, number>();
+  todosCostosOcultos.forEach(c => {
+    mapaCostoOperativoEstandar.set(padCve(c.cve_carrera), calcularCostoOcultoROI(c, 'estandar').montoActivo);
+  });
 
   const ventanas = calcularVentanasTemporales(
     todasSeries.map(r => Number(r.anio)),
@@ -993,6 +1006,7 @@ export async function getDescubridorDatosCacheado(): Promise<{
       nombre_oficial_inegi: c.nombre_carrera,
       semestres_default: c.semestres_default ?? (cve === '091100' ? 12 : 9),
       capex_mxn: c.capex_mxn ?? null,
+      costo_operativo_estandar_mxn: mapaCostoOperativoEstandar.get(cve) ?? null,
       tendencia_salarial: tendenciaNac.etiqueta,
       tendencia_codigo: tendenciaNac.codigo,
       cambio_real_pct: tendenciaNac.cambioRealPct,
@@ -1282,46 +1296,53 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
               ? Number(r.pct_formalidad_inegi)
               : formComp;
             const oit = (Math.min(c, af) * 0.70 + c * 0.30) * (1 - pl / 200);
-            return Math.min(oit, formComp, formOfic);
+            return Number(Math.min(oit, formComp, formOfic).toFixed(1));
           },
-          tasaOit,
+          Number(tasaOit.toFixed(1)),
           true
         ),
         formalidad: calcLugar(
           r =>
-            r.pct_formalidad_inegi != null && Number.isFinite(Number(r.pct_formalidad_inegi))
-              ? Number(r.pct_formalidad_inegi)
-              : numSeguro(r.pct_contrato, 0) * 0.45 + numSeguro(r.pct_aguinaldo, 0) * 0.30 + numSeguro(r.pct_afore, 0) * 0.25,
-          tasaForm,
+            Number(
+              (
+                r.pct_formalidad_inegi != null && Number.isFinite(Number(r.pct_formalidad_inegi))
+                  ? Number(r.pct_formalidad_inegi)
+                  : numSeguro(r.pct_contrato, 0) * 0.45 + numSeguro(r.pct_aguinaldo, 0) * 0.30 + numSeguro(r.pct_afore, 0) * 0.25
+              ).toFixed(1)
+            ),
+          Number(tasaForm.toFixed(1)),
           true
         ),
-        pct_pyme: calcLugar(r => numSeguro(r.pct_pyme, 0), pPyme, true),
-        pct_micro: calcLugar(r => numSeguro(r.pct_micro, 0), pMicro, true),
-        pct_corp: calcLugar(r => numSeguro(r.pct_corp, 0), pCorp, true),
-        pct_gobierno: calcLugar(r => numSeguro(r.pct_gobierno, 0), pGob, true),
-        pct_contrato: calcLugar(r => numSeguro(r.pct_contrato, 0), pCont, true),
-        pct_aguinaldo: calcLugar(r => numSeguro(r.pct_aguinaldo, 0), pAgui, true),
-        pct_afore: calcLugar(r => numSeguro(r.pct_afore, 0), pAfor, true),
-        pct_materno: calcLugar(r => numSeguro(r.pct_materno, 0), pMat, true),
-        pct_sindicato: calcLugar(r => numSeguro(r.pct_sindicato, 0), pSind, true),
-        pct_sgmm: calcLugar(r => numSeguro(r.pct_sgmm, 0), pSgmm, true),
-        indice_privilegio: calcLugar(r => numSeguro(r.indice_privilegio, 2.8), estAct, false),
-        pct_nepotismo: calcLugar(r => numSeguro(r.pct_nepotismo, 37), nepAct, false),
-        pct_pluriempleo: calcLugar(r => numSeguro(r.pct_pluriempleo, 5), pPlur, false),
-        pct_desarraigo: calcLugar(r => numSeguro(r.pct_desarraigo, 2.5), pDesa, false),
+        pct_pyme: calcLugar(r => Number(numSeguro(r.pct_pyme, 0).toFixed(1)), Number(pPyme.toFixed(1)), true),
+        pct_micro: calcLugar(r => Number(numSeguro(r.pct_micro, 0).toFixed(1)), Number(pMicro.toFixed(1)), true),
+        pct_corp: calcLugar(r => Number(numSeguro(r.pct_corp, 0).toFixed(1)), Number(pCorp.toFixed(1)), true),
+        pct_gobierno: calcLugar(r => Number(numSeguro(r.pct_gobierno, 0).toFixed(1)), Number(pGob.toFixed(1)), true),
+        pct_contrato: calcLugar(r => Number(numSeguro(r.pct_contrato, 0).toFixed(1)), Number(pCont.toFixed(1)), true),
+        pct_aguinaldo: calcLugar(r => Number(numSeguro(r.pct_aguinaldo, 0).toFixed(1)), Number(pAgui.toFixed(1)), true),
+        pct_afore: calcLugar(r => Number(numSeguro(r.pct_afore, 0).toFixed(1)), Number(pAfor.toFixed(1)), true),
+        pct_materno: calcLugar(r => Number(numSeguro(r.pct_materno, 0).toFixed(1)), Number(pMat.toFixed(1)), true),
+        pct_sindicato: calcLugar(r => Number(numSeguro(r.pct_sindicato, 0).toFixed(1)), Number(pSind.toFixed(1)), true),
+        pct_sgmm: calcLugar(r => Number(numSeguro(r.pct_sgmm, 0).toFixed(1)), Number(pSgmm.toFixed(1)), true),
+        indice_privilegio: calcLugar(r => Number(numSeguro(r.indice_privilegio, 2.8).toFixed(2)), Number(estAct.toFixed(2)), false),
+        pct_nepotismo: calcLugar(r => Number(numSeguro(r.pct_nepotismo, 37).toFixed(1)), Number(nepAct.toFixed(1)), false),
+        pct_pluriempleo: calcLugar(r => Number(numSeguro(r.pct_pluriempleo, 5).toFixed(1)), Number(pPlur.toFixed(1)), false),
+        pct_desarraigo: calcLugar(r => Number(numSeguro(r.pct_desarraigo, 2.5).toFixed(1)), Number(pDesa.toFixed(1)), false),
         hrs_hogar: calcLugar(
           r =>
-            sx === 1
-              ? numSeguro(r.hrs_doble_jornada_hombres, 12.4)
-              : sx === 2
-                ? numSeguro(r.hrs_doble_jornada_mujeres, 12.4)
-                : (numSeguro(r.hrs_doble_jornada_hombres, 9.6) + numSeguro(r.hrs_doble_jornada_mujeres, 15.2)) / 2,
-          hrsAct,
+            Number(
+              (sx === 1
+                ? numSeguro(r.hrs_doble_jornada_hombres, 12.4)
+                : sx === 2
+                  ? numSeguro(r.hrs_doble_jornada_mujeres, 12.4)
+                  : (numSeguro(r.hrs_doble_jornada_hombres, 9.6) + numSeguro(r.hrs_doble_jornada_mujeres, 15.2)) / 2
+              ).toFixed(1)
+            ),
+          Number(hrsAct.toFixed(1)),
           false
         ),
-        pct_home_office: calcLugar(r => numSeguro(r.pct_home_office, 0), pHo, true),
-        pct_medio_tiempo: calcLugar(r => numSeguro(r.pct_medio_tiempo, 14), pMed, false),
-        riesgo_ia_score: calcLugar(r => numSeguro(r.riesgo_ia_score, 40), riesgoIA, false)
+        pct_home_office: calcLugar(r => Number(numSeguro(r.pct_home_office, 0).toFixed(1)), Number(pHo.toFixed(1)), true),
+        pct_medio_tiempo: calcLugar(r => Number(numSeguro(r.pct_medio_tiempo, 14).toFixed(1)), Number(pMed.toFixed(1)), false),
+        riesgo_ia_score: calcLugar(r => Math.round(numSeguro(r.riesgo_ia_score, 40)), Math.round(riesgoIA), false)
       };
     });
   });

@@ -38,7 +38,7 @@ export const GLOSARIO_MICRO_AYUDA = {
   },
   formalidad: {
     titulo: 'Formalidad Oficial INEGI',
-    texto: 'Tasa oficial de formalidad laboral del INEGI que incluye subordinados con prestaciones e independientes registrados (criterio emp_ppal == 2, equivalente a 100 menos TIL1).'
+    texto: 'Tasa oficial de formalidad laboral del INEGI que incluye a personas con prestaciones patronales y a independientes registrados en la actividad económica.'
   },
   canasta_basica: {
     titulo: 'Canastas Básicas Urbanas (INEGI)',
@@ -46,7 +46,7 @@ export const GLOSARIO_MICRO_AYUDA = {
   },
   costos_ocultos: {
     titulo: 'Costos Ocultos Operativos (2026)',
-    texto: 'Gastos reales fuera de colegiatura y titulación (equipo, software, instrumental, uniformes y prácticas). Estándar asume equipo nuevo y compras regulares. Modo Supervivencia reduce el gasto con equipo usado o reacondicionado, software libre, préstamos escolares y compras en grupo.'
+    texto: 'Gastos reales fuera de colegiatura y titulación (equipo, software, instrumental, uniformes y prácticas). Estándar considera equipo nuevo y compras regulares. Modo Supervivencia reduce el gasto con equipo usado o reacondicionado, software libre, préstamos escolares y compras en grupo.'
   },
   iriam: {
     titulo: 'Riesgo frente a IA en México',
@@ -163,7 +163,7 @@ export default function MicroAyuda({
       : 'text-slate-600 bg-white border-slate-300 group-hover:text-blue-700 group-hover:border-blue-500';
 
   return (
-    <span ref={rootRef} className={`relative inline-flex items-center align-middle ${className}`}>
+    <span ref={rootRef} className={`no-print relative inline-flex items-center align-middle ${className}`}>
       <button
         ref={triggerRef}
         type="button"
@@ -189,47 +189,58 @@ export default function MicroAyuda({
       </button>
 
       {abierto && (
-        <span
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label={entry.titulo}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-          className={`fixed inset-x-4 bottom-4 z-[70] sm:absolute sm:inset-x-auto ${
-            placement === 'top'
-              ? 'sm:bottom-full sm:mb-2 sm:top-auto sm:mt-0'
-              : 'sm:bottom-auto sm:top-full sm:mt-2'
-          } ${
-            align === 'left'
-              ? 'sm:left-0 sm:translate-x-0'
-              : align === 'right'
-                ? 'sm:right-0 sm:left-auto sm:translate-x-0'
-                : 'sm:left-1/2 sm:-translate-x-1/2'
-          } sm:w-72 rounded-xl bg-slate-900 text-white p-3.5 shadow-2xl border border-slate-700 text-left whitespace-normal`}
-        >
-          <span className="flex items-start justify-between gap-2 mb-1.5">
-            <strong className="text-xs font-black text-blue-300 leading-tight">{entry.titulo}</strong>
-            <button
-              ref={closeBtnRef}
-              type="button"
-              aria-label="Cerrar ayuda"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                cerrarYDevolverFoco();
-              }}
-              className="inline-flex items-center justify-center min-w-[28px] min-h-[28px] -m-1 p-1 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
+        <>
+          <span
+            aria-hidden="true"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              cerrarYDevolverFoco();
+            }}
+            className="fixed inset-0 bg-slate-950/35 z-[65] sm:hidden"
+          />
+          <span
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={entry.titulo}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            className={`fixed inset-x-4 top-1/2 -translate-y-1/2 z-[70] sm:absolute sm:inset-x-auto sm:translate-y-0 ${
+              placement === 'top'
+                ? 'sm:bottom-full sm:mb-2 sm:top-auto sm:mt-0'
+                : 'sm:bottom-auto sm:top-full sm:mt-2'
+            } ${
+              align === 'left'
+                ? 'sm:left-0 sm:translate-x-0'
+                : align === 'right'
+                  ? 'sm:right-0 sm:left-auto sm:translate-x-0'
+                  : 'sm:left-1/2 sm:-translate-x-1/2'
+            } sm:w-72 rounded-xl bg-slate-900 text-white p-3.5 shadow-2xl border border-slate-700 text-left whitespace-normal`}
+          >
+            <span className="flex items-start justify-between gap-2 mb-1.5">
+              <strong className="text-xs font-black text-blue-300 leading-tight">{entry.titulo}</strong>
+              <button
+                ref={closeBtnRef}
+                type="button"
+                aria-label="Cerrar ayuda"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  cerrarYDevolverFoco();
+                }}
+                className="inline-flex items-center justify-center min-w-[28px] min-h-[28px] -m-1 p-1 rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </span>
+            <span className="block text-[11.5px] font-normal text-slate-100 leading-snug">
+              {entry.texto}
+            </span>
           </span>
-          <span className="block text-[11.5px] font-normal text-slate-100 leading-snug">
-            {entry.texto}
-          </span>
-        </span>
+        </>
       )}
     </span>
   );

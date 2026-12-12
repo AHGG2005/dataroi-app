@@ -138,12 +138,14 @@ export async function generateMetadata({
       url: `/carrera/${cvePad}`,
       type: 'article',
       locale: 'es_MX',
-      siteName: 'DataROI México'
+      siteName: 'DataROI México',
+      images: ['/opengraph-image']
     },
     twitter: {
       card: 'summary_large_image',
       title: titleOg,
-      description
+      description,
+      images: ['/opengraph-image']
     }
   };
 }

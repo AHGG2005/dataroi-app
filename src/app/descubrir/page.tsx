@@ -10,6 +10,23 @@ export const metadata: Metadata = {
     'Ordena y filtra licenciaturas en México según salario esperado, empleabilidad, empleo estable con prestaciones, meritocracia y blindaje ante IA.',
   alternates: {
     canonical: '/descubrir'
+  },
+  openGraph: {
+    title: 'Descubridor y Ranking Regional de Carreras | DataROI México',
+    description:
+      'Encuentra licenciaturas según tu región, meta salarial y prioridades con microdatos ENOE INEGI y ANUIES.',
+    url: '/descubrir',
+    type: 'website',
+    locale: 'es_MX',
+    siteName: 'DataROI México',
+    images: ['/opengraph-image']
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Descubridor y Ranking Regional de Carreras | DataROI México',
+    description:
+      'Ranking regional de carreras universitarias en México por calificación integral DataROI y afinidad personal.',
+    images: ['/opengraph-image']
   }
 };
 

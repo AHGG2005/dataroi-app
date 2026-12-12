@@ -302,7 +302,8 @@ export function escaparCeldaCSV(val: any): string {
     .replace(/\r?\n/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return `"${str.replace(/"/g, '""')}"`;
+  const safe = /^[=+\-@]/.test(str) && !/^[+-]?\d+(\.\d+)?$/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function descargarCSVEstilizado(

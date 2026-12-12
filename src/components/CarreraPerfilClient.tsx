@@ -672,6 +672,7 @@ function CarreraQuerySync({
     col?: number;
     tit?: number;
     trab?: NivelTrabajoEstudio;
+    gasto?: 'estandar' | 'supervivencia';
   }) => void;
 }) {
   const searchParams = useSearchParams();
@@ -689,6 +690,7 @@ function CarreraQuerySync({
     const colParam = searchParams.get('col');
     const titParam = searchParams.get('tit');
     const trabParam = searchParams.get('trab');
+    const gastoParam = searchParams.get('gasto');
 
     const regionVal =
       regionParam && (REGIONES_ORDEN as readonly string[]).includes(regionParam)
@@ -702,6 +704,8 @@ function CarreraQuerySync({
       uniParam === 'privada_media' || uniParam === 'privada_elite' || uniParam === 'personalizada' || uniParam === 'publica'
         ? uniParam
         : undefined;
+    const gastoVal: 'estandar' | 'supervivencia' | undefined =
+      gastoParam === 'supervivencia' || gastoParam === 'estandar' ? gastoParam : undefined;
 
     const semNum = semParam && Number(semParam) >= 6 && Number(semParam) <= 14 ? Number(semParam) : semestresDefault;
     const baseUni = uniVal || 'publica';
@@ -710,7 +714,7 @@ function CarreraQuerySync({
     const titNum = titParam !== null && titParam !== '' && Number(titParam) >= 0 ? Number(titParam) : cfgUni.titulacion;
     const trabVal: NivelTrabajoEstudio = trabParam === '0.5' ? 0.5 : trabParam === '1' ? 1 : 0;
 
-    if (regionVal || generoVal || uniVal || semParam || colParam || titParam || trabParam) {
+    if (regionVal || generoVal || uniVal || semParam || colParam || titParam || trabParam || gastoVal) {
       onSyncFromQuery({
         region: regionVal,
         genero: generoVal,
@@ -720,7 +724,8 @@ function CarreraQuerySync({
         sem: semNum,
         col: colNum,
         tit: titNum,
-        trab: trabVal
+        trab: trabVal,
+        gasto: gastoVal
       });
     }
   }, [searchParams, costosRoi, semestresDefault, onSyncFromQuery]);
@@ -809,6 +814,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       setSemestresROI(initialData.carreraInfo.semestres_default || (nextCve === '091100' ? 12 : 9));
       setColegiaturaMensualROI(initialData.metaPipeline.costos_roi.publica.colegiatura_mensual);
       setCostoTitulacionROI(initialData.metaPipeline.costos_roi.publica.titulacion);
+      setModoGastoOculto('estandar');
     }
   }, [initialData]);
 
@@ -822,6 +828,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     col?: number;
     tit?: number;
     trab?: NivelTrabajoEstudio;
+    gasto?: 'estandar' | 'supervivencia';
   }) => {
     if (vals.region) setRegionActiva(vals.region);
     if (vals.genero) setModoGenero(vals.genero);
@@ -832,6 +839,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     if (typeof vals.col === 'number') setColegiaturaMensualROI(vals.col);
     if (typeof vals.tit === 'number') setCostoTitulacionROI(vals.tit);
     if (typeof vals.trab === 'number') setNivelTrabajoEstudio(vals.trab);
+    if (vals.gasto) setModoGastoOculto(vals.gasto);
   }, []);
 
   useEffect(() => {
@@ -931,6 +939,11 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         url.searchParams.delete('tit');
         url.searchParams.delete('trab');
       }
+      if (modoGastoOculto === 'supervivencia') {
+        url.searchParams.set('gasto', 'supervivencia');
+      } else {
+        url.searchParams.delete('gasto');
+      }
       window.history.replaceState({}, '', url.toString());
     }, 250);
 
@@ -957,7 +970,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     }
 
     return () => window.clearTimeout(timer);
-  }, [regionActiva, modoGenero, tipoUniROI, gavetaROIAbierta, semestresROI, colegiaturaMensualROI, costoTitulacionROI, nivelTrabajoEstudio]);
+  }, [regionActiva, modoGenero, tipoUniROI, gavetaROIAbierta, semestresROI, colegiaturaMensualROI, costoTitulacionROI, nivelTrabajoEstudio, modoGastoOculto]);
 
   const handleStatsChange = useCallback((nuevosStats: ResumenMercadoRegion) => {
     setStatsMercado(nuevosStats);
@@ -1270,6 +1283,18 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   const scoreEnteroActual = Math.round(evalScoreActual.score);
   const semaforoScoreActual = obtenerSemaforoScoreDataROI(evalScoreActual.score);
 
+  const costosRoi = metaPipeline.costos_roi;
+  const costoOcultoCalc = costoOculto ? calcularCostoOcultoROI(costoOculto, modoGastoOculto) : null;
+  const costoOperativoROI = costoOcultoCalc ? costoOcultoCalc.montoActivo : capex.costoEquipo;
+  const nivelCostoOculto: 1 | 2 | 3 =
+    costoOculto && costoOcultoCalc
+      ? costoOculto.indice_carga_oculta >= 61
+        ? 3
+        : costoOculto.indice_carga_oculta <= 25 && costoOcultoCalc.montoActivo <= 35000
+          ? 1
+          : 2
+      : capex.nivel;
+
   const diagnosticoEjecutivo = generarDiagnosticoEjecutivoV2({
     cve_carrera,
     sueldoActivo: sueldoParaRadar,
@@ -1297,14 +1322,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     pDesarraigo,
     pPluriempleo,
     pHomeOffice,
-    nivelCapEx: capex.nivel,
-    costoCapEx: capex.costoEquipo,
+    nivelCapEx: nivelCostoOculto,
+    costoCapEx: costoOperativoROI,
     benchContextual
   });
-
-  const costosRoi = metaPipeline.costos_roi;
-  const costoOcultoCalc = costoOculto ? calcularCostoOcultoROI(costoOculto, modoGastoOculto) : null;
-  const costoOperativoROI = costoOcultoCalc ? costoOcultoCalc.montoActivo : capex.costoEquipo;
 
   const canastaCompletaUrbana =
     metaPipeline.canasta_completa_urbana && Number(metaPipeline.canasta_completa_urbana) > 0
@@ -1381,6 +1402,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
     sueldoCarreraJoven: sueldoJovenCarrera,
     sueldoPrepaJoven,
     sueldoCarreraConsolidado30Mas: sueldoConsolidado30_40 ?? sueldoParaRadar,
+    sueldoCarreraSenior41Mas: sueldoSenior41Mas ?? sueldoConsolidado30_40 ?? sueldoParaRadar,
     sueldoPrepa30Mas
   });
 
@@ -1641,7 +1663,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         }
       ] as ValorCeldaExcel[]] : []),
       [`Tendencia Salarial Real (${ventanas.rangoTexto})`, { v: statsMercado?.tendenciaEtiqueta || 'Estable', s: 'bold' }, 'Evaluada sobre la trayectoria real deflactada con el INPC'],
-      ['Equipo y Materiales Estimados', { v: `${formatoMoneda(capex.costoEquipo)} MXN (${capex.etiquetaLarga})`, s: 'bold' }, capex.detalle],
+      ...(!costoOculto ? [['Equipo y Materiales Estimados', { v: `${formatoMoneda(capex.costoEquipo)} MXN (${capex.etiquetaLarga})`, s: 'bold' as EstiloCeldaExcel }, capex.detalle] as ValorCeldaExcel[]] : []),
       ...(canastasCarrera !== null ? [[
         'Poder Adquisitivo en Canastas Básicas (INEGI)',
         { v: `${canastasCarrera} Canastas Básicas Urbanas (vs. ${canastasPrepa ?? 'N/D'} con Solo Prepa)`, s: 'winner' as EstiloCeldaExcel },
@@ -1719,7 +1741,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       const diffFavorable = mejorAlto ? diff : -diff;
 
       let estiloValor: EstiloCeldaExcel = 'bold';
-      let veredictoTxt = '= En Rango Promedio Regional';
+      let veredictoTxt = 'En rango promedio regional';
 
       if (diffFavorable >= umbralSignificativo) {
         estiloValor = 'winner';
@@ -2400,52 +2422,51 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       {/* ÍNDICE PEGAJOSO / PESTAÑAS MÓVILES DE 4 SECCIONES */}
       <nav
         aria-label="Secciones de la ficha técnica"
-        className="no-print sticky top-14 z-30 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-1.5 shadow-xs"
+        style={{ top: 'var(--dataroi-nav-h, 0px)' }}
+        className="no-print sticky z-30 transition-[top] duration-200 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-1 shadow-xs"
       >
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1 flex-1">
-            {([
-              { id: 'resumen-roi' as SeccionFichaId, label: 'Resumen y ROI' },
-              { id: 'salario-pilares' as SeccionFichaId, label: 'Salario y Pilares' },
-              { id: 'regiones-empleo' as SeccionFichaId, label: 'Regiones y Empleo' },
-              { id: 'prestaciones-barreras' as SeccionFichaId, label: 'Prestaciones y Barreras' }
-            ]).map((sec) => {
-              const activaMovil = tabMovil === sec.id;
-              return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  onClick={() => {
-                    if (esEscritorio) {
-                      document.getElementById(sec.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    } else {
-                      setTabMovil(sec.id);
-                    }
-                  }}
-                  aria-pressed={!esEscritorio ? activaMovil : undefined}
-                  className={`px-3 py-2 min-h-[36px] rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                    !esEscritorio && activaMovil
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'bg-slate-50 md:bg-transparent text-slate-700 hover:bg-blue-50 hover:text-blue-700'
-                  }`}
-                >
-                  {sec.label}
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap">
+          {([
+            { id: 'resumen-roi' as SeccionFichaId, label: 'Resumen y ROI' },
+            { id: 'salario-pilares' as SeccionFichaId, label: 'Salario y Pilares' },
+            { id: 'regiones-empleo' as SeccionFichaId, label: 'Regiones y Empleo' },
+            { id: 'prestaciones-barreras' as SeccionFichaId, label: 'Prestaciones y Barreras' }
+          ]).map((sec) => {
+            const activaMovil = tabMovil === sec.id;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => {
+                  if (esEscritorio) {
+                    document.getElementById(sec.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  } else {
+                    setTabMovil(sec.id);
+                  }
+                }}
+                aria-pressed={!esEscritorio ? activaMovil : undefined}
+                className={`shrink-0 px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  !esEscritorio && activaMovil
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-slate-50 md:bg-transparent text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                }`}
+              >
+                {sec.label}
+              </button>
+            );
+          })}
 
           <button
             type="button"
             onClick={() => setTabMovil(prev => (prev === 'todas' ? 'resumen-roi' : 'todas'))}
             aria-pressed={tabMovil === 'todas'}
-            className={`md:hidden px-3 py-2 min-h-[36px] rounded-xl text-xs font-black border transition-colors cursor-pointer ${
+            className={`md:hidden shrink-0 ml-auto px-2.5 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-colors cursor-pointer ${
               tabMovil === 'todas'
                 ? 'bg-blue-600 text-white border-blue-600'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
             }`}
           >
-            {tabMovil === 'todas' ? 'Ver por pestañas' : 'Ver ficha completa'}
+            {tabMovil === 'todas' ? 'Pestañas' : 'Ver todo'}
           </button>
         </div>
       </nav>
@@ -2453,13 +2474,13 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       {/* SECCIÓN 1: SÍNTESIS EJECUTIVA V2 + SIMULADOR DE ROI */}
       <section
         id="resumen-roi"
-        className={`scroll-mt-28 print-avoid-break print-show-all ${
+        className={`scroll-mt-32 print-show-all ${
           esEscritorio || enImpresion || tabMovil === 'resumen-roi' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
         }`}
       >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-        <div className="lg:col-span-7 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-7 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between gap-4">
           <div>
             <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-slate-100">
               <div>
@@ -2544,7 +2565,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         </div>
 
         {/* SIMULADOR DE RETORNO (ROI) */}
-        <div className="lg:col-span-5 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
+        <div className="lg:col-span-5 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-slate-100">
               <div>
@@ -2613,7 +2634,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-black text-slate-700 inline-flex items-center gap-1.5">
                     <span>Gasto Operativo:</span>
-                    <MicroAyuda termino="costos_ocultos" placement="top" align="left" />
+                    <MicroAyuda termino="costos_ocultos" placement="bottom" align="left" />
                   </span>
                   <div className="inline-flex bg-white p-0.5 rounded-lg border border-slate-200" role="group" aria-label="Modo de gasto operativo">
                     <button
@@ -2643,7 +2664,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                   </div>
                 </div>
                 <p className="text-[10.5px] text-slate-600 leading-snug">
-                  Estándar calcula equipo nuevo y tarifas regulares. Modo Supervivencia asume equipo usado o reacondicionado, software libre, préstamos escolares y compras en grupo.
+                  Estándar considera equipo nuevo y tarifas regulares. Modo Supervivencia considera equipo usado o reacondicionado, software libre, préstamos escolares y compras en grupo.
                 </p>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                   <span>
@@ -2764,7 +2785,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       style={{
                         background: `linear-gradient(to right, #2563EB 0%, #2563EB ${pctSliderTitulacion}%, #E2E8F0 ${pctSliderTitulacion}%, #E2E8F0 100%)`
                       }}
-                      className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                      className="w-full min-h-[28px] h-2 rounded-lg appearance-none cursor-pointer accent-blue-600"
                     />
                   </div>
 
@@ -2784,7 +2805,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                             setTipoUniROI('personalizada');
                             setNivelTrabajoEstudio(op.val);
                           }}
-                          className={`py-1 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                          className={`py-1.5 min-h-[36px] rounded text-[10px] font-bold transition-all cursor-pointer ${
                             nivelTrabajoEstudio === op.val ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100'
                           }`}
                         >
@@ -2888,14 +2909,18 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     <div className="bg-white p-2 rounded-lg border border-slate-200/80">
                       <span className="text-[11px] text-slate-600 font-bold block">Payback Descontado</span>
                       <strong className="text-xs font-black text-slate-900">
-                        {analisisFinanciero30A.paybackDescontado !== null ? formatearAniosROI(analisisFinanciero30A.paybackDescontado) : '> 30 años'}
+                        {analisisFinanciero30A.paybackDescontado !== null
+                          ? formatearAniosROI(analisisFinanciero30A.paybackDescontado)
+                          : sueldoParaRadar <= sueldoPrepaParaROI
+                            ? 'Sin retorno'
+                            : '> 30 años'}
                       </strong>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div className="bg-white px-2.5 py-2 rounded-lg border border-slate-200/80">
-                      <span className="text-[10.5px] font-bold text-slate-600 block">Años 1–5 (Recién egresado 22–29)</span>
+                      <span className="text-[10.5px] font-bold text-slate-600 block">Años 1–5 (22–29)</span>
                       <div className="flex items-baseline justify-between gap-1 mt-0.5">
                         <span className="text-[11px] text-slate-600">
                           {formatoMoneda(analisisFinanciero30A.sueldoCarreraJovenUsado)} vs {formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaJovenUsado)} Prepa
@@ -2906,7 +2931,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       </div>
                     </div>
                     <div className="bg-white px-2.5 py-2 rounded-lg border border-slate-200/80">
-                      <span className="text-[10.5px] font-bold text-slate-600 block">Años 6–30 (Consolidado 30+)</span>
+                      <span className="text-[10.5px] font-bold text-slate-600 block">Años 6–15 (30–40)</span>
                       <div className="flex items-baseline justify-between gap-1 mt-0.5">
                         <span className="text-[11px] text-slate-600">
                           {formatoMoneda(analisisFinanciero30A.sueldoCarreraConsolidadoUsado)} vs {formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaConsolidadoUsado)} Prepa
@@ -2916,10 +2941,21 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                         </strong>
                       </div>
                     </div>
+                    <div className="bg-white px-2.5 py-2 rounded-lg border border-slate-200/80">
+                      <span className="text-[10.5px] font-bold text-slate-600 block">Años 16–30 (41+)</span>
+                      <div className="flex items-baseline justify-between gap-1 mt-0.5">
+                        <span className="text-[11px] text-slate-600">
+                          {formatoMoneda(analisisFinanciero30A.sueldoCarreraSeniorUsado)} vs {formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaConsolidadoUsado)} Prepa
+                        </span>
+                        <strong className={`text-xs font-black ${analisisFinanciero30A.bonoMensualSenior >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {analisisFinanciero30A.bonoMensualSenior >= 0 ? `+${formatoMoneda(analisisFinanciero30A.bonoMensualSenior)}` : formatoMoneda(analisisFinanciero30A.bonoMensualSenior)}/mes
+                        </strong>
+                      </div>
+                    </div>
                   </div>
 
                   <p className="text-[11px] text-slate-600 leading-snug">
-                    Descuenta flujos futuros de 30 años (años 1 a 5 salario joven 22–29, años 6 a 30 consolidado 30+) ajustados por ocupación ({(100 - desempleoSeguro).toFixed(1)}%) e incluye costo de oportunidad durante {semestresROI} semestres.
+                    Descuenta flujos futuros de 30 años (años 1 a 5 recién egresado 22–29, años 6 a 15 consolidado 30–40, años 16 a 30 senior 41+) ajustados por ocupación ({(100 - desempleoSeguro).toFixed(1)}%) e incluye costo de oportunidad durante {semestresROI} semestres.
                   </p>
                 </div>
               )}
@@ -2931,7 +2967,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
       {/* FILA 1B: RADIOGRAFÍA DE COSTOS OCULTOS (2026) + RIESGO FRENTE A IA */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
-        <div className="lg:col-span-8 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
+        <div className="lg:col-span-8 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
           {costoOculto && costoOcultoCalc ? (
             <>
               <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-100">
@@ -3078,14 +3114,14 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             </>
           ) : (
             <div className="text-xs text-slate-600 p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <strong className="text-slate-800 block mb-1">Equipo y materiales estimados: {formatoMoneda(capex.costoEquipo)}</strong>
-              <p>{capex.detalle}</p>
+              <strong className="text-slate-800 block mb-1">Sin desglose detallado de costos ocultos</strong>
+              <p>No hay desglose detallado de costos ocultos registrado para esta carrera.</p>
             </div>
           )}
         </div>
 
         {/* RIESGO FRENTE A IA EN MÉXICO */}
-        <div className="lg:col-span-4 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-start gap-4">
+        <div className="lg:col-span-4 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-start gap-4">
           <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
             <div>
               <div className="flex items-center gap-1.5">
@@ -3103,10 +3139,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
           {(() => {
             const clsBadgeIA =
-              riesgoIA <= 20
+              riesgoIA <= 40
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                 : riesgoIA <= 60
-                  ? 'bg-blue-50 text-blue-800 border-blue-200'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
                   : 'bg-rose-50 text-rose-800 border-rose-200';
             const etiquetaIA =
               costoOculto?.categoria_riesgo_ia ||
@@ -3131,10 +3167,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${
-                      riesgoIA <= 20
+                      riesgoIA <= 40
                         ? 'bg-emerald-600'
                         : riesgoIA <= 60
-                          ? 'bg-blue-600'
+                          ? 'bg-amber-600'
                           : 'bg-rose-600'
                     }`}
                     style={{ width: `${Math.max(6, Math.min(100, riesgoIA))}%` }}
@@ -3154,7 +3190,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           })()}
 
           <p className="text-[11px] text-slate-600 pt-2.5 border-t border-slate-100 leading-snug">
-            <strong>7 factores evaluados en México:</strong> cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía.
+            <strong>7 factores evaluados en México:</strong> cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía. Evaluación normativa y tecnológica actualizada a diciembre de 2026 (independiente del corte numérico ENOE).
           </p>
         </div>
       </div>
@@ -3163,13 +3199,13 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       {/* SECCIÓN 2: CURVA SALARIAL (65%) + LOLLIPOP 6 PILARES (35%) */}
       <section
         id="salario-pilares"
-        className={`scroll-mt-28 print-avoid-break print-show-all ${
+        className={`scroll-mt-32 print-show-all ${
           esEscritorio || enImpresion || tabMovil === 'salario-pilares' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
         }`}
       >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-        <div className="lg:col-span-8">
+        <div className="lg:col-span-8 print-avoid-break">
           {(esEscritorio || enImpresion || tabMovil === 'salario-pilares' || tabMovil === 'todas') && (
             <GraficaPredictiva
               cve_carrera={cve_carrera}
@@ -3183,7 +3219,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           )}
         </div>
 
-        <div className="lg:col-span-4 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between space-y-4">
+        <div className="lg:col-span-4 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between space-y-4">
           <div>
             <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2 mb-1">
               <Compass className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
@@ -3259,7 +3295,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       </div>
       {/* FILA 2B: CURVA SALARIAL POR EDAD + EMBUDO UNIVERSITARIO ANUIES */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
-        <div className="lg:col-span-7 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
+        <div className="lg:col-span-7 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
               <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
@@ -3370,7 +3406,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           </div>
         </div>
 
-        <div className="lg:col-span-5 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
+        <div className="lg:col-span-5 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
           <div>
             <div className="flex items-start justify-between gap-2 mb-1">
               <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
@@ -3454,13 +3490,13 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       {/* SECCIÓN 3: TERMÓMETROS REGIONALES + CALIDAD Y EMPLEADORES */}
       <section
         id="regiones-empleo"
-        className={`scroll-mt-28 print-avoid-break print-show-all ${
+        className={`scroll-mt-32 print-show-all ${
           esEscritorio || enImpresion || tabMovil === 'regiones-empleo' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
         }`}
       >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-        <div className="lg:col-span-6 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
+        <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
               <h3 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
@@ -3744,7 +3780,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         </div>
 
         {/* PISO 3 DERECHA: EMPLEO ESTABLE + CONTRASTE SOLO PREPA + MOSAICO BENTO */}
-        <div className="lg:col-span-6 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between space-y-5">
+        <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between space-y-5">
 
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
@@ -3961,23 +3997,28 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 return (
                   <li
                     key={item.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/80"
+                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/80"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`w-3 h-3 rounded-sm shrink-0 ${item.estilo.dotClass}`}
-                        aria-hidden="true"
-                      />
-                      <span className={`px-1.5 py-0.5 rounded text-[11px] font-black border shrink-0 ${item.estilo.badgeClass}`}>
-                        #{i + 1}
-                      </span>
-                      <span className="font-bold text-slate-800 truncate">{item.name}</span>
+                    <div className="flex items-start sm:items-center justify-between gap-2 min-w-0 flex-1">
+                      <div className="flex items-start sm:items-center gap-2 min-w-0">
+                        <span
+                          className={`w-3 h-3 rounded-sm shrink-0 mt-0.5 sm:mt-0 ${item.estilo.dotClass}`}
+                          aria-hidden="true"
+                        />
+                        <span className={`px-1.5 py-0.5 rounded text-[11px] font-black border shrink-0 ${item.estilo.badgeClass}`}>
+                          #{i + 1}
+                        </span>
+                        <span className="font-bold text-slate-800 leading-snug">{item.name}</span>
+                      </div>
+                      <strong className="sm:hidden font-black text-slate-950 shrink-0 text-right">
+                        {item.value.toFixed(1)}%
+                      </strong>
                     </div>
-                    <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end gap-2.5 pl-6 sm:pl-0 shrink-0">
                       <span className="text-[11px] font-semibold text-slate-600">
                         {conteoPersonasSector.toLocaleString('es-MX')} prof.
                       </span>
-                      <strong className="font-black text-slate-950 min-w-[3.2rem] text-right">
+                      <strong className="hidden sm:inline font-black text-slate-950 min-w-[3.2rem] text-right">
                         {item.value.toFixed(1)}%
                       </strong>
                     </div>
@@ -3995,13 +4036,13 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       {/* SECCIÓN 4: ESCALERA DE PRESTACIONES + BARRERAS Y FRICCIÓN */}
       <section
         id="prestaciones-barreras"
-        className={`scroll-mt-28 print-avoid-break print-show-all ${
+        className={`scroll-mt-32 print-show-all ${
           esEscritorio || enImpresion || tabMovil === 'prestaciones-barreras' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
         }`}
       >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-        <div className="lg:col-span-6 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
+        <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
               <h3 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
@@ -4114,7 +4155,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           </div>
         </div>
 
-        <div className="lg:col-span-6 bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
+        <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-start justify-between gap-2 mb-2.5">
               <div>
@@ -4282,8 +4323,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       </section>
 
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1 ({metaPipeline.etiqueta_corte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{ventanas.cierreTexto}</code>, corte <code className="text-slate-700">{metaPipeline.etiqueta_corte}</code>). <strong>Formalidad Oficial INEGI</strong> corresponde a <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>). <strong>Empleo Estable con Prestaciones</strong> y <strong>Cobertura Contractual Subordinada</strong> miden prestaciones patronales en asalariados. Las <strong>Canastas Básicas</strong> usan la línea de pobreza urbana INEGI, el <strong>Embudo Universitario</strong> proviene de ANUIES, el índice de <strong>Riesgo frente a IA en México</strong> evalúa 7 factores laborales nacionales y la <strong>Radiografía de Costos Ocultos (2026)</strong> es una reconstrucción empírica de precios y tarifas vigentes en México.
+        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1.3 ({metaPipeline.etiqueta_corte}):</strong>{' '}
+        Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre ({ventanas.cierreTexto}, corte {metaPipeline.etiqueta_corte}). <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo Estable con Prestaciones</strong> y <strong>Cobertura Contractual Subordinada</strong> miden prestaciones patronales en asalariados. Las <strong>Canastas Básicas</strong> usan la línea de pobreza urbana INEGI, el <strong>Embudo Universitario</strong> proviene de ANUIES, el índice de <strong>Riesgo frente a IA en México</strong> evalúa 7 factores laborales nacionales (evaluación normativa y tecnológica actualizada a diciembre de 2026) y la <strong>Radiografía de Costos Ocultos (2026)</strong> es una reconstrucción empírica de precios y tarifas vigentes en México.
       </footer>
 
     </div>

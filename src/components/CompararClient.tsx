@@ -196,7 +196,7 @@ function CompararQuerySync({
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    const cvesParam = searchParams.get('cves') ?? searchParams.get('comparar');
+    const cvesParam = searchParams.get('cves') ?? searchParams.get('comparar') ?? searchParams.get('carreras');
     const regParam = searchParams.get('region');
     const genParam = searchParams.get('genero');
 
@@ -780,11 +780,14 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
 
   const exportarExcel = () => {
     if (perfilesComparados.length < 2) return;
+    const regionTxt = REGIONES_META[regionActiva].corto;
+    const perfilTxt = generoActivo === 0 ? 'Todos' : generoActivo === 1 ? 'Hombres' : 'Mujeres';
     const headers: string[] = [
       'Clave ANUIES',
       'Carrera',
       'Región',
       'Perfil',
+      'Estatus_Muestra',
       'Score DataROI (0-100)',
       'Sueldo Mensual (MXN)',
       'Canastas Básicas Urbanas',
@@ -806,32 +809,40 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       'Cambio Real Post-Pandemia (%)',
       ...PILARES_DATAROI_DEF.map(p => `${p.label} (/100)`)
     ];
-    const rows: ValorCeldaExcel[][] = perfilesComparados.map(p => [
-      p.cve,
-      p.nombre,
-      REGIONES_META[regionActiva].corto,
-      generoActivo === 0 ? 'Todos' : generoActivo === 1 ? 'Hombres' : 'Mujeres',
-      p.score,
-      p.sueldo,
-      p.canastasBasicas ?? 'N/D',
-      p.sueldoJoven22_29 ?? 'N/D',
-      p.primaVsPrepaPct,
-      p.roiPublicaTxt,
-      p.calidadEstablePct,
-      p.formalidadPct,
-      p.ocupacionPct,
-      p.admisionAnuiesPct ?? 'Sin registro',
-      p.titulacionAnuiesPct ?? 'Sin registro',
-      p.indiceCargaOculta ?? 'N/D',
-      p.costosOcultosEstandarTxt ?? 'N/D',
-      p.costosOcultosSupervivenciaTxt ?? 'N/D',
-      p.riesgoIA,
-      p.tipoExposicionIA,
-      p.homeOfficePct,
-      p.hrsHogar,
-      p.cambioRealPct,
-      ...PILARES_DATAROI_DEF.map(d => Math.round(p.pilares[d.key] ?? 0))
-    ]);
+    const rows: ValorCeldaExcel[][] = perfilesComparados.map(p => {
+      const sinMuestra = Boolean(p.sinMuestraContexto);
+      const valReg = <T extends string | number>(v: T): T | string =>
+        sinMuestra ? 'Sin muestra en esta región' : v;
+      return [
+        p.cve,
+        p.nombre,
+        regionTxt,
+        perfilTxt,
+        sinMuestra ? 'Sin muestra en esta región' : 'Muestra directa',
+        valReg(p.score),
+        valReg(p.sueldo),
+        valReg(p.canastasBasicas ?? 'N/D'),
+        valReg(p.sueldoJoven22_29 ?? 'N/D'),
+        valReg(p.primaVsPrepaPct),
+        valReg(p.roiPublicaTxt),
+        valReg(p.calidadEstablePct),
+        valReg(p.formalidadPct),
+        valReg(p.ocupacionPct),
+        valReg(p.admisionAnuiesPct ?? 'Sin registro'),
+        valReg(p.titulacionAnuiesPct ?? 'Sin registro'),
+        p.indiceCargaOculta ?? 'N/D',
+        p.costosOcultosEstandarTxt ?? 'N/D',
+        p.costosOcultosSupervivenciaTxt ?? 'N/D',
+        p.riesgoIA,
+        p.tipoExposicionIA,
+        valReg(p.homeOfficePct),
+        valReg(p.hrsHogar),
+        valReg(p.cambioRealPct),
+        ...PILARES_DATAROI_DEF.map(d =>
+          sinMuestra ? 'Sin muestra en esta región' : Math.round(p.pilares[d.key] ?? 0)
+        )
+      ];
+    });
     descargarLibroExcelXLSX(`DataROI_Comparativa_${cvesSeleccionadas.join('_')}.xlsx`, [
       {
         nombre: 'Comparativa Versus',
@@ -843,9 +854,14 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
 
   const exportarCSV = () => {
     if (perfilesComparados.length < 2) return;
+    const regionTxt = REGIONES_META[regionActiva].corto;
+    const perfilTxt = generoActivo === 0 ? 'Todos' : generoActivo === 1 ? 'Hombres' : 'Mujeres';
     const headers = [
       'Clave_ANUIES',
       'Carrera',
+      'Region',
+      'Perfil',
+      'Estatus_Muestra',
       'Score_DataROI',
       'Sueldo_Mensual_MXN',
       'Canastas_Basicas_Urbanas',
@@ -867,35 +883,45 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       'Cambio_Real_PostPandemia_Pct',
       ...PILARES_DATAROI_DEF.map(p => `Pilar_${p.key}`)
     ];
-    const rows: ValorCeldaExcel[][] = perfilesComparados.map(p => [
-      p.cve,
-      p.nombre,
-      p.score,
-      p.sueldo,
-      p.canastasBasicas ?? 'N/D',
-      p.sueldoJoven22_29 ?? 'N/D',
-      p.primaVsPrepaPct,
-      p.roiPublicaTxt,
-      p.calidadEstablePct,
-      p.formalidadPct,
-      p.ocupacionPct,
-      p.admisionAnuiesPct ?? 'Sin registro',
-      p.titulacionAnuiesPct ?? 'Sin registro',
-      p.indiceCargaOculta ?? 'N/D',
-      p.costosOcultosEstandarTxt ?? 'N/D',
-      p.costosOcultosSupervivenciaTxt ?? 'N/D',
-      p.riesgoIA,
-      p.tipoExposicionIA,
-      p.homeOfficePct,
-      p.hrsHogar,
-      p.cambioRealPct,
-      ...PILARES_DATAROI_DEF.map(d => Math.round(p.pilares[d.key] ?? 0))
-    ]);
+    const rows: ValorCeldaExcel[][] = perfilesComparados.map(p => {
+      const sinMuestra = Boolean(p.sinMuestraContexto);
+      const valReg = <T extends string | number>(v: T): T | string =>
+        sinMuestra ? 'Sin muestra en esta región' : v;
+      return [
+        p.cve,
+        p.nombre,
+        regionTxt,
+        perfilTxt,
+        sinMuestra ? 'Sin muestra en esta región' : 'Muestra directa',
+        valReg(p.score),
+        valReg(p.sueldo),
+        valReg(p.canastasBasicas ?? 'N/D'),
+        valReg(p.sueldoJoven22_29 ?? 'N/D'),
+        valReg(p.primaVsPrepaPct),
+        valReg(p.roiPublicaTxt),
+        valReg(p.calidadEstablePct),
+        valReg(p.formalidadPct),
+        valReg(p.ocupacionPct),
+        valReg(p.admisionAnuiesPct ?? 'Sin registro'),
+        valReg(p.titulacionAnuiesPct ?? 'Sin registro'),
+        p.indiceCargaOculta ?? 'N/D',
+        p.costosOcultosEstandarTxt ?? 'N/D',
+        p.costosOcultosSupervivenciaTxt ?? 'N/D',
+        p.riesgoIA,
+        p.tipoExposicionIA,
+        valReg(p.homeOfficePct),
+        valReg(p.hrsHogar),
+        valReg(p.cambioRealPct),
+        ...PILARES_DATAROI_DEF.map(d =>
+          sinMuestra ? 'Sin muestra en esta región' : Math.round(p.pilares[d.key] ?? 0)
+        )
+      ];
+    });
     descargarCSVEstilizado(`DataROI_Comparativa_${cvesSeleccionadas.join('_')}.csv`, headers, rows);
   };
 
   return (
-    <main className="min-h-screen bg-[#f8fafc] text-slate-900 pb-14">
+    <main className="min-h-screen bg-[#f8fafc] text-slate-900 pb-14 print:min-h-0 print:pb-0">
       <Suspense fallback={null}>
         <CompararQuerySync certificadasSet={certificadasSet} onHydrate={handleHydrate} />
       </Suspense>
@@ -978,7 +1004,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                       type="button"
                       onClick={() => toggleCarrera(cve)}
                       aria-label={`Quitar ${nom}`}
-                      className="p-1 rounded-full hover:bg-black/10 transition-colors cursor-pointer"
+                      className="min-w-[32px] min-h-[32px] -my-1 -mr-1 inline-flex items-center justify-center rounded-full hover:bg-black/10 transition-colors cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -998,13 +1024,13 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 min-h-[36px]">
+              <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-0.5 min-h-[36px]">
                 <MapPin className="w-3.5 h-3.5 text-slate-600" />
                 <select
                   aria-label="Región de análisis"
                   value={regionActiva}
                   onChange={e => cambiarRegion(e.target.value as RegionClave)}
-                  className="bg-transparent text-xs font-bold text-slate-800 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
+                  className="min-h-[34px] py-1 bg-transparent text-xs font-bold text-slate-800 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
                 >
                   {REGIONES_ORDEN.map(r => (
                     <option key={r} value={r}>
@@ -1151,11 +1177,11 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         {!cargando && !errorCarga && perfilesComparados.length >= 2 && (
           <>
             {/* Tarjetas resumen por slot */}
-            <section className={`print-avoid-break grid grid-cols-1 ${perfilesComparados.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}>
+            <section className={`grid grid-cols-1 ${perfilesComparados.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}>
               {perfilesComparados.map(p => (
                 <article
                   key={p.cve}
-                  className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between gap-4"
+                  className="print-avoid-break bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
@@ -1211,7 +1237,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
 
                   <Link
                     href={`/carrera/${p.cve}?region=${regionActiva}&genero=${generoActivo === 0 ? 'total' : generoActivo === 1 ? 'hombres' : 'mujeres'}`}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors"
+                    className="no-print inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors"
                   >
                     Abrir ficha completa <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
@@ -1220,7 +1246,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
             </section>
 
             {/* Gráfico de 6 Pilares con carriles separados + promedio regional */}
-            <section className="print-avoid-break bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
+            <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <h2 className="text-base sm:text-lg font-black text-slate-950">
@@ -1287,7 +1313,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                         : null;
 
                     return (
-                      <div key={pilar.key} className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
+                      <div key={pilar.key} className="print-avoid-break rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs sm:text-sm font-black text-slate-900">{pilar.label}</span>
@@ -1388,10 +1414,18 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
               </div>
               <div className="w-full h-72">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={datosBarrasRegionales} margin={{ top: 10, right: 16, left: 6, bottom: 8 }}>
+                  <BarChart data={datosBarrasRegionales} margin={{ top: 10, right: 12, left: 2, bottom: 8 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="region" tick={{ fontSize: 11, fill: '#475569', fontWeight: 700 }} />
+                    <XAxis
+                      dataKey="region"
+                      interval={0}
+                      tickFormatter={(val: string) =>
+                        val === 'Bajío-Occ.' ? 'Bajío' : val === 'Sur-Sureste' ? 'Sur' : val
+                      }
+                      tick={{ fontSize: 10.5, fill: '#475569', fontWeight: 700 }}
+                    />
                     <YAxis
+                      width={42}
                       tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`}
                       tick={{ fontSize: 11, fill: '#475569' }}
                     />
@@ -1406,10 +1440,16 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                       }}
                     />
                     <Legend
-                      formatter={(value: string) => {
-                        const match = perfilesComparados.find(p => p.cve === value);
-                        return match?.nombreCorto || value;
-                      }}
+                      content={() => (
+                        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-2 text-xs font-bold text-slate-700">
+                          {perfilesComparados.map(p => (
+                            <span key={p.cve} className="inline-flex items-center gap-1.5">
+                              <MarkerSvg forma={p.paleta.forma} color={p.paleta.hex} size={11} />
+                              <span>{p.nombreCorto}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     />
                     {perfilesComparados.map(p => (
                       <Bar
@@ -1435,7 +1475,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
             </section>
 
             {/* Tabla comparativa de ganadores */}
-            <section className="print-avoid-break bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+            <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
               <div className="p-5 border-b border-slate-100 flex items-center gap-2">
                 <Trophy className="w-5 h-5 text-amber-500" />
                 <h2 className="text-base sm:text-lg font-black text-slate-950">
@@ -1542,7 +1582,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                               ? 'Resiliente'
                               : p.tipoExposicionIA === 'automatizacion'
                                 ? 'Automatización'
-                                : 'Aumentación';
+                                : 'Asistida por IA';
                           return `${etiq} (${p.riesgoIA}/100 riesgo)`;
                         },
                         mayorMejor: false

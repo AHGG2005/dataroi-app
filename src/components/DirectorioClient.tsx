@@ -45,8 +45,8 @@ export type CarreraDirectorioItem = {
   pea_activa: number;
   n_encuestados: number;
   costo_capex: number;
-  roi_publica_anios: number;
-  roi_privada_anios: number;
+  roi_publica_anios: number | null;
+  roi_privada_anios: number | null;
   sector_lider: string;
   tendencia_etiqueta: string;
   tendencia_codigo: 'crecimiento' | 'estable' | 'ajuste' | 'volatil';
@@ -291,8 +291,8 @@ export default function DirectorioClient({
         c.costo_capex,
         c.indice_carga_oculta ?? 'N/D',
         c.categoria_carga ?? 'N/D',
-        c.roi_publica_anios,
-        c.roi_privada_anios,
+        c.roi_publica_anios ?? 'Sin retorno positivo',
+        c.roi_privada_anios ?? 'Sin retorno positivo',
         c.sector_lider,
         c.pea_activa,
         c.n_encuestados
@@ -702,8 +702,8 @@ export default function DirectorioClient({
       )}
 
       <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1 ({etiquetaCorte}):</strong>{' '}
-        Muestra ENOE INEGI auditada para egresados con licenciatura concluida (<code className="text-slate-700">cs_p16 = 1</code>), jornada regular (<code className="text-slate-700">&ge; 24 hrs/sem</code>) y piso salarial real depurado (<code className="text-slate-700">$2,500 MXN</code> constantes, {etiquetaPesosBase}). El salario consolidado pondera los años de cierre (<code className="text-slate-700">{cierreTexto}</code>, corte <code className="text-slate-700">{etiquetaCorte}</code>). <strong>Formalidad Oficial INEGI</strong> mide <code className="text-slate-700">emp_ppal == 2</code> (<code className="text-slate-700">100 - TIL1</code>). <strong>Empleo Estable con Prestaciones</strong> mide ocupación subordinada con contrato escrito y fondo AFORE sin pluriempleo. El indicador de <strong>Riesgo frente a IA en México</strong> y la alerta de <strong>Carga Oculta (2026)</strong> están calibrados para el mercado mexicano.
+        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1.3 ({etiquetaCorte}):</strong>{' '}
+        Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({etiquetaPesosBase}). El salario consolidado pondera los años de cierre ({cierreTexto}, corte {etiquetaCorte}). <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo Estable con Prestaciones</strong> mide ocupación subordinada con contrato escrito y fondo AFORE sin pluriempleo. El indicador de <strong>Riesgo frente a IA en México</strong> y la alerta de <strong>Carga Oculta (2026)</strong> están calibrados para el mercado mexicano.
       </footer>
     </div>
   );

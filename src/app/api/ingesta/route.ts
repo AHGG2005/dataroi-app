@@ -684,23 +684,38 @@ async function actualizarMetaPipeline(
   return true;
 }
 
-// GET /api/ingesta -> Devuelve el estado actual vivo de la base de datos
+// GET /api/ingesta -> Devuelve el estado actual vivo de la base de datos (protegido por token en header)
 export async function GET(req: NextRequest) {
   try {
+    const tokenEsperado = process.env.INGESTA_ADMIN_TOKEN || '';
+    if (!tokenEsperado) {
+      return NextResponse.json(
+        { error: 'Falta configurar INGESTA_ADMIN_TOKEN en .env.local del servidor.' },
+        { status: 500, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
+    const tokenRecibido = req.headers.get('x-ingesta-token') || '';
+    if (!verificarTokenAdmin(tokenRecibido, tokenEsperado)) {
+      return NextResponse.json(
+        { error: 'Clave de administrador requerida o incorrecta.' },
+        { status: 401, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !key) {
-      return NextResponse.json({ error: 'Variables de Supabase no configuradas.' }, { status: 500 });
+      return NextResponse.json(
+        { error: 'Variables de Supabase no configuradas.' },
+        { status: 500, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
     const client = createClient(url, key, { auth: { persistSession: false } });
     const [snapshot, meta] = await Promise.all([
       capturarSnapshotActual(client),
       cargarMetaPipeline(client)
     ]);
-
-    const tokenEsperado = process.env.INGESTA_ADMIN_TOKEN || '';
-    const tokenRecibido = req.headers.get('x-ingesta-token') || '';
-    const autenticado = Boolean(tokenEsperado) && verificarTokenAdmin(tokenRecibido, tokenEsperado);
 
     const payload: Record<string, any> = {
       ok: true,
@@ -720,13 +735,10 @@ export async function GET(req: NextRequest) {
         total_filas_satelites_prepa: snapshot.total_filas_satelites_prepa,
         total_filas_perfil_edad: snapshot.total_filas_perfil_edad,
         total_filas_costos_ocultos: snapshot.total_filas_costos_ocultos
-      }
+      },
+      serviceRoleConfigurado: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
+      adminTokenConfigurado: Boolean(process.env.INGESTA_ADMIN_TOKEN)
     };
-
-    if (autenticado) {
-      payload.serviceRoleConfigurado = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-      payload.adminTokenConfigurado = Boolean(process.env.INGESTA_ADMIN_TOKEN);
-    }
 
     return NextResponse.json(payload, {
       headers: {
@@ -734,7 +746,10 @@ export async function GET(req: NextRequest) {
       }
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Error consultando el estado actual.' }, { status: 500 });
+    return NextResponse.json(
+      { error: err?.message || 'Error consultando el estado actual.' },
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 }
 
@@ -757,7 +772,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: 'Cuerpo JSON inválido o malformado.' },
+        { status: 400 }
+      );
+    }
     const accion = typeof body?.accion === 'string' ? body.accion : 'completo';
     const modoDryRun = Boolean(body?.dryRun);
     const admin = crearSupabaseAdmin();

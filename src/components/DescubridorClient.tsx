@@ -128,7 +128,7 @@ function obtenerEstiloJerarquiaPrioridad(orden?: number) {
   if (!orden) {
     return {
       btn: 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70',
-      icono: 'bg-slate-100 text-slate-500',
+      icono: 'bg-slate-100 text-slate-700',
       badge: ''
     };
   }
@@ -216,7 +216,7 @@ function AnilloScoreDataROIGrande({
       className="flex items-center gap-3"
     >
       <div className="text-left lg:text-right">
-        <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">
+        <span className="block text-[10px] font-black uppercase tracking-wider text-slate-600">
           {rank ? `Calificación (#${rank})` : 'Score DataROI'}
         </span>
         <span className={`block text-xs font-black ${sem.textClass} mt-0.5`}>
@@ -1232,6 +1232,7 @@ export default function DescubridorClient({
         escenario: 'publica',
         semestres: c.semestres_default,
         capexMxn: c.capex_mxn,
+        costoOperativoMxn: c.costo_operativo_estandar_mxn ?? null,
         costosRoi: metaPipeline.costos_roi
       });
       const roiPriv = calcularAniosRetornoDinamico({
@@ -1241,6 +1242,7 @@ export default function DescubridorClient({
         escenario: 'privada_media',
         semestres: c.semestres_default,
         capexMxn: c.capex_mxn,
+        costoOperativoMxn: c.costo_operativo_estandar_mxn ?? null,
         costosRoi: metaPipeline.costos_roi
       });
 
@@ -1279,8 +1281,8 @@ export default function DescubridorClient({
         { v: c.sueldo_esperado, s: 'bold' },
         c.premioVsPrepaPct,
         c.perfilActivo?.tendencia_salarial || c.tendencia_salarial || 'Estable',
-        roiPub ?? 'Negativo',
-        roiPriv ?? 'Negativo',
+        roiPub ?? 'Sin retorno positivo',
+        roiPriv ?? 'Sin retorno positivo',
         c.tasaCalidadOIT,
         c.tasaFormalidadTotal,
         Number(numSeguro(c.perfilActivo?.tasa_desempleo, 3.2).toFixed(1)),
@@ -1376,7 +1378,7 @@ export default function DescubridorClient({
               Corte {etiquetaCorte}
             </span>
           </div>
-          <p className="text-xs md:text-sm text-slate-500 mt-1">
+          <p className="text-xs md:text-sm text-slate-600 mt-1">
             Evalúa las licenciaturas por su <strong>Calificación Integral DataROI (0–100)</strong> o personaliza tu búsqueda con hasta <strong>5 prioridades de afinidad</strong>.
           </p>
         </div>
@@ -1446,7 +1448,7 @@ export default function DescubridorClient({
               <h2 className="text-xl md:text-2xl font-black text-slate-900 mb-1">
                 1. ¿En qué región de México planeas ejercer?
               </h2>
-              <p className="text-xs md:text-sm text-slate-500 mb-4">
+              <p className="text-xs md:text-sm text-slate-600 mb-4">
                 Haz clic o usa el teclado sobre cualquier zona del mapa para explorar tu región, o mantén <strong>Todo México</strong> para el promedio nacional.
               </p>
 
@@ -1486,7 +1488,7 @@ export default function DescubridorClient({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="font-black text-sm text-slate-900 block">{infoRegionTarjeta.nombre}</span>
-                    <span className="text-slate-500 text-[11px]">{infoRegionTarjeta.estados}</span>
+                    <span className="text-slate-600 text-[11px]">{infoRegionTarjeta.estados}</span>
                   </div>
                   <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg font-black">
                     Media Licenciatura: {formatoMoneda(infoRegionTarjeta.sueldo_lic)}/mes
@@ -1513,7 +1515,7 @@ export default function DescubridorClient({
               <h2 className="text-xl md:text-2xl font-black text-slate-900 mb-1">
                 2. ¿Bajo qué perspectiva deseas analizar los datos?
               </h2>
-              <p className="text-xs md:text-sm text-slate-500 mb-5">
+              <p className="text-xs md:text-sm text-slate-600 mb-5">
                 Puedes consultar el mercado general o filtrar las muestras exclusivas de mujeres u hombres profesionistas en {infoRegActiva.corto}.
               </p>
 
@@ -1553,7 +1555,7 @@ export default function DescubridorClient({
                     >
                       <div>
                         <div className="flex items-center justify-between mb-2">
-                          <Users className={`w-5 h-5 ${act ? estGen.iconoActivo : 'text-slate-400'}`} aria-hidden="true" />
+                          <Users className={`w-5 h-5 ${act ? estGen.iconoActivo : 'text-slate-600'}`} aria-hidden="true" />
                           {act && (
                             <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${estGen.badgeActivo}`}>
                               Seleccionado
@@ -1563,7 +1565,7 @@ export default function DescubridorClient({
                         <h3 className="font-black text-base text-slate-900 mb-1">{op.titulo}</h3>
                         <p className="text-xs text-slate-600 leading-relaxed">{op.sub}</p>
                       </div>
-                      <div className="mt-4 pt-2.5 border-t border-slate-200/70 text-[11px] text-slate-500">
+                      <div className="mt-4 pt-2.5 border-t border-slate-200/70 text-[11px] text-slate-600">
                         Base Prepa aquí: <strong className="text-slate-900">{formatoMoneda(op.prepa)}/mes</strong>
                       </div>
                     </button>
@@ -1579,7 +1581,7 @@ export default function DescubridorClient({
               <h2 className="text-xl md:text-2xl font-black text-slate-900 mb-1">
                 3. ¿Cómo deseas evaluar las carreras en {infoRegActiva.corto}?
               </h2>
-              <p className="text-xs md:text-sm text-slate-500 mb-5">
+              <p className="text-xs md:text-sm text-slate-600 mb-5">
                 Selecciona una de las dos modalidades y pulsa el botón inferior derecho para continuar.
               </p>
 
@@ -1597,7 +1599,7 @@ export default function DescubridorClient({
                   <div>
                     <div className="flex items-center justify-between mb-3">
                       <div className={`p-2.5 rounded-xl transition-colors ${
-                        modoEvaluacion === 'calificacion' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'
+                        modoEvaluacion === 'calificacion' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
                       }`}>
                         <Trophy className="w-5 h-5" aria-hidden="true" />
                       </div>
@@ -1606,7 +1608,7 @@ export default function DescubridorClient({
                           Visión Integral
                         </span>
                         {modoEvaluacion === 'calificacion' && (
-                          <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-600 text-white">
+                          <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-700 text-white">
                             Seleccionado
                           </span>
                         )}
@@ -1638,7 +1640,7 @@ export default function DescubridorClient({
                   <div>
                     <div className="flex items-center justify-between mb-3">
                       <div className={`p-2.5 rounded-xl transition-colors ${
-                        modoEvaluacion === 'afinidad' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'
+                        modoEvaluacion === 'afinidad' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
                       }`}>
                         <Target className="w-5 h-5" aria-hidden="true" />
                       </div>
@@ -1675,11 +1677,11 @@ export default function DescubridorClient({
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 mb-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                   <span className="text-xs font-black text-slate-800 flex items-center gap-1.5">
-                    <Banknote className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                    <Banknote className="w-4 h-4 text-emerald-700" aria-hidden="true" />
                     Piso Salarial Mensual Mínimo en {infoRegActiva.corto}:
                   </span>
                   <div className="flex items-center gap-2">
-                    <span className="text-xl font-black text-emerald-600">{formatoMoneda(sueldoMinimo)}/mes</span>
+                    <span className="text-xl font-black text-emerald-700">{formatoMoneda(sueldoMinimo)}/mes</span>
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
                       {diferenciaSliderVsPrepaPct >= 0 ? `+${diferenciaSliderVsPrepaPct}%` : `${diferenciaSliderVsPrepaPct}%`} vs. Prepa
                     </span>
@@ -1698,14 +1700,14 @@ export default function DescubridorClient({
                   }}
                   className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-emerald-600"
                 />
-                <div className="flex justify-between text-[10px] text-slate-400 mt-1 font-mono">
+                <div className="flex justify-between text-[10px] text-slate-600 mt-1 font-mono">
                   <span>Mín: {formatoMoneda(minSueldoCatalogo)}</span>
                   <span>Prepa: {formatoMoneda(sueldoPrepaActual)} · Cumplen: {totalFiltradas}/{totalEnRegion} carreras</span>
                   <span>Máx: {formatoMoneda(maxSueldoCatalogo)}+</span>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2.5 pt-2.5 border-t border-slate-200/70">
-                  <span className="text-[10.5px] font-bold text-slate-500">Preajustes rápidos:</span>
+                  <span className="text-[10.5px] font-bold text-slate-700">Preajustes rápidos:</span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
@@ -1737,14 +1739,14 @@ export default function DescubridorClient({
                   <h2 className="text-lg md:text-xl font-black text-slate-900 mb-0.5">
                     Elige de 1 a {MAX_PRIORIDADES} prioridades en orden de importancia ({activos.length}/{MAX_PRIORIDADES})
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     La primera que elijas tendrá el mayor peso en tu ecuación de afinidad. Todas suman exactamente 100%.
                   </p>
                 </div>
                 {activos.length > 0 && (
                   <button
                     onClick={() => setActivos([])}
-                    className="text-xs font-bold text-slate-500 hover:text-rose-600 px-2.5 py-1 rounded-lg bg-slate-100 cursor-pointer shrink-0"
+                    className="text-xs font-bold text-slate-700 hover:text-rose-700 px-2.5 py-1 rounded-lg bg-slate-100 cursor-pointer shrink-0"
                   >
                     Limpiar
                   </button>
@@ -1920,7 +1922,7 @@ export default function DescubridorClient({
                   title="Clic para ajustar el piso salarial"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 text-xs font-black text-emerald-800 border border-emerald-200 transition-colors cursor-pointer"
                 >
-                  <Banknote className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                  <Banknote className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
                   <span>Mín. {formatoMoneda(sueldoMinimo)}/mes</span>
                 </button>
 
@@ -2415,7 +2417,7 @@ export default function DescubridorClient({
                   <div className="flex flex-col items-center leading-none">
                     <span className="font-black text-sm">#{numPrincipalBadge}{esOrdenSalarial ? ' $' : ''}</span>
                     {esOrdenSalarial && (
-                      <span className="text-[9.5px] font-bold text-slate-500 mt-0.5">
+                      <span className="text-[9.5px] font-bold text-slate-600 mt-0.5">
                         Rank #{carrera.rankAfinidad}
                       </span>
                     )}
@@ -2507,7 +2509,7 @@ export default function DescubridorClient({
                             <span className={`text-sm font-black ${
                               esOrdenSalarial
                                 ? 'bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-lg border border-emerald-200'
-                                : 'text-emerald-600'
+                                : 'text-emerald-700'
                             }`}>
                               {formatoMoneda(carrera.sueldo_esperado)} / mes
                             </span>
@@ -2636,7 +2638,7 @@ export default function DescubridorClient({
                               enComparador && slotEstilo
                                 ? `${slotEstilo.btnClass} cursor-pointer`
                                 : topeComparador
-                                  ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                                  ? 'bg-slate-100 text-slate-700 border-slate-200 cursor-not-allowed'
                                   : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-600 shadow-2xs cursor-pointer'
                             }`}
                           >
@@ -2645,7 +2647,7 @@ export default function DescubridorClient({
                           </button>
 
                           <div className="bg-slate-100 p-2 rounded-full group-hover:bg-blue-600 transition-colors">
-                            <ChevronRight className="w-5 h-5 text-slate-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" aria-hidden="true" />
+                            <ChevronRight className="w-5 h-5 text-slate-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" aria-hidden="true" />
                           </div>
                         </div>
                       </div>

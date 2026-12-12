@@ -470,7 +470,15 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   const scoreTxtHeader = d.scoreDataROI != null
     ? `  |  Calificación DataROI: ${Math.round(d.scoreDataROI)}/100 (${etiquetaScoreLimpia}${d.lugarScoreRegion ? ` · ${d.lugarScoreRegion}` : ''})`
     : '';
-  const iaExpPdf = d.tipoExposicionIA ? ` · ${d.tipoExposicionIA.toUpperCase()}` : '';
+  const iaExpPdf = d.tipoExposicionIA
+    ? ` · ${
+        d.tipoExposicionIA === 'resiliente'
+          ? 'Resiliente'
+          : d.tipoExposicionIA === 'automatizacion'
+            ? 'Automatización'
+            : 'Asistida por IA'
+      }`
+    : '';
   p1.text(
     `Región: ${d.regionNombre}  |  Perfil: ${d.perfilEtiqueta}  |  Muestra: ${d.nEncuestados} enc.  |  Riesgo IA: ${d.riesgoIA}/100 (${100 - d.riesgoIA}% resguardo${iaExpPdf})${scoreTxtHeader}`,
     38,
@@ -1166,8 +1174,8 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     p3.text('RIESGO FRENTE A IA EN MÉXICO', 532, 74, 8.9, true, C_DARK);
     p3.text('Evaluado con 7 factores del mercado laboral mexicano.', 532, 86, 6.9, false, C_SLATE);
 
-    const colIA: RGB = d.riesgoIA <= 20 ? C_EMERALD : d.riesgoIA <= 60 ? C_BLUE : C_ROSE;
-    const bgIA: RGB = d.riesgoIA <= 20 ? C_EMERALD_LIGHT : d.riesgoIA <= 60 ? C_BLUE_LIGHT : [1.0, 0.945, 0.949];
+    const colIA: RGB = d.riesgoIA <= 40 ? C_EMERALD : d.riesgoIA <= 60 ? C_AMBER : C_ROSE;
+    const bgIA: RGB = d.riesgoIA <= 40 ? C_EMERALD_LIGHT : d.riesgoIA <= 60 ? C_AMBER_LIGHT : [1.0, 0.945, 0.949];
     p3.roundedRect(532, 100, 274, 38, 6, C_BG, C_BORDER, 0.6);
     p3.text('Nivel de exposición', 540, 105, 6.5, true, C_SLATE);
     p3.text(`${d.riesgoIA}/100`, 540, 114.5, 13.5, true, C_DARK);
@@ -1182,32 +1190,32 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
 
     p3.text('POR QUÉ TIENE ESTA CALIFICACIÓN EN MÉXICO', 532, 157, 7.2, true, C_DARK);
     const parrafosIA = splitParrafosPdf(det.justificacionIAMx || 'Evaluación calibrada para el mercado mexicano.');
-    let yIA = 170;
+    let yIA = 169;
     const overflowIA: string[] = [];
-    const maxYIA = Y_MAX_P3 - 40;
+    const maxYIA = Y_MAX_P3 - 48;
 
     parrafosIA.forEach(par => {
       const lines = wrapTextByChars(par, 77);
       for (let i = 0; i < lines.length; i++) {
-        if (yIA + 9.0 <= maxYIA) {
-          p3.text(lines[i], 532, yIA, 6.9, false, C_DARK);
-          yIA += 9.0;
+        if (yIA + 8.6 <= maxYIA) {
+          p3.text(lines[i], 532, yIA, 6.85, false, C_DARK);
+          yIA += 8.6;
         } else {
           overflowIA.push(lines.slice(i).join(' '));
           break;
         }
       }
-      yIA += 5.5;
+      yIA += 4.5;
     });
 
-    const yFootIA = Math.min(maxYIA + 4, yIA + 2);
+    const yFootIA = Math.min(maxYIA + 3, yIA + 1);
     p3.line(532, yFootIA, 806, yFootIA, C_BORDER, 0.5);
     const footLinesIA = wrapTextByChars(
-      '7 factores evaluados en México: cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía.',
+      '7 factores evaluados en México: cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía. Evaluación normativa y tecnológica actualizada a diciembre de 2026 (independiente del corte numérico ENOE).',
       78
     );
     footLinesIA.forEach((ln, li) => {
-      p3.text(ln, 532, yFootIA + 6 + li * 8.2, 6.3, false, C_SLATE);
+      p3.text(ln, 532, yFootIA + 5 + li * 7.8, 6.2, false, C_SLATE);
     });
 
     const notaTransparenciaLines = wrapTextByChars(
@@ -1566,7 +1574,7 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
             : exp === 'automatizacion'
               ? 'Automatización'
               : exp === 'aumentacion'
-                ? 'Aumentación'
+                ? 'Asistida por IA'
                 : '';
         return etiq ? `${etiq} (${n}% resguardo)` : `${n}% resguardo`;
       },

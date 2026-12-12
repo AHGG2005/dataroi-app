@@ -74,6 +74,7 @@ function NavbarContenido() {
   const [generoVersus, setGeneroVersus] = useState<CodigoGenero>(0);
 
   const [navbarVisible, setNavbarVisible] = useState(true);
+  const headerRef = useRef<HTMLElement | null>(null);
   const lastScrollY = useRef(0);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -161,6 +162,28 @@ function NavbarContenido() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  useEffect(() => {
+    const actualizarAlturaNav = () => {
+      const h = navbarVisible && headerRef.current ? headerRef.current.offsetHeight : 0;
+      document.documentElement.style.setProperty('--dataroi-nav-h', `${h}px`);
+    };
+
+    actualizarAlturaNav();
+    const el = headerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') {
+      return () => {
+        document.documentElement.style.removeProperty('--dataroi-nav-h');
+      };
+    }
+
+    const ro = new ResizeObserver(actualizarAlturaNav);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      document.documentElement.style.removeProperty('--dataroi-nav-h');
+    };
+  }, [navbarVisible]);
 
   const cerrarPopoverYDevolverFoco = () => {
     setPopoverAbierto(false);
@@ -273,6 +296,7 @@ function NavbarContenido() {
 
   return (
     <header
+      ref={headerRef}
       className={`no-print sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-md transition-transform duration-200 ${
         navbarVisible ? 'translate-y-0' : '-translate-y-full'
       }`}

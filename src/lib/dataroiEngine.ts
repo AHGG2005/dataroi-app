@@ -340,7 +340,12 @@ export async function cargarMetaPipeline(
       }
       return META_PIPELINE_FALLBACK;
     }
-    if (!data) return META_PIPELINE_FALLBACK;
+    if (!data) {
+      if (opciones?.lanzarEnError) {
+        throw new Error('meta_pipeline devolvió 0 filas; se aborta para no envenenar caché.');
+      }
+      return META_PIPELINE_FALLBACK;
+    }
 
     const cRoi = data.costos_roi || {};
     return {
@@ -475,6 +480,9 @@ export async function cargarCatalogoCarreras(
     .order('cve_carrera', { ascending: true });
 
   if (error || !data) {
+    if (opciones?.lanzarEnError) {
+      throw new Error(`Error consultando dim_carreras: ${error?.message || 'sin registros completos'}`);
+    }
     const resBasic = await client
       .from('dim_carreras')
       .select('cve_carrera, nombre_carrera')
@@ -1067,8 +1075,10 @@ export interface ParamsAnalisisFinancieroROI {
   sueldoCarreraJoven?: number | null;
   sueldoPrepaJoven?: number | null;
   sueldoCarreraConsolidado30Mas?: number | null;
+  sueldoCarreraSenior41Mas?: number | null;
   sueldoPrepa30Mas?: number | null;
   aniosEtapaJoven?: number;
+  aniosEtapaConsolidada?: number;
 }
 
 export interface ResultadoAnalisisFinancieroROI {
@@ -1079,17 +1089,19 @@ export interface ResultadoAnalisisFinancieroROI {
   inversionEconomicaTotal: number;
   bonoMensualJoven: number;
   bonoMensualConsolidado: number;
+  bonoMensualSenior: number;
   sueldoCarreraJovenUsado: number;
   sueldoPrepaJovenUsado: number;
   sueldoCarreraConsolidadoUsado: number;
+  sueldoCarreraSeniorUsado: number;
   sueldoPrepaConsolidadoUsado: number;
   usaCurvaEdadReal: boolean;
 }
 
 /**
  * Calcula VPN, TIR y Payback Descontado sobre horizonte de 30 años posteriores al egreso.
- * Modela 2 etapas (años 1-5 recién egresado 22-29 vs Prepa joven; años 6-30 salario consolidado 30+ vs Prepa 30+)
- * ajustando por tasa de ocupación (1 - desempleo) e incorporando costo de oportunidad.
+ * Modela 3 etapas (años 1-5 recién egresado 22-29 vs Prepa joven; años 6-15 salario consolidado 30-40 vs Prepa 30+;
+ * años 16-30 salario senior 41+ vs Prepa 30+) ajustando por tasa de ocupación (1 - desempleo) e incorporando costo de oportunidad.
  */
 export function calcularAnalisisFinancieroAvanzadoROI(
   params: ParamsAnalisisFinancieroROI
@@ -1109,8 +1121,10 @@ export function calcularAnalisisFinancieroAvanzadoROI(
     sueldoCarreraJoven = null,
     sueldoPrepaJoven = null,
     sueldoCarreraConsolidado30Mas = null,
+    sueldoCarreraSenior41Mas = null,
     sueldoPrepa30Mas = null,
-    aniosEtapaJoven = 5
+    aniosEtapaJoven = 5,
+    aniosEtapaConsolidada = 10
   } = params;
 
   const aniosEstudio = Math.max(1, semestres / 2);
@@ -1142,20 +1156,32 @@ export function calcularAnalisisFinancieroAvanzadoROI(
       ? sueldoCarreraConsolidado30Mas
       : sueldoCarrera
   );
+  const sueldoCarreraSeniorUsado = Math.round(
+    sueldoCarreraSenior41Mas && sueldoCarreraSenior41Mas > 0
+      ? sueldoCarreraSenior41Mas
+      : sueldoCarreraConsolidadoUsado
+  );
   const sueldoPrepaConsolidadoUsado = Math.round(
     sueldoPrepa30Mas && sueldoPrepa30Mas > 0 ? sueldoPrepa30Mas : sueldoPrepa
   );
 
   const bonoMensualJoven = sueldoCarreraJovenUsado - sueldoPrepaJovenUsado;
   const bonoMensualConsolidado = sueldoCarreraConsolidadoUsado - sueldoPrepaConsolidadoUsado;
+  const bonoMensualSenior = sueldoCarreraSeniorUsado - sueldoPrepaConsolidadoUsado;
 
   const factorOcupacion = Math.max(0.5, 1 - Math.max(0, tasaDesempleoPct) / 100);
   const flujoAnualJoven = bonoMensualJoven * 12 * factorOcupacion;
   const flujoAnualConsolidado = bonoMensualConsolidado * 12 * factorOcupacion;
+  const flujoAnualSenior = bonoMensualSenior * 12 * factorOcupacion;
 
   let sumaPositivos = 0;
   for (let k = 1; k <= horizonteAnios; k++) {
-    const cf = k <= aniosEtapaJoven ? flujoAnualJoven : flujoAnualConsolidado;
+    const cf =
+      k <= aniosEtapaJoven
+        ? flujoAnualJoven
+        : k <= aniosEtapaJoven + aniosEtapaConsolidada
+          ? flujoAnualConsolidado
+          : flujoAnualSenior;
     flujos.push(cf);
     if (cf > 0) sumaPositivos += cf;
   }
@@ -1207,9 +1233,11 @@ export function calcularAnalisisFinancieroAvanzadoROI(
     inversionEconomicaTotal: Math.round(inversionEconomicaTotal),
     bonoMensualJoven,
     bonoMensualConsolidado,
+    bonoMensualSenior,
     sueldoCarreraJovenUsado,
     sueldoPrepaJovenUsado,
     sueldoCarreraConsolidadoUsado,
+    sueldoCarreraSeniorUsado,
     sueldoPrepaConsolidadoUsado,
     usaCurvaEdadReal
   };
@@ -1266,6 +1294,7 @@ export const SINONIMOS_CARRERAS_MX: Record<string, readonly string[]> = {
   maestra: ['docencia', 'docente', 'educacion', 'pedagogia', 'formacion docente'],
   profesor: ['docencia', 'docente', 'educacion', 'pedagogia', 'formacion docente'],
   profesora: ['docencia', 'docente', 'educacion', 'pedagogia', 'formacion docente'],
+  profe: ['docencia', 'docente', 'educacion', 'pedagogia', 'formacion docente'],
   psicologo: ['psicologia'],
   psicologa: ['psicologia'],
   arquitecto: ['arquitectura'],
@@ -1278,6 +1307,11 @@ export const SINONIMOS_CARRERAS_MX: Record<string, readonly string[]> = {
   disenadora: ['diseno']
 };
 
+function contienePalabraCompleta(texto: string, palabra: string): boolean {
+  const esc = palabra.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`).test(texto);
+}
+
 export function coincideBusquedaCiudadana(
   consultaRaw: string,
   textosObjetivo: Array<string | null | undefined>
@@ -1286,20 +1320,23 @@ export function coincideBusquedaCiudadana(
   if (!qNorm) return true;
 
   const haystack = textosObjetivo.map(t => normalizarTextoBusqueda(t)).join(' ');
-  if (haystack.includes(qNorm)) return true;
 
   const sinonimosDirectos = SINONIMOS_CARRERAS_MX[qNorm];
-  if (sinonimosDirectos && sinonimosDirectos.some(alias => haystack.includes(alias))) {
-    return true;
+  if (sinonimosDirectos) {
+    return sinonimosDirectos.some(alias => haystack.includes(alias)) || contienePalabraCompleta(haystack, qNorm);
   }
+
+  if (haystack.includes(qNorm)) return true;
 
   const tokens = qNorm.split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return true;
 
   return tokens.every(tok => {
-    if (haystack.includes(tok)) return true;
     const exactos = SINONIMOS_CARRERAS_MX[tok];
-    if (exactos && exactos.some(alias => haystack.includes(alias))) return true;
+    if (exactos) {
+      return exactos.some(alias => haystack.includes(alias)) || contienePalabraCompleta(haystack, tok);
+    }
+    if (haystack.includes(tok)) return true;
     if (tok.length >= 4) {
       return Object.entries(SINONIMOS_CARRERAS_MX).some(
         ([k, aliases]) => k.startsWith(tok) && aliases.some(alias => haystack.includes(alias))

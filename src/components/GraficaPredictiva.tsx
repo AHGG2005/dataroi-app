@@ -67,7 +67,7 @@ const CustomTooltip = ({ active, payload, label, etiquetaPesos, esCorteParcial, 
     const etiquetaAnio = esCorteParcial && Number(label) === ultimoAnio ? `${label}* (${mesesParcial})` : String(label);
 
     return (
-      <div className="bg-slate-900/95 backdrop-blur-md p-3.5 border border-slate-700 shadow-2xl rounded-2xl z-50 min-w-[235px] text-white">
+      <div className="bg-slate-900/95 backdrop-blur-md p-3 border border-slate-700 shadow-2xl rounded-2xl z-50 w-[205px] sm:w-auto sm:min-w-[235px] text-white">
         <p className="font-black text-slate-200 mb-2 border-b border-slate-700/80 pb-1.5 text-xs uppercase tracking-wider flex items-center justify-between gap-2">
           <span>Corte ENOE {etiquetaAnio}</span>
           <span className="text-[11px] font-bold text-blue-300">{etiquetaPesos}</span>
@@ -85,7 +85,7 @@ const CustomTooltip = ({ active, payload, label, etiquetaPesos, esCorteParcial, 
               <span className="flex items-center gap-2">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: entry.color || (esPrepa ? '#B45309' : '#2563EB') }}
+                  style={{ backgroundColor: entry.color || (esPrepa ? '#92400E' : '#2563EB') }}
                 />
                 {esPrepa ? 'Base Preparatoria:' : 'Salario Licenciatura:'}
               </span>
@@ -687,7 +687,7 @@ export default function GraficaPredictiva({
 
               <XAxis
                 dataKey="anio"
-                minTickGap={15}
+                interval={0}
                 tickFormatter={(val) =>
                   esCorteParcial && Number(val) === metaActiva.ultimo_anio ? `${val}*` : String(val)
                 }
@@ -706,6 +706,7 @@ export default function GraficaPredictiva({
                 axisLine={false}
               />
               <Tooltip
+                allowEscapeViewBox={{ x: false, y: false }}
                 content={
                   <CustomTooltip
                     etiquetaPesos={metaActiva.etiqueta_pesos_base}
@@ -778,11 +779,11 @@ export default function GraficaPredictiva({
               <Line
                 type="monotone"
                 dataKey="Base Preparatoria"
-                stroke="#B45309"
+                stroke="#92400E"
                 strokeWidth={2.5}
                 strokeDasharray="6 4"
-                dot={{ r: 3.5, strokeWidth: 1.8, stroke: '#B45309', fill: '#FEF3C7' }}
-                activeDot={{ r: 5.5, stroke: '#FFFFFF', strokeWidth: 2, fill: '#B45309' }}
+                dot={{ r: 3.5, strokeWidth: 1.8, stroke: '#92400E', fill: '#FEF3C7' }}
+                activeDot={{ r: 5.5, stroke: '#FFFFFF', strokeWidth: 2, fill: '#92400E' }}
                 name={`Base Preparatoria (Real ${ventanas.rangoTexto})`}
                 connectNulls={false}
               />

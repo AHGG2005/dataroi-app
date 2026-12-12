@@ -133,7 +133,8 @@ export default function ActualizarDatosPage() {
   const router = useRouter();
 
   const [estadoActual, setEstadoActual] = useState<any>(null);
-  const [cargandoEstado, setCargandoEstado] = useState(true);
+  const [cargandoEstado, setCargandoEstado] = useState(false);
+  const [errorEstado, setErrorEstado] = useState<string | null>(null);
 
   const [adminToken, setAdminToken] = useState('');
   const [modoDryRun, setModoDryRun] = useState(false);
@@ -167,38 +168,60 @@ export default function ActualizarDatosPage() {
   const [resultadoIngesta, setResultadoIngesta] = useState<any>(null);
 
   const cargarEstadoBD = useCallback(async (tokenOverride?: unknown) => {
-    setCargandoEstado(true);
-    try {
-      let tokenHeader = typeof tokenOverride === 'string' ? tokenOverride.trim() : '';
-      if (!tokenHeader && typeof window !== 'undefined') {
-        try {
-          tokenHeader = (sessionStorage.getItem('dataroi_ingesta_token') || '').trim();
-        } catch {
-          // Sin impacto
-        }
+    let tokenHeader = typeof tokenOverride === 'string' ? tokenOverride.trim() : '';
+    if (!tokenHeader && typeof window !== 'undefined') {
+      try {
+        tokenHeader = (sessionStorage.getItem('dataroi_ingesta_token') || '').trim();
+      } catch {
+        // Sin impacto
       }
-      const headers: HeadersInit = tokenHeader ? { 'x-ingesta-token': tokenHeader } : {};
-      const res = await fetch('/api/ingesta', { cache: 'no-store', headers });
-      const data = await res.json();
-      if (data?.ok) {
-        setEstadoActual(data);
-        if (data.meta) {
-          setMetaAnioInicio(data.meta.anio_inicio ?? 2021);
-          setMetaUltimoAnio(data.meta.ultimo_anio ?? 2026);
-          setMetaUltimoTrim(data.meta.ultimo_trimestre ?? 2);
-          setMetaInpcBase(data.meta.inpc_base != null ? String(data.meta.inpc_base) : '');
-          if (data.meta.costos_roi) setCostosRoi(data.meta.costos_roi);
-          setMetaCanasta({
-            canasta_alimentaria_urbana: data.meta.canasta_alimentaria_urbana ?? null,
-            canasta_completa_urbana: data.meta.canasta_completa_urbana ?? null,
-            canasta_alimentaria_rural: data.meta.canasta_alimentaria_rural ?? null,
-            canasta_completa_rural: data.meta.canasta_completa_rural ?? null,
-            etiqueta_canasta: data.meta.etiqueta_canasta ?? null
-          });
-        }
+    }
+    if (!tokenHeader) {
+      setErrorEstado('Ingresa tu clave de administrador para consultar el estado vivo de Supabase.');
+      setCargandoEstado(false);
+      return;
+    }
+
+    setCargandoEstado(true);
+    setErrorEstado(null);
+    try {
+      const res = await fetch('/api/ingesta', {
+        cache: 'no-store',
+        headers: { 'x-ingesta-token': tokenHeader }
+      });
+      const data = await res.json().catch(() => null);
+      if (res.status === 401) {
+        setEstadoActual(null);
+        setErrorEstado(data?.error || 'Clave de administrador incorrecta. Acceso denegado.');
+        return;
+      }
+      if (!res.ok || !data?.ok) {
+        setErrorEstado(data?.error || `Error HTTP ${res.status} al consultar el estado actual.`);
+        return;
+      }
+
+      setEstadoActual(data);
+      try {
+        sessionStorage.setItem('dataroi_ingesta_token', tokenHeader);
+      } catch {
+        // Sin impacto
+      }
+      if (data.meta) {
+        setMetaAnioInicio(data.meta.anio_inicio ?? 2021);
+        setMetaUltimoAnio(data.meta.ultimo_anio ?? 2026);
+        setMetaUltimoTrim(data.meta.ultimo_trimestre ?? 2);
+        setMetaInpcBase(data.meta.inpc_base != null ? String(data.meta.inpc_base) : '');
+        if (data.meta.costos_roi) setCostosRoi(data.meta.costos_roi);
+        setMetaCanasta({
+          canasta_alimentaria_urbana: data.meta.canasta_alimentaria_urbana ?? null,
+          canasta_completa_urbana: data.meta.canasta_completa_urbana ?? null,
+          canasta_alimentaria_rural: data.meta.canasta_alimentaria_rural ?? null,
+          canasta_completa_rural: data.meta.canasta_completa_rural ?? null,
+          etiqueta_canasta: data.meta.etiqueta_canasta ?? null
+        });
       }
     } catch {
-      // Sin impacto crítico
+      setErrorEstado('No fue posible conectar con el servidor para verificar la base de datos.');
     } finally {
       setCargandoEstado(false);
     }
@@ -212,7 +235,11 @@ export default function ActualizarDatosPage() {
     } catch {
       // Sin impacto
     }
-    cargarEstadoBD(guardado);
+    if (guardado) {
+      cargarEstadoBD(guardado);
+    } else {
+      setCargandoEstado(false);
+    }
   }, [cargarEstadoBD]);
 
   const manejarCSV = async (
@@ -583,6 +610,13 @@ export default function ActualizarDatosPage() {
             )}
           </div>
         </div>
+
+        {errorEstado && (
+          <div className="mt-4 p-3 rounded-2xl bg-slate-800/90 border border-slate-700 text-slate-200 text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>{errorEstado}</span>
+          </div>
+        )}
 
         {estadoActual &&
           estadoActual.serviceRoleConfigurado !== undefined &&
@@ -1104,6 +1138,15 @@ export default function ActualizarDatosPage() {
                 placeholder="Ingresa tu clave secreta..."
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-bold"
               />
+              <button
+                type="button"
+                onClick={() => cargarEstadoBD(adminToken)}
+                disabled={cargandoEstado || !adminToken.trim()}
+                className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 disabled:opacity-50 cursor-pointer transition-colors"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-blue-600 ${cargandoEstado ? 'animate-spin' : ''}`} />
+                Verificar estado BD con esta clave
+              </button>
             </div>
 
             <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
