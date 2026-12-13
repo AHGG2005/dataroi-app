@@ -5,16 +5,16 @@ import { Loader2 } from 'lucide-react';
 import DescubridorClient from '@/components/DescubridorClient';
 
 export const metadata: Metadata = {
-  title: 'Descubridor y Ranking Regional de Carreras',
+  title: 'Descubridor de Carreras en México',
   description:
-    'Ordena y filtra licenciaturas en México según salario esperado, empleabilidad, empleo estable con prestaciones, meritocracia y blindaje ante IA.',
+    'Ordena y filtra licenciaturas en México por salario real, empleabilidad, formalidad, movilidad social y riesgo ante IA con datos INEGI y ANUIES.',
   alternates: {
     canonical: '/descubrir'
   },
   openGraph: {
-    title: 'Descubridor y Ranking Regional de Carreras | DataROI México',
+    title: 'Descubridor de Carreras en México | DataROI México',
     description:
-      'Encuentra licenciaturas según tu región, meta salarial y prioridades con microdatos ENOE INEGI y ANUIES.',
+      'Encuentra licenciaturas según tu región, meta salarial y prioridades con datos reales de INEGI y ANUIES.',
     url: '/descubrir',
     type: 'website',
     locale: 'es_MX',
@@ -23,9 +23,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Descubridor y Ranking Regional de Carreras | DataROI México',
+    title: 'Descubridor de Carreras en México | DataROI México',
     description:
-      'Ranking regional de carreras universitarias en México por calificación integral DataROI y afinidad personal.',
+      'Ranking regional de carreras universitarias en México por calificación integral y afinidad personal.',
     images: ['/opengraph-image']
   }
 };

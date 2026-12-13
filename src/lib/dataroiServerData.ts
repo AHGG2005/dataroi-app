@@ -632,6 +632,7 @@ export async function getDirectorioNacionalCacheado(): Promise<{
   cierreTexto: string;
   etiquetaCorte: string;
   etiquetaPesosBase: string;
+  versionMetodologica: string;
 }> {
   'use cache';
   cacheLife('days');
@@ -814,7 +815,8 @@ export async function getDirectorioNacionalCacheado(): Promise<{
     rangoTexto: ventanas.rangoTexto,
     cierreTexto: ventanas.cierreTexto,
     etiquetaCorte: metaPipeline.etiqueta_corte,
-    etiquetaPesosBase: metaPipeline.etiqueta_pesos_base
+    etiquetaPesosBase: metaPipeline.etiqueta_pesos_base,
+    versionMetodologica: metaPipeline.version || 'v1.1.3'
   };
 }
 

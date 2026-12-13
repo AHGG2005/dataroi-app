@@ -54,12 +54,16 @@ const formatoMonedaCorta = (valor: any) => {
 };
 
 const CustomTooltip = ({ active, payload, label, etiquetaPesos, esCorteParcial, ultimoAnio, mesesParcial }: any) => {
-  const entradasSerie = (payload || []).filter(
+  const entradasCrudas = (payload || []).filter(
     (p: any) => p.dataKey !== 'rangoPrima' && p.dataKey !== 'rangoDeficit'
   );
+  const itemLic =
+    entradasCrudas.find((p: any) => p.dataKey === 'licSolida' && p.value != null) ||
+    entradasCrudas.find((p: any) => p.dataKey === 'licParcial' && p.value != null);
+  const itemPrepa = entradasCrudas.find((p: any) => p.dataKey === 'Base Preparatoria' && p.value != null);
+  const entradasSerie = [itemLic, itemPrepa].filter(Boolean);
+
   if (active && entradasSerie.length) {
-    const itemLic = entradasSerie.find((p: any) => !String(p.name).includes('Preparatoria'));
-    const itemPrepa = entradasSerie.find((p: any) => String(p.name).includes('Preparatoria'));
     const valLic = Number(itemLic?.value || 0);
     const valPrepa = Number(itemPrepa?.value || 0);
     const diffMes = valLic - valPrepa;
@@ -74,7 +78,7 @@ const CustomTooltip = ({ active, payload, label, etiquetaPesos, esCorteParcial, 
         </p>
         {entradasSerie.map((entry: any, index: number) => {
           if (entry.value == null) return null;
-          const esPrepa = String(entry.name).includes('Preparatoria');
+          const esPrepa = entry.dataKey === 'Base Preparatoria';
           return (
             <div
               key={index}
@@ -85,9 +89,9 @@ const CustomTooltip = ({ active, payload, label, etiquetaPesos, esCorteParcial, 
               <span className="flex items-center gap-2">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: entry.color || (esPrepa ? '#92400E' : '#2563EB') }}
+                  style={{ backgroundColor: esPrepa ? '#D97706' : '#2563EB' }}
                 />
-                {esPrepa ? 'Base Preparatoria:' : 'Salario Licenciatura:'}
+                {esPrepa ? 'Solo preparatoria:' : 'Salario licenciatura:'}
               </span>
               <span className="font-black">{formatoMoneda(entry.value)}</span>
             </div>
@@ -449,7 +453,18 @@ export default function GraficaPredictiva({
         };
       });
 
-    const serieAnualReal: PuntoAnualRealItem[] = dataArray.map(d => ({
+    const esCorteParcial = metaActiva.ultimo_trimestre > 0 && metaActiva.ultimo_trimestre < 4;
+    const dataArrayConSegmentos = dataArray.map((d, idx) => {
+      const esUltimoAnio = esCorteParcial && d.anio === metaActiva.ultimo_anio;
+      const esPenultimoAnio = esCorteParcial && idx === dataArray.length - 2;
+      return {
+        ...d,
+        licSolida: esUltimoAnio ? null : d[etiquetaLinea],
+        licParcial: esUltimoAnio || esPenultimoAnio ? d[etiquetaLinea] : null
+      };
+    });
+
+    const serieAnualReal: PuntoAnualRealItem[] = dataArrayConSegmentos.map(d => ({
       anio: Number(d.anio),
       sueldoLic: d[etiquetaLinea] != null ? Number(d[etiquetaLinea]) : null,
       sueldoPrepa: d['Base Preparatoria'] != null ? Number(d['Base Preparatoria']) : null,
@@ -457,7 +472,7 @@ export default function GraficaPredictiva({
     }));
 
     const tendencia = clasificarTendenciaRealDinamica(
-      dataArray.map(d => ({ anio: d.anio, sueldo: d[etiquetaLinea] })),
+      dataArrayConSegmentos.map(d => ({ anio: d.anio, sueldo: d[etiquetaLinea] })),
       v
     );
 
@@ -468,8 +483,8 @@ export default function GraficaPredictiva({
     }
 
     const itemRegionActiva = comparativaRegiones.find(c => c.region === regNorm);
-    const puntosVentana = dataArray.filter(d => v.aniosEmpleo.includes(d.anio) && d._pob > 0);
-    const loteConsolidado = puntosVentana.length > 0 ? puntosVentana : dataArray.filter(d => d._pob > 0);
+    const puntosVentana = dataArrayConSegmentos.filter(d => v.aniosEmpleo.includes(d.anio) && d._pob > 0);
+    const loteConsolidado = puntosVentana.length > 0 ? puntosVentana : dataArrayConSegmentos.filter(d => d._pob > 0);
 
     const sueldoActivo = itemRegionActiva?.sueldoCarrera || sueldoNacionalBase;
     const sueldoPrepaActivo = itemRegionActiva?.sueldoPrepa || prepaActivaObj.sueldo;
@@ -484,7 +499,7 @@ export default function GraficaPredictiva({
     const tasaDesempleo = sumaPea > 0 ? Math.max(0, (sumaDes / sumaPea) * 100) : 3.2;
     const desActivos = Math.round(pobActiva * (tasaDesempleo / 100));
 
-    const puntoReciente = dataArray.find(d => d.anio === v.anioMax) || dataArray[dataArray.length - 1];
+    const puntoReciente = dataArrayConSegmentos.find(d => d.anio === v.anioMax) || dataArrayConSegmentos[dataArrayConSegmentos.length - 1];
     const saturacionActiva = puntoReciente?._sat > 5 ? puntoReciente._sat : saturacionNacionalBase;
 
     const statsObj: ResumenMercadoRegion = {
@@ -510,7 +525,6 @@ export default function GraficaPredictiva({
       etiquetaPesosBase: metaActiva.etiqueta_pesos_base
     };
 
-    const esCorteParcial = metaActiva.ultimo_trimestre > 0 && metaActiva.ultimo_trimestre < 4;
     const mesesParcial =
       metaActiva.ultimo_trimestre === 1
         ? 'Ene–Mar'
@@ -521,19 +535,19 @@ export default function GraficaPredictiva({
             : 'Año completo';
 
     let indiceUltimoValido = -1;
-    dataArray.forEach((d, idx) => {
+    dataArrayConSegmentos.forEach((d, idx) => {
       if (d[etiquetaLinea] != null) indiceUltimoValido = idx;
     });
-    const ultimoPuntoGrafica = indiceUltimoValido >= 0 ? dataArray[indiceUltimoValido] : null;
+    const ultimoPuntoGrafica = indiceUltimoValido >= 0 ? dataArrayConSegmentos[indiceUltimoValido] : null;
     const ultimoValorGrafica =
       ultimoPuntoGrafica && ultimoPuntoGrafica[etiquetaLinea] != null
         ? Number(ultimoPuntoGrafica[etiquetaLinea])
         : null;
     const penultimoAnioParcial =
-      esCorteParcial && dataArray.length >= 2 ? dataArray[dataArray.length - 2].anio : null;
+      esCorteParcial && dataArrayConSegmentos.length >= 2 ? dataArrayConSegmentos[dataArrayConSegmentos.length - 2].anio : null;
 
     return {
-      chartData: dataArray,
+      chartData: dataArrayConSegmentos,
       ticksEjeY: ticks5k,
       maxTickY: techo5k,
       nombreLineaActiva: etiquetaLinea,
@@ -578,7 +592,7 @@ export default function GraficaPredictiva({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base md:text-lg font-black text-slate-900 tracking-tight">
-                Evolución Salarial Real vs. Preparatoria ({ventanas.rangoTexto})
+                Evolución Salarial Real vs. Solo preparatoria ({ventanas.rangoTexto})
               </h2>
               {isStem && (
                 <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] px-2 py-0.5 rounded-md font-bold flex items-center gap-1">
@@ -587,7 +601,7 @@ export default function GraficaPredictiva({
               )}
             </div>
             <p className="text-xs text-slate-600 mt-0.5">
-              La franja sombreada representa la prima salarial diferencial entre Licenciatura y Base Preparatoria ({metaActiva.etiqueta_pesos_base}).
+              La franja sombreada marca cuánto paga de más (o de menos) la licenciatura frente a quienes solo estudiaron preparatoria ({metaActiva.etiqueta_pesos_base}).
             </p>
           </div>
 
@@ -717,7 +731,21 @@ export default function GraficaPredictiva({
                 }
                 cursor={{ stroke: '#94A3B8', strokeWidth: 1.5, strokeDasharray: '4 4' }}
               />
-              <Legend wrapperStyle={{ paddingTop: '12px', fontSize: '12px', fontWeight: 700 }} />
+              <Legend
+                content={() => (
+                  <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 pt-3 text-xs font-bold">
+                    <span className="inline-flex items-center gap-1.5 text-blue-700">
+                      <span className="w-4 h-0.5 bg-blue-600 inline-block" aria-hidden="true" />
+                      <span>{nombreLineaActiva}</span>
+                      {esCorteParcial && <span className="text-[11px] font-semibold text-slate-600">(punteado = parcial)</span>}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-amber-800">
+                      <span className="w-4 border-t-2 border-dashed border-amber-800 inline-block" aria-hidden="true" />
+                      <span>Solo preparatoria (Real {ventanas.rangoTexto})</span>
+                    </span>
+                  </div>
+                )}
+              />
 
               <Area
                 type="monotone"
@@ -745,7 +773,7 @@ export default function GraficaPredictiva({
 
               <Line
                 type="monotone"
-                dataKey={nombreLineaActiva}
+                dataKey="licSolida"
                 stroke="#2563EB"
                 strokeWidth={3.5}
                 filter="url(#sombraCurvaLic)"
@@ -754,27 +782,65 @@ export default function GraficaPredictiva({
                 name={nombreLineaActiva}
                 connectNulls
               >
-                <LabelList
-                  dataKey={nombreLineaActiva}
-                  content={(props: any) => {
-                    if (props.index !== indiceUltimoValido || props.value == null) return null;
-                    const xPos = Number(props.x || 0);
-                    const yPos = Math.max(14, Number(props.y || 0) - 10);
-                    return (
-                      <text
-                        x={xPos}
-                        y={yPos}
-                        textAnchor="end"
-                        fill="#1E3A8A"
-                        fontSize={11}
-                        fontWeight={800}
-                      >
-                        {formatoMonedaCorta(props.value)}
-                      </text>
-                    );
-                  }}
-                />
+                {!esCorteParcial && (
+                  <LabelList
+                    dataKey="licSolida"
+                    content={(props: any) => {
+                      if (props.index !== indiceUltimoValido || props.value == null) return null;
+                      const xPos = Number(props.x || 0);
+                      const yPos = Math.max(14, Number(props.y || 0) - 10);
+                      return (
+                        <text
+                          x={xPos}
+                          y={yPos}
+                          textAnchor="end"
+                          fill="#1E3A8A"
+                          fontSize={11}
+                          fontWeight={800}
+                        >
+                          {formatoMonedaCorta(props.value)}
+                        </text>
+                      );
+                    }}
+                  />
+                )}
               </Line>
+
+              {esCorteParcial && (
+                <Line
+                  type="monotone"
+                  dataKey="licParcial"
+                  stroke="#2563EB"
+                  strokeWidth={3.2}
+                  strokeDasharray="6 4"
+                  dot={{ r: 4.5, strokeWidth: 2.2, stroke: '#2563EB', fill: '#EFF6FF' }}
+                  activeDot={{ r: 7, stroke: '#FFFFFF', strokeWidth: 2.5, fill: '#2563EB' }}
+                  legendType="none"
+                  name={nombreLineaActiva}
+                  connectNulls
+                >
+                  <LabelList
+                    dataKey="licParcial"
+                    content={(props: any) => {
+                      if (props.index !== indiceUltimoValido || props.value == null) return null;
+                      const xPos = Number(props.x || 0);
+                      const yPos = Math.max(14, Number(props.y || 0) - 10);
+                      return (
+                        <text
+                          x={xPos}
+                          y={yPos}
+                          textAnchor="end"
+                          fill="#1E3A8A"
+                          fontSize={11}
+                          fontWeight={800}
+                        >
+                          {formatoMonedaCorta(props.value)}
+                        </text>
+                      );
+                    }}
+                  />
+                </Line>
+              )}
 
               <Line
                 type="monotone"
@@ -784,7 +850,7 @@ export default function GraficaPredictiva({
                 strokeDasharray="6 4"
                 dot={{ r: 3.5, strokeWidth: 1.8, stroke: '#92400E', fill: '#FEF3C7' }}
                 activeDot={{ r: 5.5, stroke: '#FFFFFF', strokeWidth: 2, fill: '#92400E' }}
-                name={`Base Preparatoria (Real ${ventanas.rangoTexto})`}
+                name={`Solo preparatoria (Real ${ventanas.rangoTexto})`}
                 connectNulls={false}
               />
             </ComposedChart>
@@ -804,13 +870,13 @@ export default function GraficaPredictiva({
           <Info className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
           <span>
             {muestraModeradaAviso
-              ? 'Nota: Carrera de nicho (< 25,000 ocupados). Trayectoria suavizada estadísticamente para evitar saltos por muestra pequeña.'
-              : 'Series ajustadas por inflación a pesos constantes mediante el Índice Nacional de Precios al Consumidor (INPC).'}
+              ? 'Carrera con menos de 25,000 personas trabajando: la línea está suavizada para evitar brincos artificiales de la encuesta.'
+              : 'Cifras ajustadas por inflación para comparar el poder de compra de años pasados con precios actuales.'}
           </span>
           <MicroAyuda termino="inpc" />
         </span>
         <span className="font-semibold text-slate-700">
-          Consolidado actual: Cierre {ventanas.cierreTexto} ({metaActiva.etiqueta_corte})
+          El sueldo superior promedia {ventanas.cierreTexto} ({metaActiva.etiqueta_corte}) y aquí ves cada año por separado.
         </span>
       </div>
     </div>

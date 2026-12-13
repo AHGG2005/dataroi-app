@@ -8,6 +8,7 @@ import {
   leerEstadoDescubridorGlobal,
   toggleCarreraComparadorGlobal,
   limpiarComparadorGlobal,
+  PALETA_SLOTS_VERSUS_ACCESIBLE,
   STORAGE_KEY_DESCUBRIDOR,
   EVENTO_VERSUS_SYNC
 } from '@/lib/excelReportGenerator';
@@ -42,11 +43,7 @@ export const EVENTO_ABRIR_MODAL_VERSUS = 'dataroi-open-versus-modal';
 const MOSTRAR_NAV_ADMIN =
   process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_MOSTRAR_NAV_ADMIN === 'true';
 
-const COLORES_BADGE_VERSUS = [
-  'bg-blue-50 text-blue-700 border-blue-200',
-  'bg-pink-50 text-pink-800 border-pink-200',
-  'bg-orange-50 text-orange-800 border-orange-200'
-];
+const COLORES_BADGE_VERSUS = PALETA_SLOTS_VERSUS_ACCESIBLE;
 
 interface NavbarApiPayload {
   catalogo: DimCarreraRow[];
@@ -426,7 +423,7 @@ function NavbarContenido() {
                             <div className="min-w-0">
                               <p className="text-xs font-bold text-slate-900 truncate">{nomEj}</p>
                               <p className="text-[11px] text-slate-600 truncate">
-                                {nomEj !== c.nombre_carrera ? c.nombre_carrera : `Clave ANUIES ${cve}`}
+                                {nomEj !== c.nombre_carrera ? c.nombre_carrera : `Clave de carrera ${cve}`}
                               </p>
                             </div>
                             <span className="text-[11px] font-mono text-slate-600 shrink-0">{cve}</span>
@@ -477,8 +474,8 @@ function NavbarContenido() {
                     <h3 className="text-xs font-black text-slate-950 uppercase tracking-wide">
                       Mesa de Comparación ({cvesVersus.length}/3)
                     </h3>
-                    <p className="text-[11px] text-slate-500">
-                      Arma tu terna y abre la comparativa ejecutiva.
+                    <p className="text-[11px] text-slate-600">
+                      Elige hasta 3 carreras y compáralas lado a lado.
                     </p>
                   </div>
                   {cvesVersus.length > 0 && (
@@ -516,15 +513,14 @@ function NavbarContenido() {
                         padCve(cve),
                         info?.nombre_carrera || `Carrera ${cve}`
                       );
+                      const slotEstilo = COLORES_BADGE_VERSUS[idx] || COLORES_BADGE_VERSUS[0];
                       return (
                         <div
                           key={cve}
-                          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-bold ${
-                            COLORES_BADGE_VERSUS[idx] || COLORES_BADGE_VERSUS[0]
-                          }`}
+                          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-bold ${slotEstilo.badgeClass}`}
                         >
                           <span className="truncate">
-                            #{idx + 1} · {nombre}
+                            {slotEstilo.simbolo} #{idx + 1} · {nombre}
                           </span>
                           <button
                             type="button"

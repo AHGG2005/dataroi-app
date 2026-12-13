@@ -16,11 +16,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL('https://dataroi-app.vercel.app'),
   title: {
-    default: 'DataROI México | Retorno de Inversión y Empleabilidad Universitaria',
+    default: 'DataROI México | Salarios y Retorno de Carreras',
     template: '%s | DataROI México'
   },
   description:
-    'Sistema de apoyo a la decisión vocacional y auditoría salarial con microdatos ENOE INEGI y ANUIES.',
+    'Compara sueldos reales, formalidad, empleo, gastos ocultos y retorno de inversión de 66 licenciaturas en México con datos INEGI y ANUIES.',
   alternates: {
     canonical: '/'
   },
@@ -28,15 +28,15 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'es_MX',
     siteName: 'DataROI México',
-    title: 'DataROI México | Retorno de Inversión y Empleabilidad Universitaria',
+    title: 'DataROI México | Salarios y Retorno de Carreras',
     description:
-      'Evalúa salarios reales, retorno de inversión educativa (ROI), formalidad y blindaje ante IA con microdatos ENOE INEGI y ANUIES.'
+      'Evalúa sueldos reales, retorno de inversión, formalidad INEGI, costos ocultos y riesgo ante IA en 66 carreras de México.'
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'DataROI México | Retorno de Inversión y Empleabilidad Universitaria',
+    title: 'DataROI México | Salarios y Retorno de Carreras',
     description:
-      'Auditoría salarial y de empleabilidad de carreras universitarias en México con datos ENOE INEGI y ANUIES.'
+      'Salarios reales, retorno educativo y empleabilidad de carreras universitarias en México con datos INEGI y ANUIES.'
   }
 };
 
@@ -47,7 +47,7 @@ export default function RootLayout({
 }) {
   return (
     <html
-      lang="es"
+      lang="es-MX"
       className={`${geistSans.variable} ${geistMono.variable} antialiased h-full`}
     >
       <body className="min-h-screen bg-[#EEF2F6] bg-[radial-gradient(ellipse_80%_50%_at_50%_-15%,rgba(37,99,235,0.08),transparent)] text-slate-900 flex flex-col">

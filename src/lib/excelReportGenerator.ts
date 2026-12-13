@@ -146,6 +146,30 @@ export type ClavePilarDataROI =
   | 'blindajeFuturo'
   | 'estabilidadVida';
 
+export const PALETA_SLOTS_VERSUS_ACCESIBLE = [
+  {
+    hex: '#2563EB',
+    forma: 'circle' as const,
+    simbolo: '●',
+    btnClass: 'bg-blue-600 text-white border-blue-600 shadow-xs',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200'
+  },
+  {
+    hex: '#BE185D',
+    forma: 'square' as const,
+    simbolo: '■',
+    btnClass: 'bg-pink-700 text-white border-pink-700 shadow-xs',
+    badgeClass: 'bg-pink-50 text-pink-800 border-pink-200'
+  },
+  {
+    hex: '#C2410C',
+    forma: 'diamond' as const,
+    simbolo: '◆',
+    btnClass: 'bg-orange-700 text-white border-orange-700 shadow-xs',
+    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200'
+  }
+] as const;
+
 export const PILARES_DATAROI_DEF: ReadonlyArray<{
   key: ClavePilarDataROI;
   label: string;
@@ -156,7 +180,7 @@ export const PILARES_DATAROI_DEF: ReadonlyArray<{
   { key: 'empleabilidad', label: 'Empleabilidad', corto: 'Empleabilidad', pesoPct: 20 },
   { key: 'calidadOIT', label: 'Empleo Estable y Prestaciones', corto: 'Empleo Estable', pesoPct: 20 },
   { key: 'meritocracia', label: 'Meritocracia', corto: 'Meritocracia', pesoPct: 15 },
-  { key: 'blindajeFuturo', label: 'Blindaje IA y Futuro', corto: 'Blindaje IA', pesoPct: 10 },
+  { key: 'blindajeFuturo', label: 'Blindaje IA y Tendencia', corto: 'Blindaje IA y Tendencia', pesoPct: 10 },
   { key: 'estabilidadVida', label: 'Estabilidad', corto: 'Estabilidad', pesoPct: 10 }
 ];
 

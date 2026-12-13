@@ -9,6 +9,7 @@ import {
   calcularScoreDataROIUniversal,
   obtenerSemaforoScoreDataROI,
   leerEstadoDescubridorGlobal,
+  PALETA_SLOTS_VERSUS_ACCESIBLE,
   STORAGE_KEY_DESCUBRIDOR,
   EVENTO_VERSUS_SYNC,
   ValorCeldaExcel,
@@ -20,6 +21,7 @@ import {
   PREPA_FALLBACK_EMERGENCIA,
   META_PIPELINE_FALLBACK,
   EVENTO_DATOS_ACTUALIZADOS,
+  DATAROI_VERSION_ACTUAL,
   CodigoGenero,
   RegionClave,
   BenchmarksPrepaMap,
@@ -40,7 +42,7 @@ import {
   ArrowUpDown, ChevronDown, ChevronUp, AlertTriangle,
   MapPin, Users, Landmark, RotateCcw, Info, Anchor,
   SlidersHorizontal, Wand2, X, Check,
-  Share2, Download, FileSpreadsheet, Target, Lock
+  Share2, Download, FileSpreadsheet, Target, Lock, Search
 } from 'lucide-react';
 
 type ModoEvaluacionRanking = 'calificacion' | 'afinidad';
@@ -58,29 +60,50 @@ const TABLA_PESOS_EXACTOS: Record<number, number[]> = {
   5: [36, 24, 18, 12, 10]
 };
 
-const COLORES_VERSUS = [
-  {
-    hex: '#2563EB',
-    bg: 'bg-blue-600',
-    text: 'text-blue-700',
-    light: 'bg-blue-50/70 border-blue-200',
-    btnClass: 'bg-blue-600 text-white border-blue-600 shadow-xs'
-  },
-  {
-    hex: '#9333EA',
-    bg: 'bg-purple-600',
-    text: 'text-purple-700',
-    light: 'bg-purple-50/70 border-purple-200',
-    btnClass: 'bg-purple-600 text-white border-purple-600 shadow-xs'
-  },
-  {
-    hex: '#EA580C',
-    bg: 'bg-orange-600',
-    text: 'text-orange-800',
-    light: 'bg-orange-50/70 border-orange-200',
-    btnClass: 'bg-orange-600 text-white border-orange-600 shadow-xs'
-  }
+const ESTADOS_A_MACRO_REGION: { nombre: string; region: Exclude<RegionClave, 'nacional'> }[] = [
+  { nombre: 'Aguascalientes', region: 'bajio' },
+  { nombre: 'Baja California', region: 'noroeste' },
+  { nombre: 'Baja California Sur', region: 'noroeste' },
+  { nombre: 'Campeche', region: 'sur' },
+  { nombre: 'Chiapas', region: 'sur' },
+  { nombre: 'Chihuahua', region: 'norte' },
+  { nombre: 'Ciudad de México (CDMX)', region: 'centro' },
+  { nombre: 'Coahuila', region: 'norte' },
+  { nombre: 'Colima', region: 'bajio' },
+  { nombre: 'Durango', region: 'noroeste' },
+  { nombre: 'Estado de México', region: 'centro' },
+  { nombre: 'Guanajuato', region: 'bajio' },
+  { nombre: 'Guerrero', region: 'sur' },
+  { nombre: 'Hidalgo', region: 'centro' },
+  { nombre: 'Jalisco', region: 'bajio' },
+  { nombre: 'Michoacán', region: 'bajio' },
+  { nombre: 'Morelos', region: 'centro' },
+  { nombre: 'Nayarit', region: 'noroeste' },
+  { nombre: 'Nuevo León', region: 'norte' },
+  { nombre: 'Oaxaca', region: 'sur' },
+  { nombre: 'Puebla', region: 'centro' },
+  { nombre: 'Querétaro', region: 'bajio' },
+  { nombre: 'Quintana Roo', region: 'sur' },
+  { nombre: 'San Luis Potosí', region: 'bajio' },
+  { nombre: 'Sinaloa', region: 'noroeste' },
+  { nombre: 'Sonora', region: 'noroeste' },
+  { nombre: 'Tabasco', region: 'sur' },
+  { nombre: 'Tamaulipas', region: 'norte' },
+  { nombre: 'Tlaxcala', region: 'centro' },
+  { nombre: 'Veracruz', region: 'sur' },
+  { nombre: 'Yucatán', region: 'sur' },
+  { nombre: 'Zacatecas', region: 'bajio' }
 ];
+
+function normalizarEstadoTexto(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+const COLORES_VERSUS = PALETA_SLOTS_VERSUS_ACCESIBLE;
 
 const ESTILOS_GENERO: Record<CodigoGenero, {
   activoBtn: string;
@@ -172,10 +195,10 @@ const PREFERENCIAS = [
   { id: 'formalidad', label: 'Empleo Estable y Prestaciones', corto: 'Empleo Estable', icon: <ShieldCheck className="w-4 h-4" />, desc: 'Contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
   { id: 'corporativo', label: 'Mundo Corporativo', corto: 'Corporativo', icon: <Building className="w-4 h-4" />, desc: 'Alta inserción en grandes empresas y corporativos transnacionales.' },
   { id: 'emprendimiento', label: 'Independencia y PYME', corto: 'Independiente', icon: <Compass className="w-4 h-4" />, desc: 'Ideal para consultorio propio, despacho, agencia o autoempleo.' },
-  { id: 'remoto', label: 'Trabajo desde casa (ENOE)', corto: 'Desde casa', icon: <Home className="w-4 h-4" />, desc: 'Observado en domicilio en la ENOE. No incluye esquemas híbridos corporativos.' },
+  { id: 'remoto', label: 'Trabajo desde casa', corto: 'Desde casa', icon: <Home className="w-4 h-4" />, desc: 'Observado en domicilio en la ENOE. No incluye esquemas híbridos corporativos.' },
   { id: 'movilidad', label: 'Movilidad Social', corto: 'Meritocracia', icon: <Scale className="w-4 h-4" />, desc: 'Contratación sin nepotismo, apertura socioeconómica y salto salarial.' },
   { id: 'equidad', label: 'Equidad Laboral', corto: 'Equidad', icon: <CheckCircle2 className="w-4 h-4" />, desc: 'Paridad salarial de género y cobertura de licencia parental.' },
-  { id: 'ia', label: 'Blindaje ante IA', corto: 'Blindaje IA', icon: <ShieldAlert className="w-4 h-4" />, desc: 'Baja exposición al reemplazo por Inteligencia Artificial.' },
+  { id: 'ia', label: 'Blindaje ante IA', corto: 'Blindaje IA y Tendencia', icon: <ShieldAlert className="w-4 h-4" />, desc: 'Baja exposición al reemplazo por Inteligencia Artificial.' },
   { id: 'balance', label: 'Estabilidad y Arraigo', corto: 'Estabilidad', icon: <Anchor className="w-4 h-4" />, desc: 'Ejercer en tu estado sin migrar y vivir de un solo empleo estable.' },
   { id: 'publico', label: 'Sector Público y Gremial', corto: 'Sector Público', icon: <Landmark className="w-4 h-4" />, desc: 'Plazas en gobierno, educación/salud pública y respaldo sindical.' }
 ];
@@ -185,7 +208,7 @@ const PILARES_CALIFICACION_UNIVERSAL = [
   { id: 'pilar_empleo', label: 'Empleabilidad Real (20%)', corto: 'Empleabilidad' },
   { id: 'pilar_calidad', label: 'Empleo Estable y Prestaciones (20%)', corto: 'Empleo Estable' },
   { id: 'pilar_merito', label: 'Apertura y Mérito (15%)', corto: 'Meritocracia' },
-  { id: 'pilar_futuro', label: 'Blindaje IA y Futuro (10%)', corto: 'Blindaje IA' },
+  { id: 'pilar_futuro', label: 'Blindaje IA y Tendencia (10%)', corto: 'Blindaje IA y Tendencia' },
   { id: 'pilar_estabilidad', label: 'Estabilidad de Vida (10%)', corto: 'Estabilidad' }
 ] as const;
 
@@ -217,7 +240,7 @@ function AnilloScoreDataROIGrande({
     >
       <div className="text-left lg:text-right">
         <span className="block text-[10px] font-black uppercase tracking-wider text-slate-600">
-          {rank ? `Calificación (#${rank})` : 'Score DataROI'}
+          {rank ? `Calificación (#${rank})` : 'Calificación DataROI'}
         </span>
         <span className={`block text-xs font-black ${sem.textClass} mt-0.5`}>
           Grado {sem.grado} · {sem.etiqueta}
@@ -277,27 +300,27 @@ function BadgeTendencia({ codigo, etiqueta }: { codigo?: string; etiqueta?: stri
   );
 }
 
+const TINTES_NACIONALES_MAPA: Record<Exclude<RegionClave, 'nacional'>, string> = {
+  norte: '#DBEAFE',
+  noroeste: '#CCFBF1',
+  bajio: '#FEF3C7',
+  centro: '#E0E7FF',
+  sur: '#D1FAE5'
+};
+
 function MapaMexicoMacroRegiones({
   regionActiva,
   regionHover,
+  sueldosMediosRegion,
   onSelectRegion,
   onHoverRegion
 }: {
   regionActiva: RegionClave;
   regionHover: RegionClave | null;
+  sueldosMediosRegion?: Record<string, number>;
   onSelectRegion: (r: RegionClave) => void;
   onHoverRegion: (r: RegionClave | null) => void;
 }) {
-  const [esMovil, setEsMovil] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 639px)');
-    const actualizar = () => setEsMovil(mq.matches);
-    actualizar();
-    mq.addEventListener('change', actualizar);
-    return () => mq.removeEventListener('change', actualizar);
-  }, []);
-
   const obtenerEstiloPoligono = (idReg: Exclude<RegionClave, 'nacional'>) => {
     const info = REGIONES_META[idReg];
     const esNacional = regionActiva === 'nacional';
@@ -306,18 +329,37 @@ function MapaMexicoMacroRegiones({
 
     if (esActiva) return { fill: info.colorHex, stroke: '#FFFFFF', strokeWidth: 2.3, opacity: 1 };
     if (esHover) return { fill: info.colorHex, stroke: '#FFFFFF', strokeWidth: 2.1, opacity: 0.92 };
-    if (esNacional) return { fill: '#CBD5E1', stroke: '#FFFFFF', strokeWidth: 1.6, opacity: 0.85 };
-    return { fill: '#E2E8F0', stroke: '#FFFFFF', strokeWidth: 1.5, opacity: 0.75 };
+    if (esNacional) {
+      return {
+        fill: TINTES_NACIONALES_MAPA[idReg] || '#DBEAFE',
+        stroke: '#FFFFFF',
+        strokeWidth: 1.8,
+        opacity: 0.95
+      };
+    }
+    return { fill: '#E2E8F0', stroke: '#FFFFFF', strokeWidth: 1.5, opacity: 0.78 };
   };
 
+  const regionFoco = regionHover || regionActiva;
+  const sueldoFoco = sueldosMediosRegion?.[regionFoco];
+
   return (
-    <div className="relative w-full select-none">
+    <div className="relative w-full max-w-full overflow-hidden select-none space-y-1.5">
+      {sueldoFoco && sueldoFoco > 0 && (
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-white/95 border border-slate-200/90 text-[11px] text-slate-700">
+          <span className="font-bold truncate">
+            {regionFoco === 'nacional' ? 'Promedio nacional' : `Región ${REGIONES_META[regionFoco]?.corto}`}
+          </span>
+          <strong className="font-black text-emerald-700 shrink-0">
+            Salario medio: {formatoMoneda(sueldoFoco)}/mes
+          </strong>
+        </div>
+      )}
       <svg
         viewBox="15 10 560 368"
-        role={esMovil ? undefined : 'group'}
-        aria-hidden={esMovil}
-        aria-label={esMovil ? undefined : 'Mapa interactivo de las 5 macro-regiones económicas de México'}
-        className="w-full h-auto drop-shadow-xs pointer-events-none sm:pointer-events-auto"
+        role="group"
+        aria-label="Mapa interactivo de las 5 macro-regiones económicas de México"
+        className="w-full h-auto drop-shadow-xs"
         onMouseLeave={() => onHoverRegion(null)}
       >
         {(['norte', 'noroeste', 'bajio', 'centro', 'sur'] as const).map((idReg) => {
@@ -327,17 +369,17 @@ function MapaMexicoMacroRegiones({
               key={idReg}
               d={PATHS_CARTOGRAFICOS_MEXICO[idReg]}
               style={obtenerEstiloPoligono(idReg)}
-              tabIndex={esMovil ? -1 : 0}
-              role={esMovil ? undefined : 'button'}
-              aria-label={esMovil ? undefined : `Seleccionar región ${info.nombre} (${info.estados})`}
-              aria-pressed={esMovil ? undefined : regionActiva === idReg}
+              tabIndex={0}
+              role="button"
+              aria-label={`Seleccionar región ${info.nombre} (${info.estados})`}
+              aria-pressed={regionActiva === idReg}
               className="cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:stroke-[#1D4ED8] focus-visible:stroke-[3.5]"
-              onClick={() => !esMovil && onSelectRegion(idReg)}
-              onMouseEnter={() => !esMovil && onHoverRegion(idReg)}
-              onFocus={() => !esMovil && onHoverRegion(idReg)}
+              onClick={() => onSelectRegion(idReg)}
+              onMouseEnter={() => onHoverRegion(idReg)}
+              onFocus={() => onHoverRegion(idReg)}
               onBlur={() => onHoverRegion(null)}
               onKeyDown={(e) => {
-                if (!esMovil && (e.key === 'Enter' || e.key === ' ')) {
+                if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onSelectRegion(idReg);
                 }
@@ -361,8 +403,8 @@ function MapaMexicoMacroRegiones({
                 height={20}
                 rx={6}
                 fill={activa ? '#0F172A' : '#FFFFFF'}
-                fillOpacity={activa ? 0.96 : 0.92}
-                stroke={activa ? '#FFFFFF' : '#94A3B8'}
+                fillOpacity={activa ? 0.96 : 0.94}
+                stroke={activa ? '#FFFFFF' : '#64748B'}
                 strokeWidth={1}
               />
               <text
@@ -425,6 +467,7 @@ export default function DescubridorClient({
 
   const [carrerasCompararCves, setCarrerasCompararCves] = useState<string[]>([]);
   const [copiadoRanking, setCopiadoRanking] = useState<boolean>(false);
+  const [busquedaEstado, setBusquedaEstado] = useState<string>('');
 
   const ignorarSyncInternoRef = useRef<boolean>(false);
 
@@ -1139,6 +1182,20 @@ export default function DescubridorClient({
     benchmarksDinamicosPorRegion
   ]);
 
+  const sueldosMediosRegion = useMemo(() => {
+    const mapa: Record<string, number> = {};
+    REGIONES_ORDEN.forEach(reg => {
+      mapa[reg] = benchmarksDinamicosPorRegion[reg]?.sueldo_lic || 0;
+    });
+    return mapa;
+  }, [benchmarksDinamicosPorRegion]);
+
+  const estadosCoincidentes = useMemo(() => {
+    const q = normalizarEstadoTexto(busquedaEstado);
+    if (!q) return [];
+    return ESTADOS_A_MACRO_REGION.filter(e => normalizarEstadoTexto(e.nombre).includes(q)).slice(0, 6);
+  }, [busquedaEstado]);
+
   const carrerasRestantes = Math.max(0, totalFiltradas - 10);
   const regionMostradaEnTarjeta: RegionClave = regionHover || regionActiva;
   const infoRegionTarjeta = benchmarksDinamicosPorRegion[regionMostradaEnTarjeta] || benchmarksDinamicosPorRegion.nacional;
@@ -1452,6 +1509,47 @@ export default function DescubridorClient({
                 Haz clic o usa el teclado sobre cualquier zona del mapa para explorar tu región, o mantén <strong>Todo México</strong> para el promedio nacional.
               </p>
 
+              <div className="mb-3 space-y-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                  <input
+                    type="search"
+                    aria-label="Buscar por estado de México"
+                    value={busquedaEstado}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setBusquedaEstado(val);
+                      const q = normalizarEstadoTexto(val);
+                      if (q.length >= 3) {
+                        const matchExacto = ESTADOS_A_MACRO_REGION.find(est => normalizarEstadoTexto(est.nombre) === q);
+                        if (matchExacto) {
+                          cambiarRegionConCalibracion(matchExacto.region);
+                        }
+                      }
+                    }}
+                    placeholder="¿En qué estado vives? (ej. Jalisco, Tabasco, Nuevo León)"
+                    className="w-full pl-8 pr-3 py-2 min-h-[36px] rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder-slate-500 focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  />
+                </div>
+                {estadosCoincidentes.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5" aria-label="Estados coincidentes">
+                    {estadosCoincidentes.map(est => (
+                      <button
+                        key={est.nombre}
+                        type="button"
+                        onClick={() => {
+                          cambiarRegionConCalibracion(est.region);
+                          setBusquedaEstado(est.nombre);
+                        }}
+                        className="px-2.5 py-1 min-h-[28px] rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-800 cursor-pointer"
+                      >
+                        {est.nombre} → {REGIONES_META[est.region].corto}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label="Botones de selección de región">
                 {REGIONES_ORDEN.map((idReg) => {
                   const meta = benchmarksDinamicosPorRegion[idReg];
@@ -1479,6 +1577,7 @@ export default function DescubridorClient({
                 <MapaMexicoMacroRegiones
                   regionActiva={regionActiva}
                   regionHover={regionHover}
+                  sueldosMediosRegion={sueldosMediosRegion}
                   onSelectRegion={cambiarRegionConCalibracion}
                   onHoverRegion={setRegionHover}
                 />
@@ -1646,7 +1745,7 @@ export default function DescubridorClient({
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
-                          A tu Medida (% Match)
+                          A tu Medida (% de afinidad)
                         </span>
                         {modoEvaluacion === 'afinidad' && (
                           <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-blue-600 text-white">
@@ -1659,7 +1758,7 @@ export default function DescubridorClient({
                       Descubridor por Afinidad Personal (Tus 5 Prioridades)
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      En el siguiente paso fijarás tu meta salarial mínima y elegirás de <strong>1 a 5 prioridades</strong> específicas (ej. <em>Trabajo desde casa (ENOE)</em>, <em>Sector Público</em>, <em>Independencia</em> o <em>Corporativo</em>) para encontrar las carreras que mejor se adaptan a ti.
+                      En el siguiente paso fijarás tu meta salarial mínima y elegirás de <strong>1 a 5 prioridades</strong> específicas (ej. <em>Trabajo desde casa</em>, <em>Sector Público</em>, <em>Independencia</em> o <em>Corporativo</em>) para encontrar las carreras que mejor se adaptan a ti.
                     </p>
                   </div>
                   <div className="mt-5 pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs font-bold text-blue-700">
@@ -1962,6 +2061,47 @@ export default function DescubridorClient({
                 <span className="hidden sm:inline text-[11px] font-bold text-slate-600">Clic en mapa o botones</span>
               </div>
 
+              <div className="mb-2.5 space-y-1.5">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                  <input
+                    type="search"
+                    aria-label="Buscar por estado de México en panel de filtros"
+                    value={busquedaEstado}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setBusquedaEstado(val);
+                      const q = normalizarEstadoTexto(val);
+                      if (q.length >= 3) {
+                        const matchExacto = ESTADOS_A_MACRO_REGION.find(est => normalizarEstadoTexto(est.nombre) === q);
+                        if (matchExacto) {
+                          cambiarRegionConCalibracion(matchExacto.region);
+                        }
+                      }
+                    }}
+                    placeholder="¿En qué estado vives? (ej. Jalisco, Tabasco...)"
+                    className="w-full pl-8 pr-2.5 py-1.5 min-h-[34px] rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder-slate-500 focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  />
+                </div>
+                {estadosCoincidentes.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {estadosCoincidentes.map(est => (
+                      <button
+                        key={est.nombre}
+                        type="button"
+                        onClick={() => {
+                          cambiarRegionConCalibracion(est.region);
+                          setBusquedaEstado(est.nombre);
+                        }}
+                        className="px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[10.5px] font-bold text-blue-800 cursor-pointer"
+                      >
+                        {est.nombre} → {REGIONES_META[est.region].corto}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="flex flex-wrap gap-1.5 mb-2.5">
                 {REGIONES_ORDEN.map((idReg) => {
                   const meta = benchmarksDinamicosPorRegion[idReg];
@@ -1989,6 +2129,7 @@ export default function DescubridorClient({
                 <MapaMexicoMacroRegiones
                   regionActiva={regionActiva}
                   regionHover={regionHover}
+                  sueldosMediosRegion={sueldosMediosRegion}
                   onSelectRegion={cambiarRegionConCalibracion}
                   onHoverRegion={setRegionHover}
                 />
@@ -2152,7 +2293,7 @@ export default function DescubridorClient({
                     }`}
                   >
                     <Target className="w-3.5 h-3.5" aria-hidden="true" />
-                    Por Afinidad (% Match)
+                    Por Afinidad (% de afinidad)
                   </button>
                 </div>
               </div>
@@ -2179,7 +2320,7 @@ export default function DescubridorClient({
                       <MicroAyuda termino="empleo_estable" />
                     </div>
                     <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">15% · Meritocracia</div>
-                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">10% · Blindaje IA</div>
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">10% · Blindaje IA y Tendencia</div>
                     <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">10% · Estabilidad de Vida</div>
                   </div>
 
@@ -2273,7 +2414,7 @@ export default function DescubridorClient({
             <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
               <span className="text-[11px] text-slate-600">
                 {modoEvaluacion === 'calificacion'
-                  ? `Evaluando las ${totalFiltradas} carreras certificadas con el Score DataROI (0–100).`
+                  ? `Evaluando las ${totalFiltradas} carreras certificadas con la Calificación DataROI (0–100).`
                   : activos.length === 0
                     ? 'Selecciona al menos 1 prioridad o cambia a Calificación (0–100).'
                     : `Ponderación exacta del 100% distribuida en ${activos.length} ${activos.length === 1 ? 'criterio' : 'criterios'}.`}
@@ -2533,7 +2674,7 @@ export default function DescubridorClient({
 
                             {modoEvaluacion === 'afinidad' && (
                               <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${semScore.bgBadgeClass}`}>
-                                Viabilidad: Grado {semScore.grado} ({semScore.etiqueta})
+                                Calificación: Grado {semScore.grado} ({semScore.etiqueta})
                               </span>
                             )}
                             {modoEvaluacion === 'calificacion' && carrera.premioVsPrepaPct <= 0 && (
@@ -2643,7 +2784,7 @@ export default function DescubridorClient({
                             }`}
                           >
                             {enComparador ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Scale className="w-3.5 h-3.5" aria-hidden="true" />}
-                            {enComparador ? `En Versus #${idxSlotVersus + 1}` : '+ Comparar'}
+                            {enComparador ? `${slotEstilo?.simbolo || '●'} En Versus #${idxSlotVersus + 1}` : '+ Comparar'}
                           </button>
 
                           <div className="bg-slate-100 p-2 rounded-full group-hover:bg-blue-600 transition-colors">
@@ -2681,6 +2822,10 @@ export default function DescubridorClient({
           )}
         </div>
       )}
+
+      <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-center text-[11px] text-slate-600 leading-relaxed">
+        DataROI México {metaPipeline.version || DATAROI_VERSION_ACTUAL} · Corte {etiquetaCorte} · {metaPipeline.etiqueta_pesos_base}. Fuentes oficiales: Microdatos ENOE (INEGI) y Anuario Estadístico ANUIES.
+      </footer>
 
     </div>
   );

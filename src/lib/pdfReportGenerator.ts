@@ -271,8 +271,9 @@ function buildPdfBytes(pages: VectorPageCanvas[]): Uint8Array {
   const fontBoldId = 4;
   const gsAlpha15Id = 5;
   const gsAlpha25Id = 6;
+  const gsAlpha100Id = 7;
 
-  let nextId = 7;
+  let nextId = 8;
   const pageObjects: string[] = [];
 
   for (const p of pages) {
@@ -281,7 +282,7 @@ function buildPdfBytes(pages: VectorPageCanvas[]): Uint8Array {
     pageObjIds.push(pageId);
     const stream = p.getStream();
     pageObjects.push(
-      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.W.toFixed(2)} ${p.H.toFixed(2)}] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R >> /ExtGState << /GS_Alpha15 ${gsAlpha15Id} 0 R /GS_Alpha25 ${gsAlpha25Id} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`
+      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.W.toFixed(2)} ${p.H.toFixed(2)}] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R >> /ExtGState << /GS_Alpha15 ${gsAlpha15Id} 0 R /GS_Alpha25 ${gsAlpha25Id} 0 R /GS_Alpha100 ${gsAlpha100Id} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`
     );
     pageObjects.push(
       `${contentId} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`
@@ -294,6 +295,7 @@ function buildPdfBytes(pages: VectorPageCanvas[]): Uint8Array {
   objects.push(`4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n`);
   objects.push(`5 0 obj\n<< /Type /ExtGState /ca 0.14 /CA 1.0 >>\nendobj\n`);
   objects.push(`6 0 obj\n<< /Type /ExtGState /ca 0.25 /CA 1.0 >>\nendobj\n`);
+  objects.push(`7 0 obj\n<< /Type /ExtGState /ca 1.0 /CA 1.0 >>\nendobj\n`);
   objects.push(...pageObjects);
 
   let pdfContent = '%PDF-1.4\n';
@@ -362,6 +364,9 @@ export interface ReporteCarreraPDFPayload {
   lugarScoreRegion?: string;
   rangoAniosTexto?: string;
   etiquetaPesosBase?: string;
+  esCorteParcial?: boolean;
+  ultimoAnio?: number;
+  etiquetaCorteParcial?: string;
   sueldoActivo: number;
   sueldoPrepa: number;
   premioVsPrepaPct: number;
@@ -453,6 +458,13 @@ export interface ReporteCarreraPDFPayload {
     medioTiempo: number;
     mediaMedioTiempo: number;
   };
+  rangosRieles?: {
+    estrato: [number, number];
+    nepotismo: [number, number];
+    pluriempleo: [number, number];
+    desarraigo: [number, number];
+    hrsHogar: [number, number];
+  };
   nombreArchivo: string;
 }
 
@@ -464,8 +476,8 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   p1.rect(0, 0, p1.W, p1.H, C_BG);
 
   p1.roundedRect(24, 16, 794, 52, 10, C_DARK);
-  p1.text('DATAROI MÉXICO · REPORTE EJECUTIVO DE AUDITORÍA UNIVERSITARIA (ENOE INEGI + ANUIES)', 38, 25, 8.2, true, [0.58, 0.77, 0.99]);
-  p1.text(`${d.nombre_carrera} (CVE: ${d.cve_carrera})`, 38, 39, 13.5, true, C_WHITE);
+  p1.text('DATAROI MÉXICO · REPORTE DE CARRERA UNIVERSITARIA (INEGI + ANUIES)', 38, 25, 8.2, true, [0.58, 0.77, 0.99]);
+  p1.text(d.nombre_carrera, 38, 39, 13.5, true, C_WHITE);
   const etiquetaScoreLimpia = String(d.etiquetaScoreDataROI || 'Auditada').replace(/—/g, '·');
   const scoreTxtHeader = d.scoreDataROI != null
     ? `  |  Calificación DataROI: ${Math.round(d.scoreDataROI)}/100 (${etiquetaScoreLimpia}${d.lugarScoreRegion ? ` · ${d.lugarScoreRegion}` : ''})`
@@ -473,14 +485,14 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   const iaExpPdf = d.tipoExposicionIA
     ? ` · ${
         d.tipoExposicionIA === 'resiliente'
-          ? 'Resiliente'
+          ? 'Bajo riesgo'
           : d.tipoExposicionIA === 'automatizacion'
-            ? 'Automatización'
+            ? 'Automatizable'
             : 'Asistida por IA'
       }`
     : '';
   p1.text(
-    `Región: ${d.regionNombre}  |  Perfil: ${d.perfilEtiqueta}  |  Muestra: ${d.nEncuestados} enc.  |  Riesgo IA: ${d.riesgoIA}/100 (${100 - d.riesgoIA}% resguardo${iaExpPdf})${scoreTxtHeader}`,
+    `Región: ${d.regionNombre}  |  Perfil: ${d.perfilEtiqueta}  |  Muestra: ${d.nEncuestados} enc.  |  Exposición IA: ${d.riesgoIA}/100 (${100 - d.riesgoIA}% protegido${iaExpPdf})${scoreTxtHeader}`,
     38,
     54,
     7.7,
@@ -538,7 +550,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   p1.text('ÍNDICE DE SATURACIÓN ANUIES', xK3 + 10, 84, 7.3, true, C_SLATE);
   p1.text(`${d.saturacionPct.toFixed(0)}%`, xK3 + 10, 98, 15, true, C_DARK);
   p1.text(d.diagSatTexto, xK3 + 10, 119, 8, true, d.saturacionPct <= 110 ? C_EMERALD : C_ROSE);
-  p1.text(`PEA Activa: ${d.peaTotal.toLocaleString('es-MX')} (Desemp: ${d.tasaDesempleo.toFixed(1)}%)`, xK3 + 10, 131, 7.4, false, C_SLATE);
+  p1.text(`En el mercado laboral: ${d.peaTotal.toLocaleString('es-MX')} (Desemp: ${d.tasaDesempleo.toFixed(1)}%)`, xK3 + 10, 131, 7.2, false, C_SLATE);
 
   const xK4 = 24 + (kpiW + kpiGap) * 3;
   p1.roundedRect(xK4, 76, kpiW, 68, 8, C_WHITE, C_BORDER);
@@ -592,8 +604,8 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   const pesosBasePdf = d.etiquetaPesosBase || 'Pesos constantes deflactados con INPC';
 
   p1.roundedRect(24, 294, 470, 278, 10, C_WHITE, C_BORDER);
-  p1.text(`EVOLUCIÓN SALARIAL REAL VS. PREPARATORIA (${rangoPdf})`, 36, 304, 9.5, true, C_DARK);
-  p1.text(`Tendencia Real: ${d.tendenciaEtiqueta} (${pesosBasePdf})`, 36, 317, 7.6, false, C_SLATE);
+  p1.text(`EVOLUCIÓN SALARIAL REAL VS. SOLO PREPARATORIA (${rangoPdf})`, 36, 304, 9.2, true, C_DARK);
+  p1.text(`Tendencia Real: ${d.tendenciaEtiqueta} (${pesosBasePdf})`, 36, 317, 7.5, false, C_SLATE);
 
   const gridLeft = 64;
   const gridRight = 476;
@@ -607,18 +619,16 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   const valsCurva = d.serieAnual.flatMap(s => [s.sueldoLic || 0, s.sueldoPrepa || 0]);
   const maxCurva = Math.max(25000, Math.ceil((Math.max(...valsCurva, 0) + 2000) / 5000) * 5000);
 
-  for (let v = 0; v <= maxCurva; v += 5000) {
-    const yTick = chartBottom - (v / maxCurva) * chartH;
-    p1.line(gridLeft, yTick, gridRight, yTick, C_BORDER, 0.5, true);
-    p1.text(`$${Math.round(v / 1000)}k`, gridLeft - 6, yTick - 3, 7.2, false, C_SLATE, 'right');
-  }
+  const ultimoAnioSeriePdf = d.ultimoAnio ?? (aniosSeriePdf.length > 0 ? Math.max(...aniosSeriePdf) : undefined);
+  const esParcialPdf = Boolean(d.esCorteParcial && ultimoAnioSeriePdf != null && d.serieAnual.length >= 2);
 
   const ptsLic: { x: number; y: number; val: number; anio: number }[] = [];
   const ptsPrepa: { x: number; y: number; val: number; anio: number }[] = [];
 
   d.serieAnual.forEach((item, idx) => {
     const xPt = plotLeft + (idx / Math.max(1, d.serieAnual.length - 1)) * plotW;
-    p1.text(String(item.anio), xPt, chartBottom + 8, 7.5, true, C_SLATE, 'center');
+    const etiquetaTick = esParcialPdf && item.anio === ultimoAnioSeriePdf ? `${item.anio}*` : String(item.anio);
+    p1.text(etiquetaTick, xPt, chartBottom + 8, 7.5, true, C_SLATE, 'center');
     if (item.sueldoLic && item.sueldoLic > 0) {
       const yPt = chartBottom - (item.sueldoLic / maxCurva) * chartH;
       ptsLic.push({ x: xPt, y: yPt, val: item.sueldoLic, anio: item.anio });
@@ -629,6 +639,44 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     }
   });
 
+  if (esParcialPdf && d.serieAnual.length >= 2) {
+    const xParcialLeft = plotLeft + ((d.serieAnual.length - 2) / Math.max(1, d.serieAnual.length - 1)) * plotW;
+    p1.rect(xParcialLeft, chartTop, plotRight - xParcialLeft + 10, chartH, C_SLATE_LIGHT, C_BORDER, 0.5);
+    const parcialNota = d.etiquetaCorteParcial ? `${ultimoAnioSeriePdf}* (${d.etiquetaCorteParcial} · Parcial)` : `${ultimoAnioSeriePdf}* (Parcial)`;
+    p1.text(parcialNota, (xParcialLeft + plotRight) / 2, chartTop + 4, 6.1, true, C_SLATE, 'center');
+  }
+
+  for (let v = 0; v <= maxCurva; v += 5000) {
+    const yTick = chartBottom - (v / maxCurva) * chartH;
+    p1.line(gridLeft, yTick, gridRight, yTick, C_BORDER, 0.5, true);
+    p1.text(`$${Math.round(v / 1000)}k`, gridLeft - 6, yTick - 3, 7.2, false, C_SLATE, 'right');
+  }
+
+  // Banda diferencial real rangoPrima entre Licenciatura y Solo preparatoria
+  for (let i = 1; i < ptsLic.length; i++) {
+    const licA = ptsLic[i - 1];
+    const licB = ptsLic[i];
+    const prepaA = ptsPrepa.find(pp => pp.anio === licA.anio);
+    const prepaB = ptsPrepa.find(pp => pp.anio === licB.anio);
+    if (prepaA && prepaB) {
+      const esPrima = (licA.val + licB.val) >= (prepaA.val + prepaB.val);
+      p1.polygon(
+        [
+          { x: licA.x, y: licA.y },
+          { x: licB.x, y: licB.y },
+          { x: prepaB.x, y: prepaB.y },
+          { x: prepaA.x, y: prepaA.y }
+        ],
+        undefined,
+        0,
+        false,
+        esPrima ? C_BLUE : C_ROSE,
+        'GS_Alpha15'
+      );
+    }
+  }
+  p1.ops.push('/GS_Alpha100 gs');
+
   for (let i = 1; i < ptsPrepa.length; i++) {
     p1.line(ptsPrepa[i - 1].x, ptsPrepa[i - 1].y, ptsPrepa[i].x, ptsPrepa[i].y, C_AMBER, 1.8, true);
   }
@@ -637,17 +685,18 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   });
 
   for (let i = 1; i < ptsLic.length; i++) {
-    p1.line(ptsLic[i - 1].x, ptsLic[i - 1].y, ptsLic[i].x, ptsLic[i].y, C_BLUE, 2.6, false);
+    const esUltimoSegmentoParcial = esParcialPdf && i === ptsLic.length - 1;
+    p1.line(ptsLic[i - 1].x, ptsLic[i - 1].y, ptsLic[i].x, ptsLic[i].y, C_BLUE, 2.6, esUltimoSegmentoParcial);
   }
   ptsLic.forEach(pt => {
     p1.circle(pt.x, pt.y, 3.2, C_WHITE, C_BLUE, 1.8);
     p1.text(fmtMoney(pt.val), pt.x, pt.y - 12, 6.8, true, C_BLUE, 'center');
   });
 
-  p1.roundedRect(128, 549, 10, 4, 1.5, C_BLUE);
-  p1.text('Salario Licenciatura (Observado INEGI)', 142, 546, 7.4, true, C_BLUE);
-  p1.roundedRect(302, 549, 10, 4, 1.5, C_AMBER);
-  p1.text('Base Preparatoria Regional', 316, 546, 7.4, true, C_AMBER);
+  p1.roundedRect(120, 549, 10, 4, 1.5, C_BLUE);
+  p1.text('Salario Licenciatura (Observado INEGI)', 134, 546, 7.4, true, C_BLUE);
+  p1.roundedRect(310, 549, 10, 4, 1.5, C_AMBER);
+  p1.text('Solo preparatoria (Región)', 324, 546, 7.4, true, C_AMBER);
 
   p1.roundedRect(504, 294, 314, 278, 10, C_WHITE, C_BORDER);
   p1.text('DESEMPEÑO EN 6 PILARES VS. MEDIA', 516, 304, 9.5, true, C_DARK);
@@ -696,7 +745,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   p2.rect(0, 0, p2.W, p2.H, C_BG);
 
   p2.roundedRect(24, 16, 794, 40, 9, C_DARK);
-  p2.text(`${d.nombre_carrera} (CVE: ${d.cve_carrera}) · Radiografía Regional, Empleadores, Prestaciones y Barreras`, 36, 25, 11, true, C_WHITE);
+  p2.text(`${d.nombre_carrera} · Radiografía Regional, Empleadores, Prestaciones y Barreras`, 36, 25, 11, true, C_WHITE);
   p2.text(`Región Activa: ${d.regionNombre} (${d.perfilEtiqueta})`, 36, 40, 8, false, [0.75, 0.82, 0.92]);
 
   p2.roundedRect(24, 64, 400, 226, 10, C_WHITE, C_BORDER);
@@ -751,7 +800,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
 
   p2.roundedRect(434, 64, 384, 226, 10, C_WHITE, C_BORDER);
   p2.text(`CALIDAD DE OCUPACIÓN (${d.ocupadosCount.toLocaleString('es-MX')} OCUPADOS)`, 446, 73, 9.0, true, C_DARK);
-  p2.text(`Desempleo: ${d.tasaDesempleo.toFixed(1)}% (${d.desempleadosCount})`, 806, 73, 7.3, true, C_SLATE, 'right');
+  p2.text(`Desempleo: ${d.tasaDesempleo.toFixed(1)}% (${d.desempleadosCount.toLocaleString('es-MX')})`, 806, 73, 7.3, true, C_SLATE, 'right');
 
   const xBarOIT = 446;
   const wBarOIT = 360;
@@ -839,11 +888,11 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   p2.text(`ESCALERA DE PRESTACIONES EN ${d.regionCorto.toUpperCase()}`, 36, 308, 9.2, true, C_DARK);
   p2.text(
     tienePrepaPrest
-      ? 'Barra azul = Carrera  |  Marca negra = Media Lic.  |  Marca ámbar = Solo Preparatoria'
-      : 'Barra azul = Cobertura en esta carrera  |  Marca negra vertical = Media Licenciatura',
+      ? 'Esmeralda = Supera referencia  |  Ámbar = Rezago  |  Marca negra = Media Lic.  |  Marca ámbar = Solo Prepa'
+      : 'Esmeralda = Supera media  |  Azul = En rango  |  Ámbar = Rezago  |  Marca negra = Media Lic.',
     36,
     320,
-    6.9,
+    6.7,
     false,
     C_SLATE
   );
@@ -862,7 +911,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
       yPr,
       7.1,
       true,
-      diff >= 0 ? C_EMERALD : C_SLATE,
+      diff >= 2.0 ? C_EMERALD : diff <= -2.0 ? C_AMBER : C_SLATE,
       'right'
     );
 
@@ -870,7 +919,8 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     const bw = 376;
     p2.roundedRect(bx, yPr + 11, bw, 7.5, 3.5, C_SLATE_LIGHT, C_BORDER, 0.4);
     const wVal = (bw * Math.max(2, Math.min(100, item.valor))) / 100;
-    p2.roundedRect(bx, yPr + 11, wVal, 7.5, 3.5, C_BLUE);
+    const colBarraPrest = diff >= 2.0 ? C_EMERALD : diff <= -2.0 ? C_AMBER : C_BLUE;
+    p2.roundedRect(bx, yPr + 11, wVal, 7.5, 3.5, colBarraPrest);
 
     if (item.prepaVal != null) {
       const xPrepa = bx + (bw * Math.min(99, item.prepaVal)) / 100;
@@ -883,22 +933,30 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   });
 
   p2.roundedRect(434, 298, 384, 274, 10, C_WHITE, C_BORDER);
-  p2.text('BARRERAS DE ENTRADA Y FRICCIÓN LABORAL', 446, 308, 9.2, true, C_DARK);
+  p2.text('APERTURA LABORAL Y CONTACTOS', 446, 308, 9.2, true, C_DARK);
   p2.text(
-    `Clasificación: ${d.barreras.cuadranteNombre} (${Math.round(d.barreras.scoreMovilidad)}% Mérito) · Izquierda del centro = menor fricción`,
+    `Clasificación: ${d.barreras.cuadranteNombre} (${Math.round(d.barreras.scoreMovilidad)}% Mérito) · Izquierda de marca = menor carga`,
     446,
     320,
-    7.2,
+    7.0,
     true,
     C_BLUE
   );
+
+  const rEst = d.rangosRieles?.estrato ?? [1.8, 3.6];
+  const rNep = d.rangosRieles?.nepotismo ?? [10, 75];
+  const rPlur = d.rangosRieles?.pluriempleo ?? [0, 28];
+  const rDesa = d.rangosRieles?.desarraigo ?? [0, 20];
+  const rHogar = d.rangosRieles?.hrsHogar ?? [0, 35];
 
   const rielesConfig = [
     {
       label: 'Índice de Privilegio (Estrato 1-4)',
       val: d.barreras.estrato,
       media: d.barreras.mediaEstrato,
-      maxDesv: Math.max(0.65, Math.abs(d.barreras.estrato - d.barreras.mediaEstrato) * 1.15),
+      minEscala: rEst[0],
+      maxEscala: rEst[1],
+      esEstrato: true,
       valTxt: `${d.barreras.estrato.toFixed(2)} / 4`,
       mediaTxt: `${d.barreras.mediaEstrato.toFixed(2)}`,
       diff: Number((d.barreras.estrato - d.barreras.mediaEstrato).toFixed(2)),
@@ -908,7 +966,9 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
       label: 'Redes Familiares (Nepotismo)',
       val: d.barreras.nepotismo,
       media: d.barreras.mediaNepotismo,
-      maxDesv: Math.max(18, Math.abs(d.barreras.nepotismo - d.barreras.mediaNepotismo) * 1.15),
+      minEscala: rNep[0],
+      maxEscala: rNep[1],
+      esEstrato: false,
       valTxt: `${d.barreras.nepotismo.toFixed(1)}%`,
       mediaTxt: `${d.barreras.mediaNepotismo.toFixed(1)}%`,
       diff: Number((d.barreras.nepotismo - d.barreras.mediaNepotismo).toFixed(1)),
@@ -918,7 +978,9 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
       label: 'Pluriempleo (2+ empleos)',
       val: d.barreras.pluriempleo,
       media: d.barreras.mediaPluriempleo,
-      maxDesv: Math.max(14, Math.abs(d.barreras.pluriempleo - d.barreras.mediaPluriempleo) * 1.15),
+      minEscala: rPlur[0],
+      maxEscala: rPlur[1],
+      esEstrato: false,
       valTxt: `${d.barreras.pluriempleo.toFixed(1)}%`,
       mediaTxt: `${d.barreras.mediaPluriempleo.toFixed(1)}%`,
       diff: Number((d.barreras.pluriempleo - d.barreras.mediaPluriempleo).toFixed(1)),
@@ -928,7 +990,9 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
       label: 'Migración Forzada (Desarraigo)',
       val: d.barreras.desarraigo,
       media: d.barreras.mediaDesarraigo,
-      maxDesv: Math.max(10, Math.abs(d.barreras.desarraigo - d.barreras.mediaDesarraigo) * 1.15),
+      minEscala: rDesa[0],
+      maxEscala: rDesa[1],
+      esEstrato: false,
       valTxt: `${d.barreras.desarraigo.toFixed(1)}%`,
       mediaTxt: `${d.barreras.mediaDesarraigo.toFixed(1)}%`,
       diff: Number((d.barreras.desarraigo - d.barreras.mediaDesarraigo).toFixed(1)),
@@ -938,7 +1002,9 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
       label: 'Trabajo Doméstico (Doble Jornada)',
       val: d.barreras.hrsHogar,
       media: d.barreras.mediaHrsHogar,
-      maxDesv: Math.max(13, Math.abs(d.barreras.hrsHogar - d.barreras.mediaHrsHogar) * 1.15),
+      minEscala: rHogar[0],
+      maxEscala: rHogar[1],
+      esEstrato: false,
       valTxt: `${d.barreras.hrsHogar.toFixed(1)} hrs`,
       mediaTxt: `${d.barreras.mediaHrsHogar.toFixed(1)} hrs`,
       diff: Number((d.barreras.hrsHogar - d.barreras.mediaHrsHogar).toFixed(1)),
@@ -949,7 +1015,6 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   let yBar = 336;
   const rxLeft = 446;
   const rxW = 360;
-  const rxCenter = rxLeft + rxW / 2;
 
   rielesConfig.forEach(b => {
     p2.text(b.label, rxLeft, yBar, 7.6, true, C_DARK);
@@ -960,14 +1025,22 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     const trackY = yBar + 11;
     p2.roundedRect(rxLeft, trackY, rxW, 5, 2.5, C_SLATE_LIGHT, C_BORDER, 0.4);
 
-    const ratio = Math.max(-1, Math.min(1, (b.val - b.media) / Math.max(0.01, b.maxDesv)));
-    const nodeX = rxCenter + ratio * (rxW * 0.44);
-    const stemLeft = Math.min(rxCenter, nodeX);
-    const stemW = Math.max(2, Math.abs(nodeX - rxCenter));
+    // Misma escala lineal real asimétrica de la web
+    const minRealBase = b.esEstrato ? Math.min(1, b.minEscala) : Math.min(0, b.minEscala);
+    const minRiel = Math.min(minRealBase, b.val, b.media);
+    const maxRiel = Math.max(b.maxEscala, b.val, b.media);
+    const spanRiel = Math.max(maxRiel - minRiel, b.esEstrato ? 0.5 : 5);
+    const posMedia = Math.max(0.02, Math.min(0.98, (b.media - minRiel) / spanRiel));
+    const posNodo = Math.max(0.02, Math.min(0.98, (b.val - minRiel) / spanRiel));
+
+    const mediaX = rxLeft + posMedia * rxW;
+    const nodeX = rxLeft + posNodo * rxW;
+    const stemLeft = Math.min(mediaX, nodeX);
+    const stemW = Math.max(2, Math.abs(nodeX - mediaX));
     const colRiel = b.diff <= 0 ? C_EMERALD : C_AMBER;
 
     p2.roundedRect(stemLeft, trackY + 0.5, stemW, 4, 2, colRiel);
-    p2.rect(rxCenter - 1, trackY - 2.5, 2, 10, C_DARK);
+    p2.rect(mediaX - 1, trackY - 2.5, 2, 10, C_DARK);
     p2.circle(nodeX, trackY + 2.5, 4.2, colRiel, C_WHITE, 1.3);
 
     yBar += 34;
@@ -1001,9 +1074,10 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
 
   const pieV11Partes: string[] = [
     `Formalidad Oficial INEGI: ${d.tasaFormalidadPct}%`,
-    d.tasaFormalidadContractualPct != null ? `Subord. 45/30/25: ${d.tasaFormalidadContractualPct}%` : '',
-    `ANUIES Admisión/Titulación: ${d.tasaAdmisionAnuies != null ? `${d.tasaAdmisionAnuies}%` : 'Sin reg.'} / ${d.tasaTitulacionAnuies != null ? `${d.tasaTitulacionAnuies}%` : 'Sin reg.'}`,
-    d.costosOcultosTexto ? d.costosOcultosTexto : ''
+    `ANUIES Admisión/Titulación: ${d.tasaAdmisionAnuies != null ? `${d.tasaAdmisionAnuies}%` : 'Sin registro'} / ${d.tasaTitulacionAnuies != null ? `${d.tasaTitulacionAnuies}%` : 'Sin registro'}`,
+    d.costosOcultosTexto
+      ? (d.costosOcultosTexto.startsWith('Carga Oculta:') ? d.costosOcultosTexto : `Carga Oculta: ${d.costosOcultosTexto}`)
+      : ''
   ].filter(Boolean);
   if (pieV11Partes.length > 0) {
     p2.text(pieV11Partes.join('  |  '), 24, 579, 6.7, true, C_SLATE);
@@ -1017,7 +1091,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     p3.rect(0, 0, p3.W, p3.H, C_BG);
 
     p3.roundedRect(24, 16, 794, 40, 9, C_DARK);
-    p3.text(`${d.nombre_carrera} (CVE: ${d.cve_carrera}) · Costos Ocultos en México (2026) y Riesgo frente a IA`, 36, 25, 10.6, true, C_WHITE);
+    p3.text(`${d.nombre_carrera} · Costos Ocultos en México (2026) y Riesgo frente a IA`, 36, 25, 10.6, true, C_WHITE);
     p3.text(`Región Activa: ${d.regionNombre} (${d.perfilEtiqueta})`, 36, 40, 8, false, [0.75, 0.82, 0.92]);
 
     const Y_MAX_P3 = 546;
@@ -1285,6 +1359,7 @@ export interface ComparativaVersusPDFPayload {
   regionCorto: string;
   perfilEtiqueta: string;
   sueldoPrepa: number;
+  pilaresMediosRegionales?: Partial<Record<ClavePilarDataROI, number>> | null;
   carreras: {
     cve_carrera: string;
     nombre_carrera: string;
@@ -1331,78 +1406,145 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
   const coloresRGB: RGB[] = [C_BLUE, C_MAGENTA_DALTONICO, C_ORANGE_DALTONICO];
 
   p.roundedRect(24, 72, 430, 195, 10, C_WHITE, C_BORDER);
-  p.text('SUPERPOSICIÓN DE LOS 6 PILARES ESTRUCTURALES', 36, 82, 9, true, C_DARK);
+  p.text(`DESEMPEÑO EN 6 PILARES (0-100) · ${v.regionCorto.toUpperCase()}`, 36, 80, 8.8, true, C_DARK);
+  if (v.pilaresMediosRegionales) {
+    p.rect(368, 81.5, 1.8, 7.5, C_DARK);
+    p.text(`Promedio ${v.regionCorto}`, 373, 81, 6.7, true, C_DARK);
+  }
 
-  let yLeg = 98;
+  // Tarjetas compactas de leyenda en fila horizontal superior (con forma geométrica)
+  const pillW = (406 - (v.carreras.length - 1) * 6) / Math.max(1, v.carreras.length);
   v.carreras.forEach((c, idx) => {
-    p.roundedRect(36, yLeg, 184, 46, 6, C_BG, coloresRGB[idx], 1.1);
-    p.roundedRect(42, yLeg + 8, 8, 8, 2, coloresRGB[idx]);
-    const lines = wrapTextByChars(c.nombre_carrera, 26).slice(0, 2);
-    lines.forEach((ln, li) => {
-      p.text(ln, 54, yLeg + 7 + li * 9.5, 7.3, true, C_DARK);
-    });
-    if (c.sinMuestraContexto) {
-      p.text('Sin muestra en esta región', 54, yLeg + 30, 6.7, true, C_AMBER);
+    const px = 36 + idx * (pillW + 6);
+    const col = coloresRGB[idx] || coloresRGB[0];
+    p.roundedRect(px, 93, pillW, 20, 4.5, C_BG, col, 0.9);
+    const mx = px + 8;
+    const my = 100.5;
+    if (idx === 0) {
+      p.circle(mx, my, 2.7, col);
+    } else if (idx === 1) {
+      p.rect(mx - 2.5, my - 2.5, 5, 5, col);
     } else {
-      const txtScore = c.scoreDataROI != null ? ` · Score: ${Math.round(c.scoreDataROI)}/100` : '';
-      const primaEnt = Math.round(c.premioVsPrepaPct);
-      p.text(
-        `${fmtMoney(c.sueldo_esperado)}/mes (${primaEnt >= 0 ? `+${primaEnt}%` : `${primaEnt}%`})${txtScore}`,
-        54,
-        yLeg + 30,
-        6.7,
-        true,
-        coloresRGB[idx]
+      p.polygon(
+        [
+          { x: mx, y: my - 3.2 },
+          { x: mx + 3.2, y: my },
+          { x: mx, y: my + 3.2 },
+          { x: mx - 3.2, y: my }
+        ],
+        undefined,
+        0,
+        false,
+        col
       );
     }
-    yLeg += 52;
+    const maxCh = v.carreras.length === 3 ? 20 : 32;
+    const nomPill = c.nombre_carrera.length > maxCh ? c.nombre_carrera.slice(0, maxCh - 2) + '...' : c.nombre_carrera;
+    p.text(nomPill, px + 14, 95.5, 6.4, true, C_DARK);
+    if (c.sinMuestraContexto) {
+      p.text('Sin muestra en región', px + 14, 103.5, 5.9, true, C_AMBER);
+    } else {
+      const pEntero = Math.round(c.premioVsPrepaPct);
+      const scStr = c.scoreDataROI != null ? `Calif: ${Math.round(c.scoreDataROI)}` : '';
+      p.text(`${fmtMoney(c.sueldo_esperado)} (${pEntero >= 0 ? `+${pEntero}%` : `${pEntero}%`})${scStr ? ` · ${scStr}` : ''}`, px + 14, 103.5, 5.8, true, col);
+    }
   });
 
-  const cx = 334;
-  const cy = 172;
-  const maxR = 52;
-
-  [0.35, 0.7, 1.0].forEach(level => {
-    const pts = PILARES_DATAROI_DEF.map((_, i) => {
-      const ang = -Math.PI / 2 + i * (Math.PI / 3);
-      return { x: cx + maxR * level * Math.cos(ang), y: cy + maxR * level * Math.sin(ang) };
-    });
-    p.polygon(pts, C_BORDER, 0.6, false);
-  });
-
-  PILARES_DATAROI_DEF.forEach((pilar, i) => {
-    const ang = -Math.PI / 2 + i * (Math.PI / 3);
-    p.line(cx, cy, cx + maxR * Math.cos(ang), cy + maxR * Math.sin(ang), C_BORDER, 0.6);
-    const lx = cx + (maxR + 10) * Math.cos(ang);
-    const ly = cy + (maxR + 9) * Math.sin(ang) - 3;
-    const al = Math.abs(Math.cos(ang)) < 0.2 ? 'center' : Math.cos(ang) > 0 ? 'left' : 'right';
-    p.text(pilar.corto, lx, ly, 6.7, true, C_DARK, al);
-  });
-
-  const carrerasValidasRadar = v.carreras
+  // 6 Carriles Horizontales comparativos (reemplaza Radar hexagonal)
+  const carrerasValidasPilares = v.carreras
     .map((c, idx) => ({ c, idx }))
     .filter(({ c }) => !c.sinMuestraContexto);
 
-  carrerasValidasRadar.forEach(({ c, idx }) => {
-    const pts = PILARES_DATAROI_DEF.map((pilar, i) => {
-      const ang = -Math.PI / 2 + i * (Math.PI / 3);
-      const rawVal = c.pilaresRadar?.[pilar.key] ?? c.pilaresRadar?.[pilar.corto] ?? c.pilaresRadar?.[pilar.label];
-      const val = Math.max(12, Math.min(100, Number(rawVal ?? 50)));
-      const r = (val / 100) * maxR;
-      return { x: cx + r * Math.cos(ang), y: cy + r * Math.sin(ang) };
+  const trackStart = 140;
+  const trackW = 240;
+  let yPilarVersus = 119;
+
+  PILARES_DATAROI_DEF.forEach((pilar) => {
+    const nombreCorto =
+      pilar.key === 'calidadOIT'
+        ? 'Empleo Estable'
+        : pilar.key === 'blindajeFuturo'
+          ? 'Blindaje IA / Tend.'
+          : pilar.corto;
+    p.text(nombreCorto, 36, yPilarVersus + 2.5, 6.9, true, C_DARK);
+    p.text(`Peso ${pilar.pesoPct}%`, 36, yPilarVersus + 10.5, 5.8, false, C_SLATE);
+
+    p.roundedRect(trackStart, yPilarVersus + 1, trackW, 17, 3.5, C_BG, C_BORDER, 0.5);
+    [25, 50, 75].forEach(tick => {
+      const tx = trackStart + (trackW * tick) / 100;
+      p.line(tx, yPilarVersus + 1, tx, yPilarVersus + 18, C_BORDER, 0.5);
     });
-    p.polygon(pts, coloresRGB[idx], 2.0, idx === 2, coloresRGB[idx], 'GS_Alpha15');
+
+    const mediaValRaw = v.pilaresMediosRegionales?.[pilar.key];
+    if (typeof mediaValRaw === 'number' && Number.isFinite(mediaValRaw)) {
+      const mClamped = Math.max(0, Math.min(100, Math.round(mediaValRaw)));
+      const xm = trackStart + (trackW * mClamped) / 100;
+      p.rect(xm - 0.9, yPilarVersus - 0.5, 1.8, 20, C_DARK);
+    }
+
+    if (carrerasValidasPilares.length === 0) {
+      p.text('Sin muestra en región', trackStart + trackW / 2, yPilarVersus + 6.5, 6.2, true, C_AMBER, 'center');
+    } else {
+      const totalV = carrerasValidasPilares.length;
+      const laneSpan = 12;
+      const stepY = totalV === 1 ? 0 : laneSpan / (totalV - 1);
+      const yBaseSub = totalV === 1 ? yPilarVersus + 9.5 : yPilarVersus + 3.5;
+
+      carrerasValidasPilares.forEach(({ c, idx }, k) => {
+        const rawVal = c.pilaresRadar?.[pilar.key] ?? c.pilaresRadar?.[pilar.corto] ?? c.pilaresRadar?.[pilar.label];
+        const val = Math.max(0, Math.min(100, Math.round(Number(rawVal ?? 50))));
+        const col = coloresRGB[idx] || coloresRGB[0];
+        const subCy = yBaseSub + k * stepY;
+        const barW = Math.max(2, (trackW * val) / 100);
+        const mx = trackStart + (trackW * val) / 100;
+
+        p.rect(trackStart + 0.5, subCy - 1.0, Math.max(1.5, barW - 0.5), 2.0, col);
+        if (idx === 0) {
+          p.circle(mx, subCy, 2.3, col, C_WHITE, 0.7);
+        } else if (idx === 1) {
+          p.rect(mx - 2.1, subCy - 2.1, 4.2, 4.2, col, C_WHITE, 0.7);
+        } else {
+          p.polygon(
+            [
+              { x: mx, y: subCy - 2.6 },
+              { x: mx + 2.6, y: subCy },
+              { x: mx, y: subCy + 2.6 },
+              { x: mx - 2.6, y: subCy }
+            ],
+            C_WHITE,
+            0.7,
+            false,
+            col
+          );
+        }
+      });
+
+      const scoreStrX = 386;
+      const stepText = (444 - scoreStrX) / Math.max(1, v.carreras.length);
+      v.carreras.forEach((c, idx) => {
+        const xVal = scoreStrX + idx * stepText + stepText / 2;
+        if (c.sinMuestraContexto) {
+          p.text('N/D', xVal, yPilarVersus + 6, 6.2, false, C_SLATE, 'center');
+        } else {
+          const rawVal = c.pilaresRadar?.[pilar.key] ?? c.pilaresRadar?.[pilar.corto] ?? c.pilaresRadar?.[pilar.label];
+          const val = Math.max(0, Math.min(100, Math.round(Number(rawVal ?? 50))));
+          p.text(String(val), xVal, yPilarVersus + 5.5, 6.7, true, coloresRGB[idx] || C_DARK, 'center');
+        }
+      });
+    }
+
+    yPilarVersus += 22.0;
   });
 
-  if (carrerasValidasRadar.length === 0) {
-    p.text('Sin muestra válida en esta región', cx, cy - 3, 6.8, true, C_AMBER, 'center');
-  } else if (carrerasValidasRadar.length < v.carreras.length) {
-    p.text('* Se omiten carreras sin muestra', cx, 255, 6.2, true, C_AMBER, 'center');
-  }
+  [0, 25, 50, 75, 100].forEach((tick, i) => {
+    const xTick = trackStart + (trackW * tick) / 100;
+    const al = i === 0 ? 'left' : i === 4 ? 'right' : 'center';
+    p.text(String(tick), xTick, 254, 6.3, true, C_SLATE, al);
+  });
 
   p.roundedRect(462, 72, 356, 195, 10, C_WHITE, C_BORDER);
   p.text('COMPARATIVA SALARIAL EN LAS 5 MACRO-REGIONES', 474, 82, 9, true, C_DARK);
-  p.text('Sueldo mensual consolidado (MXN) por región para las carreras comparadas.', 474, 94, 7.2, false, C_SLATE);
+  p.text('Sueldo mensual consolidado (MXN). Recuadro punteado (—) = Sin dato suficiente.', 474, 94, 6.8, false, C_SLATE);
 
   const regs = [
     { key: 'norte', label: 'Norte' },
@@ -1423,13 +1565,12 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
   );
   const maxObsRegPdf = todosSueldosRegPdf.length > 0 ? Math.max(...todosSueldosRegPdf) : 22000;
   const maxSalReg = Math.max(25000, Math.ceil((maxObsRegPdf + 2000) / 5000) * 5000);
-  const mitadSalReg = Math.round(maxSalReg / 2);
 
-  [0, mitadSalReg, maxSalReg].forEach(val => {
-    const yG = bBottom - (val / maxSalReg) * bH;
+  for (let tickVal = 0; tickVal <= maxSalReg; tickVal += 5000) {
+    const yG = bBottom - (tickVal / maxSalReg) * bH;
     p.line(bLeft, yG, bRight, yG, C_BORDER, 0.5, true);
-    p.text(`$${Math.round(val / 1000)}k`, bLeft - 5, yG - 3, 6.8, false, C_SLATE, 'right');
-  });
+    p.text(`$${Math.round(tickVal / 1000)}k`, bLeft - 5, yG - 3, 6.7, false, C_SLATE, 'right');
+  }
 
   const groupW = (bRight - bLeft) / regs.length;
   regs.forEach((rObj, rIdx) => {
@@ -1437,10 +1578,26 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
     const barW = Math.min(14, (groupW - 16) / v.carreras.length);
     v.carreras.forEach((c, cIdx) => {
       const sVal = c.sueldosPorRegion[rObj.key];
+      const bx = gx + cIdx * (barW + 2);
       if (sVal && sVal > 0) {
         const hBar = Math.min(bH, (sVal / maxSalReg) * bH);
-        const bx = gx + cIdx * (barW + 2);
         p.roundedRect(bx, bBottom - hBar, barW, hBar, 2.5, coloresRGB[cIdx]);
+      } else {
+        // Rectángulo punteado para regiones sin muestra directa
+        const hNull = 14;
+        p.polygon(
+          [
+            { x: bx, y: bBottom - hNull },
+            { x: bx + barW, y: bBottom - hNull },
+            { x: bx + barW, y: bBottom },
+            { x: bx, y: bBottom }
+          ],
+          coloresRGB[cIdx],
+          0.9,
+          true,
+          C_BG
+        );
+        p.text('—', bx + barW / 2, bBottom - 10, 6.2, true, coloresRGB[cIdx], 'center');
       }
     });
     p.text(rObj.label, gx + (v.carreras.length * barW) / 2, bBottom + 6, 7.0, true, C_DARK, 'center');
@@ -1453,11 +1610,12 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
   const colCarW = (794 - colIndW) / v.carreras.length;
   p.text('INDICADOR AUDITADO', 34, 283, 8, true, C_WHITE);
 
+  const maxCharsHdr = v.carreras.length >= 3 ? 38 : 48;
   v.carreras.forEach((c, idx) => {
     const xCol = 24 + colIndW + idx * colCarW;
     p.roundedRect(xCol + 8, 283, 7, 7, 2, coloresRGB[idx]);
-    const nomCorto = c.nombre_carrera.length > 34 ? c.nombre_carrera.slice(0, 32) + '...' : c.nombre_carrera;
-    p.text(nomCorto, xCol + 19, 283, 7.8, true, C_WHITE);
+    const nomCorto = c.nombre_carrera.length > maxCharsHdr ? c.nombre_carrera.slice(0, maxCharsHdr - 2) + '...' : c.nombre_carrera;
+    p.text(nomCorto, xCol + 19, 283.3, v.carreras.length >= 3 ? 7.1 : 7.8, true, C_WHITE);
   });
 
   const filasTabla: {
@@ -1468,7 +1626,7 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
     invalido: number;
   }[] = [
     {
-      label: 'Calificación Integral DataROI (0–100)',
+      label: 'Calificación DataROI (0–100)',
       vals: v.carreras.map(c => Math.round(Number(c.scoreDataROI ?? 60))),
       fmt: (n: number) => `${Math.round(n)} / 100 pts`,
       mejorAlto: true,
@@ -1484,14 +1642,14 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
     {
       label: 'Canastas Básicas Urbanas (INEGI)',
       vals: v.carreras.map(c => (c.canastasBasicas != null ? c.canastasBasicas : -999)),
-      fmt: (n: number) => (n < 0 ? 'N/D' : `${n.toFixed(1)} canastas`),
+      fmt: (n: number) => (n < 0 ? 'Sin dato' : `${n.toFixed(1)} canastas`),
       mejorAlto: true,
       invalido: -900
     },
     {
       label: 'Salario Joven (22–29 años)',
       vals: v.carreras.map(c => (c.sueldoJoven22_29 != null ? c.sueldoJoven22_29 : -999)),
-      fmt: (n: number) => (n < 0 ? 'Muestra insuf.' : `${fmtMoney(n)} / mes`),
+      fmt: (n: number) => (n < 0 ? 'Sin dato suficiente' : `${fmtMoney(n)} / mes`),
       mejorAlto: true,
       invalido: -900
     },
@@ -1505,7 +1663,7 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
     {
       label: 'Retorno de Inversión (Univ. Pública)',
       vals: v.carreras.map(c => c.roiPublica ?? 999),
-      fmt: (n: number) => (n >= 900 ? 'Retorno negativo' : n === 1 ? '1 año' : `${n} años`),
+      fmt: (n: number) => (n >= 900 ? 'Sin retorno' : n === 1 ? '1 año' : `${n} años`),
       mejorAlto: false,
       invalido: 900
     },
@@ -1519,7 +1677,7 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
     {
       label: 'Formalidad Oficial INEGI',
       vals: v.carreras.map(c => (c.formalidadInegiPct != null ? c.formalidadInegiPct : 999)),
-      fmt: (n: number) => (n >= 900 ? 'N/D' : `${n.toFixed(1)}%`),
+      fmt: (n: number) => (n >= 900 ? 'Sin dato' : `${n.toFixed(1)}%`),
       mejorAlto: true,
       invalido: 900
     },
@@ -1570,13 +1728,13 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
         const exp = v.carreras[idx]?.tipoExposicionIA;
         const etiq =
           exp === 'resiliente'
-            ? 'Resiliente'
+            ? 'Bajo riesgo'
             : exp === 'automatizacion'
-              ? 'Automatización'
+              ? 'Automatizable'
               : exp === 'aumentacion'
                 ? 'Asistida por IA'
                 : '';
-        return etiq ? `${etiq} (${n}% resguardo)` : `${n}% resguardo`;
+        return etiq ? `${etiq} (${n}% protegido)` : `${n}% protegido`;
       },
       mejorAlto: true,
       invalido: Infinity
@@ -1601,16 +1759,18 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
     f.vals.forEach((val, cIdx) => {
       const xCol = 24 + colIndW + cIdx * colCarW;
       if (v.carreras[cIdx]?.sinMuestraContexto) {
-        p.text('Sin muestra en esta región', xCol + 10, yRow + 4.8, 6.8, true, C_AMBER);
+        p.text('Sin muestra suficiente', xCol + 8, yRow + 4.8, 6.7, true, C_AMBER);
         return;
       }
       const esValido = f.invalido < 0 ? val > f.invalido : val < f.invalido;
       const esGanador = mejor !== null && val === mejor && esValido;
       if (esGanador) {
         p.roundedRect(xCol + 2, yRow + 1.2, colCarW - 4, rowH - 2.4, 3.5, C_EMERALD_LIGHT, C_EMERALD, 0.5);
-        p.text('[LÍDER]', xCol + colCarW - 8, yRow + 5.2, 6.3, true, C_EMERALD, 'right');
+        p.text('[LÍDER]', xCol + colCarW - 6, yRow + 5.3, 6.0, true, C_EMERALD, 'right');
       }
-      p.text(f.fmt(val, cIdx), xCol + 8, yRow + 4.8, 7.0, esGanador, esGanador ? C_DARK : C_SLATE);
+      const textoCelda = f.fmt(val, cIdx);
+      const fontSizeCelda = textoCelda.length > 26 ? 6.3 : 6.9;
+      p.text(textoCelda, xCol + 7, yRow + 4.9, fontSizeCelda, esGanador, esGanador ? C_DARK : C_SLATE);
     });
 
     p.line(24, yRow + rowH, 818, yRow + rowH, C_BORDER, 0.4);

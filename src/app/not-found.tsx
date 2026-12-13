@@ -18,10 +18,10 @@ export default function NotFound() {
             Error 404
           </span>
           <h1 className="text-xl sm:text-2xl font-black text-slate-950">
-            No encontramos esta carrera o ruta
+            No encontramos esa carrera o página
           </h1>
           <p className="text-xs sm:text-sm text-slate-600">
-            Es posible que la clave ANUIES sea inválida, que la carrera no cuente con muestra certificada o que el enlace haya cambiado.
+            Es posible que la clave sea incorrecta, que la carrera aún no tenga suficientes datos en México o que el enlace haya cambiado.
           </p>
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">

@@ -26,17 +26,14 @@ export default function ErrorBoundary({
         </div>
         <div className="space-y-2">
           <span className="text-[11px] font-black uppercase tracking-widest text-amber-700">
-            Interrupción temporal
+            Falla temporal
           </span>
           <h1 className="text-xl font-black text-slate-950">
-            No pudimos cargar los microdatos en este momento
+            No pudimos cargar los datos en este momento
           </h1>
           <p className="text-xs text-slate-600">
-            Ocurrió un problema momentáneo al consultar la base de datos. Intenta recargar en unos segundos.
+            Hubo un problema momentáneo al consultar la base de datos. Intenta recargar en unos segundos o vuelve al catálogo principal.
           </p>
-          {error?.digest && (
-            <p className="text-[10px] font-mono text-slate-400">Ref: {error.digest}</p>
-          )}
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
           <button

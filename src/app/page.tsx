@@ -14,6 +14,7 @@ async function DirectorioCargador() {
       cierreTexto={datos.cierreTexto}
       etiquetaCorte={datos.etiquetaCorte}
       etiquetaPesosBase={datos.etiquetaPesosBase}
+      versionMetodologica={datos.versionMetodologica}
     />
   );
 }

@@ -42,7 +42,8 @@ import {
   esCeldaSateliteValida,
   normalizarRegion,
   padCve,
-  numSeguro
+  numSeguro,
+  DATAROI_VERSION_ACTUAL
 } from '@/lib/dataroiEngine';
 import type {
   BenchmarkSateliteItem,
@@ -79,13 +80,17 @@ import GraficaPredictiva, {
   ModoGeneroEstricto
 } from '@/components/GraficaPredictiva';
 import MicroAyuda from '@/components/MicroAyuda';
+import EmbudoAnuiesChart from '@/components/charts/EmbudoAnuiesChart';
+import { BarraComposicionInversionROI, CurvaFlujoRoi30Anios } from '@/components/charts/CurvaFlujoRoi30Anios';
+import RielesBarrerasChart from '@/components/charts/RielesBarrerasChart';
+import CuadranteMeritocraciaSvg from '@/components/charts/CuadranteMeritocraciaSvg';
 import {
   ArrowLeft, ArrowRight, Building2, ShieldAlert, ShieldCheck,
   Scale, Award, AlertCircle,
   MapPin, CheckCircle2, Compass, Users, Home, Clock, Lock,
   Calculator, ThumbsUp, AlertTriangle, Share2, Download, Printer, Check,
   FileSpreadsheet, SlidersHorizontal, Briefcase, Landmark, GraduationCap, Crown, ChevronDown, TrendingUp,
-  Wallet, Cpu, Layers, Info
+  Wallet, Cpu, Info
 } from 'lucide-react';
 
 type TipoUniversidadROI = 'publica' | 'privada_media' | 'privada_elite' | 'personalizada';
@@ -96,9 +101,9 @@ type SeccionFichaId = 'resumen-roi' | 'salario-pilares' | 'regiones-empleo' | 'p
 type TabCostosOcultos = 'necesitar' | 'reparto';
 
 const COLORES_SLOTS_VERSUS = [
-  { hex: '#2563EB', btnClass: 'bg-blue-600 text-white border-blue-600 shadow-xs' },
-  { hex: '#BE185D', btnClass: 'bg-pink-700 text-white border-pink-700 shadow-xs' },
-  { hex: '#C2410C', btnClass: 'bg-orange-700 text-white border-orange-700 shadow-xs' }
+  { hex: '#2563EB', simbolo: '●', btnClass: 'bg-blue-600 text-white border-blue-600 shadow-xs' },
+  { hex: '#BE185D', simbolo: '■', btnClass: 'bg-pink-700 text-white border-pink-700 shadow-xs' },
+  { hex: '#C2410C', simbolo: '◆', btnClass: 'bg-orange-700 text-white border-orange-700 shadow-xs' }
 ];
 
 const PALETA_EMPLEADORES_ACCESIBLE = [
@@ -245,32 +250,32 @@ function calcularMetricasSocialesContextual({
 
   let cuadrante = {
     nombre: 'Ascensor Meritocrático',
-    desc: 'Menor nepotismo y mayor apertura socioeconómica que el promedio regional fuera de la banda de error muestral.',
+    desc: 'Menos dependencia de contactos y mayor apertura socioeconómica que el promedio regional fuera del margen de empate estadístico.',
     badge: 'bg-emerald-50 text-emerald-700 border-emerald-200'
   };
 
   if (enBandaEst || enBandaNep) {
     cuadrante = {
-      nombre: 'Perfil Intermedio (En Transición)',
-      desc: `Dentro del margen de tolerancia muestral (±${tolEst.toFixed(2)} estrato, ±${tolNep.toFixed(1)}% contactos).`,
+      nombre: 'Perfil Intermedio',
+      desc: 'Se ubica dentro del margen de empate estadístico respecto al promedio de la región.',
       badge: 'bg-slate-100 text-slate-700 border-slate-300'
     };
   } else if (esBajoNepotismo && esAltoEstrato) {
     cuadrante = {
-      nombre: 'Élite Competitiva',
-      desc: 'Se ingresa por mérito académico (bajo nepotismo), con concentración de estrato superior a la media regional.',
+      nombre: 'Acceso Competitivo',
+      desc: 'El ingreso responde más a desempeño que a contactos familiares, con mayor presencia de estudiantes de estratos medios-altos.',
       badge: 'bg-blue-50 text-blue-700 border-blue-200'
     };
   } else if (!esBajoNepotismo && !esAltoEstrato) {
     cuadrante = {
       nombre: 'Red Gremial / Familiar',
-      desc: 'Alta apertura a estratos populares de la región, pero el ingreso depende fuertemente de contactos o sindicatos.',
+      desc: 'Abierta a estudiantes de distintos estratos en la región, pero buena parte del primer empleo pasa por contactos o sindicatos.',
       badge: 'bg-amber-50 text-amber-800 border-amber-200'
     };
   } else if (!esBajoNepotismo && esAltoEstrato) {
     cuadrante = {
       nombre: 'Cúpula de Contactos',
-      desc: 'Concentración de estrato alto local combinada con fuerte contratación por redes familiares.',
+      desc: 'Combina estudiantes de mayor estrato socioeconómico con alta contratación por redes familiares o conocidos.',
       badge: 'bg-rose-50 text-rose-700 border-rose-200'
     };
   }
@@ -345,9 +350,9 @@ function generarDiagnosticoEjecutivoV2(params: {
   }
 
   if (tasaDesempleo <= desempleoMediaReg) {
-    pros.push({ score: 20 + (desempleoMediaReg + 0.5 - tasaDesempleo) * 8, texto: `Rápida absorción laboral: tasa de desempleo abierto baja (${tasaDesempleo.toFixed(1)}% vs. ${desempleoMediaReg.toFixed(1)}% regional).` });
+    pros.push({ score: 20 + (desempleoMediaReg + 0.5 - tasaDesempleo) * 8, texto: `Buena colocación laboral: desempleo abierto bajo (${tasaDesempleo.toFixed(1)}% frente a ${desempleoMediaReg.toFixed(1)}% en otras licenciaturas).` });
   } else {
-    contras.push({ score: 20 + (tasaDesempleo - desempleoMediaReg) * 9, texto: `Fricción de colocación: tasa de desempleo abierto del ${tasaDesempleo.toFixed(1)}% en la PEA activa (media ${desempleoMediaReg.toFixed(1)}%).` });
+    contras.push({ score: 20 + (tasaDesempleo - desempleoMediaReg) * 9, texto: `Cuesta más encontrar el primer trabajo: ${tasaDesempleo.toFixed(1)}% de quienes buscan empleo en esta área no tienen puesto (frente a ${desempleoMediaReg.toFixed(1)}% en otras carreras).` });
   }
 
   // Saturación evaluada estrictamente vs. 100% (alineada a diagnosticarSaturacion)
@@ -374,14 +379,14 @@ function generarDiagnosticoEjecutivoV2(params: {
 
   // Umbral único de Riesgo IA: <= 40% (Blindaje >= 60%)
   if (riesgoIA <= 40) {
-    pros.push({ score: 20 + (45 - riesgoIA) * 1.1, texto: `Blindaje humano sólido (${100 - riesgoIA}% de resiliencia frente al reemplazo por Inteligencia Artificial).` });
+    pros.push({ score: 20 + (45 - riesgoIA) * 1.1, texto: `Bajo riesgo frente a la IA (${100 - riesgoIA}% protegido ante automatización): el trabajo diario sigue dependiendo de presencia o criterio humano.` });
   } else {
     contras.push({ score: 18 + (riesgoIA - 39) * 1.1, texto: `Exposición alta frente a la IA en México (${riesgoIA}/100 en el índice de riesgo, sobre todo en puestos de entrada o de oficina).` });
   }
 
   const diffCalidad = Number((tasaEmpleoCalidadPct - mediaCalidadContexto).toFixed(1));
   const notaPrepaCalidad = calidadPrepa !== null
-    ? `, salto de ${tasaEmpleoCalidadPct - calidadPrepa >= 0 ? '+' : ''}${(tasaEmpleoCalidadPct - calidadPrepa).toFixed(1)} pts vs. Prepa (${calidadPrepa}%)`
+    ? `, ${tasaEmpleoCalidadPct - calidadPrepa >= 0 ? '+' : ''}${(tasaEmpleoCalidadPct - calidadPrepa).toFixed(1)} pts arriba de Prepa con ${calidadPrepa}%`
     : '';
   const formalidadMediaReg = benchContextual.pct_formalidad_inegi || 73.0;
   if (diffCalidad >= 1.5 && tasaInformalidadPct < 36.0) {
@@ -415,7 +420,7 @@ function generarDiagnosticoEjecutivoV2(params: {
       pref2 === '09' || cve_carrera.startsWith('082') || cve_carrera === '031100'
         ? `Predomina el ejercicio independiente y consultorio propio (${pMicro.toFixed(1)}% en microunidad, ${signo} vs. media).`
         : pref2 === '06'
-          ? `Fuerte ecosistema de consultoría tecnológica, desarrollo freelance o agencia TI (${pMicro.toFixed(1)}% independiente).`
+          ? `Alto peso del trabajo independiente y consultoría en tecnología (${pMicro.toFixed(1)}% trabaja por su cuenta o en microempresas).`
           : `Predomina la práctica independiente y microempresa (${pMicro.toFixed(1)}% de ocupados, ${signo} vs. media).`;
     pros.push({ score: 15 + pMicro * 0.35, texto: msgMicro });
   } else if (sectorLider.id === 'corp') {
@@ -449,7 +454,7 @@ function generarDiagnosticoEjecutivoV2(params: {
 
   const empleoUnico = Number((100 - pPluriempleo).toFixed(1));
   if (pPluriempleo <= benchContextual.pct_pluriempleo) {
-    pros.push({ score: 12, texto: `Estabilidad de jornada única (${empleoUnico}% vive de un solo empleo sin requerir segundo trabajo).` });
+    pros.push({ score: 12, texto: `${empleoUnico}% de quienes ejercen vive de un solo trabajo, sin necesidad de buscar un segundo ingreso.` });
   } else {
     contras.push({ score: 14 + (pPluriempleo - benchContextual.pct_pluriempleo) * 3.0, texto: `Mayor necesidad de pluriempleo (${pPluriempleo.toFixed(1)}% requiere dos o más trabajos simultáneos).` });
   }
@@ -504,133 +509,6 @@ function MarcadorMediaVectorial({
         <polygon points="5,0 9.5,4.5 5,9 0.5,4.5" fill={colorHex} />
         <rect x="4" y="5" width="2" height={altura - 5} rx="1" fill={colorHex} />
       </svg>
-    </div>
-  );
-}
-
-function RielFriccionDivergente({
-  titulo,
-  subtitulo,
-  ayudaTermino,
-  valor,
-  mediaContextual,
-  mediaNacional,
-  esVistaRegional,
-  minEscala,
-  maxEscala,
-  unidad = '%'
-}: {
-  titulo: string;
-  subtitulo: string;
-  ayudaTermino?: 'desarraigo' | 'pluriempleo';
-  valor: number;
-  mediaContextual: number;
-  mediaNacional: number;
-  esVistaRegional: boolean;
-  maxDesviacionEscala?: number;
-  minEscala: number;
-  maxEscala: number;
-  unidad?: string;
-}) {
-  const esEscalaEstrato = unidad === 'estrato';
-  const diff = Number((valor - mediaContextual).toFixed(esEscalaEstrato ? 2 : 1));
-  const umbralNeutro = esEscalaEstrato ? 0.05 : 0.3;
-
-  const minRealBase = esEscalaEstrato ? Math.min(1, minEscala) : Math.min(0, minEscala);
-  const minRiel = Math.min(minRealBase, valor, mediaContextual);
-  const maxRiel = Math.max(maxEscala, valor, mediaContextual);
-  const spanRiel = Math.max(maxRiel - minRiel, esEscalaEstrato ? 0.5 : 5);
-
-  const posMedia = Math.max(2, Math.min(98, ((mediaContextual - minRiel) / spanRiel) * 100));
-  const posNodo = Math.max(2, Math.min(98, ((valor - minRiel) / spanRiel) * 100));
-  const leftTallo = Math.min(posMedia, posNodo);
-  const widthTallo = Math.abs(posNodo - posMedia);
-
-  let colorBadge = 'bg-slate-100 text-slate-700 border border-slate-200';
-  let colorTallo = 'bg-slate-500/70';
-  let colorNodo = 'bg-slate-600 ring-slate-200';
-
-  if (Math.abs(diff) >= umbralNeutro) {
-    if (diff < 0) {
-      colorBadge = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-      colorTallo = 'bg-gradient-to-r from-emerald-700/85 to-emerald-600/70';
-      colorNodo = 'bg-emerald-700 ring-emerald-700/20';
-    } else {
-      colorBadge = 'bg-amber-50 text-amber-800 border border-amber-200';
-      colorTallo = 'bg-gradient-to-r from-amber-500/70 to-amber-700/85';
-      colorNodo = 'bg-amber-700 ring-amber-700/25';
-    }
-  }
-
-  const sufijoDiff = esEscalaEstrato ? ' pts' : unidad;
-  const textoValor = esEscalaEstrato ? `${valor.toFixed(2)} / 4` : `${valor.toFixed(1)}${unidad}`;
-  const textoMin = esEscalaEstrato ? `${minRiel.toFixed(1)}` : `${Math.round(minRiel)}${unidad}`;
-  const textoMediaCtx = esEscalaEstrato ? `${mediaContextual.toFixed(2)}` : `${mediaContextual}${unidad}`;
-  const textoMediaNac = esEscalaEstrato ? `${mediaNacional.toFixed(2)}` : `${mediaNacional}${unidad}`;
-  const textoMax = esEscalaEstrato ? `${maxRiel.toFixed(1)}` : `${Math.round(maxRiel)}${unidad}`;
-
-  return (
-    <div className="py-2.5 border-b border-slate-100 last:border-b-0 group">
-      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5 mb-1.5">
-        <div className="min-w-0 flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700 transition-colors">
-            {titulo}
-          </span>
-          {ayudaTermino && <MicroAyuda termino={ayudaTermino} />}
-          <span className="text-[11px] text-slate-600 hidden sm:inline">{subtitulo}</span>
-        </div>
-        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-          <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${colorBadge}`}>
-            {diff > 0 ? `+${diff}${sufijoDiff}` : `${diff}${sufijoDiff}`} vs. Media
-          </span>
-          <span className="text-sm font-black text-slate-900 min-w-[4rem] text-right">
-            {textoValor}
-          </span>
-        </div>
-      </div>
-
-      <div className="relative h-6 flex items-center my-0.5">
-        <div className="w-full h-2.5 rounded-full relative overflow-hidden border border-slate-200/80 bg-slate-100">
-          <div
-            className="absolute top-0 bottom-0 left-0 bg-emerald-500/12"
-            style={{ width: `${posMedia}%` }}
-          />
-          <div
-            className="absolute top-0 bottom-0 right-0 bg-amber-500/12"
-            style={{ left: `${posMedia}%`, width: `${100 - posMedia}%` }}
-          />
-          <div
-            className={`absolute top-0 bottom-0 rounded-full transition-all duration-500 ${colorTallo}`}
-            style={{ left: `${leftTallo}%`, width: `${Math.max(1.5, widthTallo)}%` }}
-          />
-        </div>
-
-        <div
-          title={`Media de referencia dinámica: ${textoMediaCtx}`}
-          className="absolute -top-0.5 -bottom-0.5 z-10 -translate-x-1/2 pointer-events-none flex items-center justify-center"
-          style={{ left: `${posMedia}%` }}
-        >
-          <svg width="4" height="20" viewBox="0 0 4 20" shapeRendering="geometricPrecision" aria-hidden="true">
-            <rect x="1" y="0" width="2" height="20" rx="1" fill="#0F172A" />
-          </svg>
-        </div>
-
-        <div
-          title={`Esta carrera: ${textoValor}`}
-          className={`absolute w-4 h-4 rounded-full border-2 border-white ring-4 shadow-sm z-20 -translate-x-1/2 transition-all duration-500 ${colorNodo}`}
-          style={{ left: `${posNodo}%` }}
-        />
-      </div>
-
-      <div className="flex flex-wrap justify-between gap-1 text-[11px] text-slate-600 font-medium">
-        <span className="text-emerald-700 font-bold">{'←'} Menor barrera ({textoMin})</span>
-        <span className="text-slate-700 font-semibold">
-          {esVistaRegional
-            ? `Marca = Media Región (${textoMediaCtx} · Nac ${textoMediaNac})`
-            : `Marca = Media Nacional (${textoMediaNac})`}
-        </span>
-        <span className="text-amber-800 font-bold">Mayor fricción ({textoMax}) {'→'}</span>
-      </div>
     </div>
   );
 }
@@ -779,6 +657,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   const [enlaceCopiado, setEnlaceCopiado] = useState<boolean>(false);
   const [menuExportarAbierto, setMenuExportarAbierto] = useState<boolean>(false);
   const menuExportarRef = useRef<HTMLDivElement | null>(null);
+  const tabCostosRefs = useRef<Record<TabCostosOcultos, HTMLButtonElement | null>>({ necesitar: null, reparto: null });
   const [statsMercado, setStatsMercado] = useState<ResumenMercadoRegion | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [tabMovil, setTabMovil] = useState<SeccionFichaId | 'todas'>('resumen-roi');
@@ -1590,8 +1469,31 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   });
 
   const regionesConMuestra = filasComparativaRegional.filter(r => r.celdaDisponible);
-  const maxSueldoLiderReg = regionesConMuestra.length > 0 ? Math.max(...regionesConMuestra.map(r => r.sueldoCarrera)) : -1;
-  const maxFormalidadLiderReg = regionesConMuestra.length > 0 ? Math.max(...regionesConMuestra.map(r => r.formalidadPct)) : -1;
+  const ordenadasSueldoReg = [...regionesConMuestra].sort((a, b) => b.sueldoCarrera - a.sueldoCarrera);
+  const ordenadasFormReg = [...regionesConMuestra].sort((a, b) => b.formalidadPct - a.formalidadPct);
+
+  const resolverEtiquetaLider = (regKey: RegionClave, vista: 'sueldo' | 'formalidad'): 'lider' | 'calificacion' | null => {
+    const lista = vista === 'sueldo' ? ordenadasSueldoReg : ordenadasFormReg;
+    if (lista.length === 0 || lista[0].region !== regKey) return null;
+    if (lista.length === 1) return 'lider';
+    const top1 = lista[0];
+    const top2 = lista[1];
+    if (vista === 'sueldo') {
+      const gapPct = top2.sueldoCarrera > 0 ? ((top1.sueldoCarrera - top2.sueldoCarrera) / top2.sueldoCarrera) * 100 : 100;
+      if (gapPct >= 1.0) return 'lider';
+    } else {
+      const gapPts = top1.formalidadPct - top2.formalidadPct;
+      if (gapPts >= 1.0) return 'lider';
+    }
+    const ordenadasScore = [...regionesConMuestra].sort((a, b) => b.scoreDataROIRegional - a.scoreDataROIRegional);
+    if (
+      ordenadasScore[0]?.region === regKey &&
+      (ordenadasScore.length === 1 || ordenadasScore[0].scoreDataROIRegional - ordenadasScore[1].scoreDataROIRegional >= 1)
+    ) {
+      return 'calificacion';
+    }
+    return null;
+  };
 
   const maxSueldoCarreraReg = Math.max(...filasComparativaRegional.map(r => Math.max(r.sueldoCarrera, r.sueldoPrepa)));
   const techoDinamicoSueldoRegional = Math.max(14000, Math.ceil((maxSueldoCarreraReg * 1.15) / 1000) * 1000);
@@ -1913,6 +1815,16 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       etiquetaScoreDataROI: `Grado ${semaforoScoreActual.grado} · ${semaforoScoreActual.etiqueta}`,
       rangoAniosTexto: ventanas.rangoTexto,
       etiquetaPesosBase: metaPipeline.etiqueta_pesos_base,
+      esCorteParcial: metaPipeline.ultimo_trimestre > 0 && metaPipeline.ultimo_trimestre < 4,
+      ultimoAnio: metaPipeline.ultimo_anio,
+      etiquetaCorteParcial:
+        metaPipeline.ultimo_trimestre === 1
+          ? 'Ene–Mar'
+          : metaPipeline.ultimo_trimestre === 2
+            ? 'Ene–Jun'
+            : metaPipeline.ultimo_trimestre === 3
+              ? 'Ene–Sep'
+              : 'Año completo',
       sueldoActivo: sueldoParaRadar,
       sueldoPrepa: sueldoPrepaParaROI,
       premioVsPrepaPct: Math.round(premioVsPrepaActivo),
@@ -1941,7 +1853,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       tasaAdmisionAnuies: embudoAnuiesRegion.tasaAdmision,
       tasaTitulacionAnuies: embudoAnuiesRegion.tasaTitulacion,
       costosOcultosTexto: costoOcultoCalc
-        ? `${costoOculto?.categoria_carga || 'Carga'} (${costoOculto?.indice_carga_oculta}/100): Est. ${formatoMonedaCorta(costoOcultoCalc.estMin)}-${formatoMonedaCorta(costoOcultoCalc.estMax)} | Sup. ${formatoMonedaCorta(costoOcultoCalc.supMin)}-${formatoMonedaCorta(costoOcultoCalc.supMax)}`
+        ? `Carga Oculta: ${costoOculto?.categoria_carga || 'Media'} (${costoOculto?.indice_carga_oculta}/100) · Est. ${formatoMonedaCorta(costoOcultoCalc.estMin)}-${formatoMonedaCorta(costoOcultoCalc.estMax)} | Sup. ${formatoMonedaCorta(costoOcultoCalc.supMin)}-${formatoMonedaCorta(costoOcultoCalc.supMax)}`
         : null,
       tipoExposicionIA: costoOculto?.tipo_exposicion_ia ?? sateliteActual?.tipo_exposicion_ia ?? null,
       costosOcultosDetalle: costoOculto && costoOcultoCalc
@@ -2004,6 +1916,13 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         medioTiempo: pMedioTiempo,
         mediaMedioTiempo: benchContextual.pct_medio_tiempo
       },
+      rangosRieles: {
+        estrato: [rangosDinamicosSatelites.estrato.min, rangosDinamicosSatelites.estrato.max],
+        nepotismo: [rangosDinamicosSatelites.nepotismo.min, rangosDinamicosSatelites.nepotismo.max],
+        pluriempleo: [rangosDinamicosSatelites.pluriempleo.min, rangosDinamicosSatelites.pluriempleo.max],
+        desarraigo: [rangosDinamicosSatelites.desarraigo.min, rangosDinamicosSatelites.desarraigo.max],
+        hrsHogar: [rangosDinamicosSatelites.hrsHogar.min, rangosDinamicosSatelites.hrsHogar.max]
+      },
       nombreArchivo: `DataROI_Reporte_${cve_carrera}_${regionActiva}_${modoGenero}_${corteSlug}.pdf`
     });
   };
@@ -2065,7 +1984,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             {estaEnVersus ? (
               <>
                 <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>En Versus #{idxVersusActual + 1}</span>
+                <span>{slotVersusEstilo?.simbolo} En Versus #{idxVersusActual + 1}</span>
               </>
             ) : (
               <>
@@ -2221,7 +2140,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                   </div>
                   <div className="pr-1">
                     <span className="block text-[11px] font-black uppercase tracking-wider text-slate-300 leading-none">
-                      Score DataROI
+                      Calificación DataROI
                     </span>
                     <span
                       className="block text-xs font-black mt-1 leading-none"
@@ -2329,7 +2248,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
               <div className="pt-3 mt-3 border-t border-slate-700/80 text-xs flex items-center justify-between">
                 <span className="text-slate-400 inline-flex items-center gap-1">
-                  PEA Activa:
+                  En el mercado laboral:
                   <MicroAyuda termino="pea" tone="dark" />
                 </span>
                 <strong className="font-black text-white">{peaTotal.toLocaleString('es-MX')}</strong>
@@ -2700,16 +2619,12 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               {supuestoROICortoTexto}
             </p>
 
-            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden my-2 border border-slate-200/60">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${semaforoROI.colorBarra}`}
-                style={{
-                  width: aniosRetornoBolsillo === null
-                    ? '0%'
-                    : `${Math.max(10, Math.min(100, (1 - Math.min(15, aniosRetornoBolsillo) / 16) * 100))}%`
-                }}
-              />
-            </div>
+            <BarraComposicionInversionROI
+              costoColegiatura={costoColegiaturaTotal}
+              costoTitulacion={costoTitulacionROI}
+              costoOperativo={costoOperativoROI}
+              esSupervivencia={modoGastoOculto === 'supervivencia'}
+            />
 
             {gavetaROIAbierta && (
               <div className="no-print my-3 p-3.5 rounded-xl bg-blue-50/50 border border-blue-200/80 space-y-3 animate-in fade-in duration-150">
@@ -2889,16 +2804,22 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div className="bg-white p-2 rounded-lg border border-slate-200/80">
-                      <span className="text-[11px] text-slate-600 font-bold block">VPN (30 años)</span>
-                      <strong className={`text-xs font-black ${analisisFinanciero30A.vpn30Anios >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                      <span className="text-[11px] text-slate-600 font-bold inline-flex items-center gap-1">
+                        <span>VPN (30 años)</span>
+                        <MicroAyuda termino="vpn" />
+                      </span>
+                      <strong className={`text-xs font-black block mt-0.5 ${analisisFinanciero30A.vpn30Anios >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                         {analisisFinanciero30A.vpn30Anios >= 0 ? `+${formatoMoneda(analisisFinanciero30A.vpn30Anios)}` : formatoMoneda(analisisFinanciero30A.vpn30Anios)}
                       </strong>
                     </div>
                     <div className="bg-white p-2 rounded-lg border border-slate-200/80">
-                      <span className="text-[11px] text-slate-600 font-bold block">TIR Real Anual</span>
-                      <strong className={`text-xs font-black ${
+                      <span className="text-[11px] text-slate-600 font-bold inline-flex items-center gap-1">
+                        <span>TIR Real Anual</span>
+                        <MicroAyuda termino="tir" />
+                      </span>
+                      <strong className={`text-xs font-black block mt-0.5 ${
                         analisisFinanciero30A.tirAnualPct !== null && analisisFinanciero30A.tirAnualPct >= tasaDescuentoRealPct
                           ? 'text-emerald-700'
                           : 'text-amber-700'
@@ -2907,8 +2828,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       </strong>
                     </div>
                     <div className="bg-white p-2 rounded-lg border border-slate-200/80">
-                      <span className="text-[11px] text-slate-600 font-bold block">Payback Descontado</span>
-                      <strong className="text-xs font-black text-slate-900">
+                      <span className="text-[11px] text-slate-600 font-bold block">Recuperación ajustada al tiempo (años)</span>
+                      <strong className="text-xs font-black text-slate-900 block mt-0.5">
                         {analisisFinanciero30A.paybackDescontado !== null
                           ? formatearAniosROI(analisisFinanciero30A.paybackDescontado)
                           : sueldoParaRadar <= sueldoPrepaParaROI
@@ -2923,9 +2844,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       <span className="text-[10.5px] font-bold text-slate-600 block">Años 1–5 (22–29)</span>
                       <div className="flex items-baseline justify-between gap-1 mt-0.5">
                         <span className="text-[11px] text-slate-600">
-                          {formatoMoneda(analisisFinanciero30A.sueldoCarreraJovenUsado)} vs {formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaJovenUsado)} Prepa
+                          {formatoMoneda(analisisFinanciero30A.sueldoCarreraJovenUsado)} vs <span className="whitespace-nowrap">{formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaJovenUsado)} Prepa</span>
                         </span>
-                        <strong className={`text-xs font-black ${analisisFinanciero30A.bonoMensualJoven >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        <strong className={`text-xs font-black shrink-0 ${analisisFinanciero30A.bonoMensualJoven >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                           {analisisFinanciero30A.bonoMensualJoven >= 0 ? `+${formatoMoneda(analisisFinanciero30A.bonoMensualJoven)}` : formatoMoneda(analisisFinanciero30A.bonoMensualJoven)}/mes
                         </strong>
                       </div>
@@ -2934,9 +2855,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       <span className="text-[10.5px] font-bold text-slate-600 block">Años 6–15 (30–40)</span>
                       <div className="flex items-baseline justify-between gap-1 mt-0.5">
                         <span className="text-[11px] text-slate-600">
-                          {formatoMoneda(analisisFinanciero30A.sueldoCarreraConsolidadoUsado)} vs {formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaConsolidadoUsado)} Prepa
+                          {formatoMoneda(analisisFinanciero30A.sueldoCarreraConsolidadoUsado)} vs <span className="whitespace-nowrap">{formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaConsolidadoUsado)} Prepa</span>
                         </span>
-                        <strong className={`text-xs font-black ${analisisFinanciero30A.bonoMensualConsolidado >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        <strong className={`text-xs font-black shrink-0 ${analisisFinanciero30A.bonoMensualConsolidado >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                           {analisisFinanciero30A.bonoMensualConsolidado >= 0 ? `+${formatoMoneda(analisisFinanciero30A.bonoMensualConsolidado)}` : formatoMoneda(analisisFinanciero30A.bonoMensualConsolidado)}/mes
                         </strong>
                       </div>
@@ -2945,14 +2866,21 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       <span className="text-[10.5px] font-bold text-slate-600 block">Años 16–30 (41+)</span>
                       <div className="flex items-baseline justify-between gap-1 mt-0.5">
                         <span className="text-[11px] text-slate-600">
-                          {formatoMoneda(analisisFinanciero30A.sueldoCarreraSeniorUsado)} vs {formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaConsolidadoUsado)} Prepa
+                          {formatoMoneda(analisisFinanciero30A.sueldoCarreraSeniorUsado)} vs <span className="whitespace-nowrap">{formatoMonedaCorta(analisisFinanciero30A.sueldoPrepaConsolidadoUsado)} Prepa</span>
                         </span>
-                        <strong className={`text-xs font-black ${analisisFinanciero30A.bonoMensualSenior >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        <strong className={`text-xs font-black shrink-0 ${analisisFinanciero30A.bonoMensualSenior >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                           {analisisFinanciero30A.bonoMensualSenior >= 0 ? `+${formatoMoneda(analisisFinanciero30A.bonoMensualSenior)}` : formatoMoneda(analisisFinanciero30A.bonoMensualSenior)}/mes
                         </strong>
                       </div>
                     </div>
                   </div>
+
+                  <CurvaFlujoRoi30Anios
+                    serie={analisisFinanciero30A.serieFlujoAcumulado}
+                    paybackDescontado={analisisFinanciero30A.paybackDescontado}
+                    vpn30Anios={analisisFinanciero30A.vpn30Anios}
+                    tasaDescuentoPct={tasaDescuentoRealPct}
+                  />
 
                   <p className="text-[11px] text-slate-600 leading-snug">
                     Descuenta flujos futuros de 30 años (años 1 a 5 recién egresado 22–29, años 6 a 15 consolidado 30–40, años 16 a 30 senior 41+) ajustados por ocupación ({(100 - desempleoSeguro).toFixed(1)}%) e incluye costo de oportunidad durante {semestresROI} semestres.
@@ -3036,17 +2964,62 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 </div>
               </div>
 
-              <div className="no-print flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 w-fit" role="tablist" aria-label="Desglose de costos ocultos">
+              <div className="bg-white p-3 rounded-xl border border-slate-200/80 space-y-1.5 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
+                  <span className="font-bold">Comparativa rápida del gasto acumulado (Estándar vs. Supervivencia)</span>
+                  <span className="font-black text-emerald-700">Ahorro estimado: {costoOcultoCalc.ahorroPct}%</span>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-24 text-[10.5px] font-bold text-slate-600 shrink-0">Estándar</span>
+                    <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full bg-slate-800 rounded-full" style={{ width: '100%' }} />
+                    </div>
+                    <span className="font-bold text-slate-800 shrink-0">{formatoMonedaCorta(Math.round((costoOcultoCalc.estMin + costoOcultoCalc.estMax) / 2))} prom.</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-24 text-[10.5px] font-bold text-emerald-700 shrink-0">Supervivencia</span>
+                    <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-600 rounded-full"
+                        style={{ width: `${Math.max(12, Math.min(100, 100 - costoOcultoCalc.ahorroPct))}%` }}
+                      />
+                    </div>
+                    <span className="font-bold text-emerald-700 shrink-0">{formatoMonedaCorta(Math.round((costoOcultoCalc.supMin + costoOcultoCalc.supMax) / 2))} prom.</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="no-print grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 w-full sm:w-fit" role="tablist" aria-label="Desglose de costos ocultos">
                 {([
                   { id: 'necesitar' as TabCostosOcultos, label: 'Qué vas a necesitar' },
                   { id: 'reparto' as TabCostosOcultos, label: 'Cómo se reparte el gasto' }
-                ]).map(tab => (
+                ]).map((tab, tabIdx, tabArr) => (
                   <button
                     key={tab.id}
+                    ref={(el) => {
+                      tabCostosRefs.current[tab.id] = el;
+                    }}
+                    id={`tab-costos-${tab.id}`}
                     type="button"
                     role="tab"
                     aria-selected={tabCostosOcultos === tab.id}
+                    aria-controls={`panel-costos-${tab.id}`}
+                    tabIndex={tabCostosOcultos === tab.id ? 0 : -1}
                     onClick={() => setTabCostosOcultos(tab.id)}
+                    onKeyDown={(e) => {
+                      let nextIdx: number | null = null;
+                      if (e.key === 'ArrowRight') nextIdx = (tabIdx + 1) % tabArr.length;
+                      else if (e.key === 'ArrowLeft') nextIdx = (tabIdx - 1 + tabArr.length) % tabArr.length;
+                      else if (e.key === 'Home') nextIdx = 0;
+                      else if (e.key === 'End') nextIdx = tabArr.length - 1;
+                      if (nextIdx !== null) {
+                        e.preventDefault();
+                        const nextId = tabArr[nextIdx].id;
+                        setTabCostosOcultos(nextId);
+                        tabCostosRefs.current[nextId]?.focus();
+                      }
+                    }}
                     className={`px-3 py-1.5 min-h-[34px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                       tabCostosOcultos === tab.id
                         ? 'bg-slate-900 text-white shadow-2xs'
@@ -3059,7 +3032,12 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               </div>
 
               <div className="space-y-3 text-xs">
-                <div className={tabCostosOcultos === 'necesitar' ? 'block' : 'hidden print-show-all'}>
+                <div
+                  id="panel-costos-necesitar"
+                  role="tabpanel"
+                  aria-labelledby="tab-costos-necesitar"
+                  className={tabCostosOcultos === 'necesitar' ? 'block' : 'hidden print-show-all'}
+                >
                   <h3 className="hidden print:block font-black text-slate-900 text-xs mb-1.5">Qué vas a necesitar</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {([
@@ -3091,7 +3069,12 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                   </div>
                 </div>
 
-                <div className={tabCostosOcultos === 'reparto' ? 'block' : 'hidden print-show-all'}>
+                <div
+                  id="panel-costos-reparto"
+                  role="tabpanel"
+                  aria-labelledby="tab-costos-reparto"
+                  className={tabCostosOcultos === 'reparto' ? 'block' : 'hidden print-show-all'}
+                >
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800">
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
                       Cómo se reparte el gasto
@@ -3252,7 +3235,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     </span>
                     <div className="flex items-center gap-1.5">
                       <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded border ${badgeSem}`}>
-                        {d.diff > 0 ? `+${d.diff}` : d.diff} vs. media
+                        {d.diff > 0 ? `+${d.diff}` : d.diff} vs. media ({d['Media Contextual']})
                       </span>
                       <span className="font-black text-slate-950 min-w-[3.2rem] text-right">
                         {d.Carrera}/100
@@ -3283,12 +3266,20 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             })}
           </div>
 
+          <div className="flex justify-between text-[10px] font-bold text-slate-500 pt-1">
+            <span>0</span>
+            <span>25</span>
+            <span>50</span>
+            <span>75</span>
+            <span>100</span>
+          </div>
+
           <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
             <span className="inline-flex items-center gap-1.5 font-semibold">
               <span className="w-0.5 h-3 bg-slate-950 inline-block" aria-hidden="true" />
               Marca vertical = Media contextual
             </span>
-            <span className="font-bold text-slate-800">Score global: {scoreEnteroActual}/100</span>
+            <span className="font-bold text-slate-800">Calificación global: {scoreEnteroActual}/100</span>
           </div>
         </div>
 
@@ -3300,7 +3291,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
               <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
                 <TrendingUp className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
-                <span>Curva Salarial por Edad en México ({edadUsaRespaldoNacional ? 'Ref. Nacional' : regionCortoUI})</span>
+                <span>Progresión salarial por etapa ({edadUsaRespaldoNacional ? 'Ref. Nacional' : regionCortoUI})</span>
               </h2>
               {sueldoJovenCarrera != null && (sueldoSenior41Mas != null || sueldoConsolidado30_40 != null) && (
                 (() => {
@@ -3349,23 +3340,33 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               const maxEsc = Math.max(
                 18000,
                 sueldoPrepaJoven,
+                sueldoPrepa30Mas,
                 ...escalones.map(e => Number(e.sueldo || 0))
               );
               const posPrepaJovenPct = Math.max(4, Math.min(97, (sueldoPrepaJoven / maxEsc) * 100));
+              const posPrepa30MasPct = Math.max(4, Math.min(97, (sueldoPrepa30Mas / maxEsc) * 100));
 
               return (
                 <div className="space-y-3.5">
                   {escalones.map(esc => {
                     const disp = esc.sueldo != null && esc.sueldo > 0;
                     const anchoPct = disp ? Math.max(8, Math.min(98, (Number(esc.sueldo) / maxEsc) * 100)) : 0;
+                    const esJoven = esc.id === '22_29';
+                    const prepaPos = esJoven ? posPrepaJovenPct : posPrepa30MasPct;
+                    const prepaMonto = esJoven ? sueldoPrepaJoven : sueldoPrepa30Mas;
                     return (
                       <div key={esc.id} className="bg-white p-3 rounded-xl border border-slate-200/80 space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-bold text-slate-900">{esc.titulo}</span>
                             {esc.n > 0 && (
-                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 whitespace-nowrap">
                                 n = {esc.n.toLocaleString('es-MX')} enc.
+                              </span>
+                            )}
+                            {esc.n > 0 && esc.n < 25 && (
+                              <span className="text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                                Muestra reducida (suavizada)
                               </span>
                             )}
                           </div>
@@ -3381,13 +3382,11 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                               style={{ width: `${anchoPct}%` }}
                             />
                           )}
-                          {esc.id === '22_29' && (
-                            <div
-                              title={`Solo Prepa 22–29 años: ${formatoMoneda(sueldoPrepaJoven)}/mes`}
-                              className="absolute -top-1 -bottom-1 w-1 bg-amber-700 rounded-full z-10"
-                              style={{ left: `calc(${posPrepaJovenPct}% - 2px)` }}
-                            />
-                          )}
+                          <div
+                            title={`Solo Prepa ${esJoven ? '22–29 años' : '30+ años'}: ${formatoMoneda(prepaMonto)}/mes`}
+                            className="absolute -top-1 -bottom-1 w-1 bg-amber-700 rounded-full z-10"
+                            style={{ left: `calc(${prepaPos}% - 2px)` }}
+                          />
                         </div>
                       </div>
                     );
@@ -3399,91 +3398,14 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
           <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
             <span className="inline-flex items-center gap-1.5 font-semibold">
-              <span className="w-1 h-3.5 bg-amber-700 rounded-full inline-block" aria-hidden="true" />
-              Marca ámbar (22–29) = Solo Preparatoria joven ({formatoMoneda(sueldoPrepaJoven)}/mes)
+              <span className="w-1 h-3.5 bg-amber-700 rounded-full inline-block shrink-0" aria-hidden="true" />
+              Marca ámbar = Solo Prepa: {formatoMonedaCorta(sueldoPrepaJoven)} (22–29) · {formatoMonedaCorta(sueldoPrepa30Mas)} (30+)
             </span>
             <span>Fuente: Microdatos ENOE (INEGI)</span>
           </div>
         </div>
 
-        <div className="lg:col-span-5 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between gap-4">
-          <div>
-            <div className="flex items-start justify-between gap-2 mb-1">
-              <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
-                <Layers className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
-                <span>Embudo Universitario ANUIES</span>
-              </h2>
-              <MicroAyuda termino="anuies" />
-            </div>
-            <p className="text-xs text-slate-600 mb-4">
-              Selectividad de acceso, eficiencia terminal y oferta educativa observada en <strong>{regionCortoUI}</strong>.
-            </p>
-
-            <div className="space-y-3.5">
-              {([
-                {
-                  label: 'Tasa de Admisión',
-                  desc: 'Aspirantes aceptados respecto a solicitudes',
-                  val: embudoAnuiesRegion.tasaAdmision,
-                  sub:
-                    embudoAnuiesRegion.nuevoIngresoAnual != null && embudoAnuiesRegion.solicitudesAnual != null
-                      ? `${Math.round(embudoAnuiesRegion.nuevoIngresoAnual).toLocaleString('es-MX')} ingresos / ${Math.round(embudoAnuiesRegion.solicitudesAnual).toLocaleString('es-MX')} solic.`
-                      : null,
-                  barClass: 'bg-gradient-to-r from-blue-600 to-sky-500'
-                },
-                {
-                  label: 'Tasa de Titulación',
-                  desc: 'Titulados frente al total de egresados',
-                  val: embudoAnuiesRegion.tasaTitulacion,
-                  sub:
-                    embudoAnuiesRegion.tituladosAnual != null && embudoAnuiesRegion.egresadosAnual != null
-                      ? `${Math.round(embudoAnuiesRegion.tituladosAnual).toLocaleString('es-MX')} titulados / ${Math.round(embudoAnuiesRegion.egresadosAnual).toLocaleString('es-MX')} egres.`
-                      : null,
-                  barClass: 'bg-gradient-to-r from-emerald-700 to-teal-500'
-                },
-                {
-                  label: 'Oferta Pública vs. Privada',
-                  desc: 'Matrícula en universidades públicas',
-                  val: embudoAnuiesRegion.pctMatriculaPublica,
-                  sub:
-                    embudoAnuiesRegion.pctMatriculaPublica != null
-                      ? `${embudoAnuiesRegion.pctMatriculaPublica.toFixed(1)}% Pública · ${(100 - embudoAnuiesRegion.pctMatriculaPublica).toFixed(1)}% Privada`
-                      : null,
-                  barClass: 'bg-gradient-to-r from-indigo-700 to-blue-600'
-                }
-              ]).map((met) => {
-                const tieneVal = met.val != null && Number.isFinite(Number(met.val));
-                const num = tieneVal ? Number(met.val) : 0;
-                return (
-                  <div key={met.label} className="bg-white p-3 rounded-xl border border-slate-200/80 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-slate-900">{met.label}</span>
-                      <strong className={`text-sm font-black ${tieneVal ? 'text-slate-950' : 'text-slate-500 text-xs'}`}>
-                        {tieneVal ? `${num.toFixed(1)}%` : 'Sin registro ANUIES en esta región'}
-                      </strong>
-                    </div>
-                    <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
-                      {tieneVal && (
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${met.barClass}`}
-                          style={{ width: `${Math.max(4, Math.min(100, num))}%` }}
-                        />
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600">
-                      <span>{met.desc}</span>
-                      {met.sub && <span className="font-semibold text-slate-700">{met.sub}</span>}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <p className="text-[11px] text-slate-600 pt-3 border-t border-slate-100">
-            Fuente: Anuarios Estadísticos de Educación Superior ANUIES (licenciatura).
-          </p>
-        </div>
+        <EmbudoAnuiesChart regionCorto={regionCortoUI} embudo={embudoAnuiesRegion} />
       </div>
       </section>
 
@@ -3533,18 +3455,13 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 : 'Haz clic en cualquier región para auditarla. Los termómetros esmeralda comparan la Formalidad Oficial INEGI frente a Solo Preparatoria.'}
             </p>
 
-            {/* Móvil (< 640px) */}
-            <div className="sm:hidden space-y-2.5 pt-1">
+            {/* Termómetros horizontales unificados (Móvil + Escritorio) */}
+            <div className="space-y-2.5 pt-1">
               {filasComparativaRegional.map((item) => {
                 const esActiva = regionActiva === item.region;
                 const esVistaSueldo = metricaRegionalVista === 'sueldo';
                 const disp = item.celdaDisponible;
-
-                const esLiderReg =
-                  disp &&
-                  (esVistaSueldo
-                    ? item.sueldoCarrera === maxSueldoLiderReg
-                    : item.formalidadPct === maxFormalidadLiderReg);
+                const etiquetaLider = disp ? resolverEtiquetaLider(item.region, metricaRegionalVista) : null;
 
                 const anchoBarraPct = esVistaSueldo
                   ? Math.max(8, Math.min(96, (item.sueldoCarrera / techoDinamicoSueldoRegional) * 100))
@@ -3562,7 +3479,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
                 const diffValor = esVistaSueldo ? Math.round(item.premioPct) : Math.round(item.diffFormalidadPts);
                 const textoBadgeDiff = !disp
-                  ? 'N/D'
+                  ? 'Sin dato'
                   : esVistaSueldo
                     ? `${diffValor >= 0 ? `+${diffValor}%` : `${diffValor}%`} vs. Prepa`
                     : `${diffValor >= 0 ? `+${diffValor}` : `${diffValor}`} pts vs. Prepa`;
@@ -3585,6 +3502,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     type="button"
                     disabled={!disp}
                     onClick={() => disp && setRegionActiva(item.region)}
+                    title={!disp ? `Muestra insuficiente en ${item.nombreCorto}` : `${item.nombreCorto} (${item.estados}) · Calificación DataROI: ${item.scoreDataROIRegional}/100`}
                     className={`w-full text-left p-3 rounded-xl border transition-all ${
                       !disp
                         ? 'border-slate-200 bg-slate-50 opacity-55 cursor-not-allowed'
@@ -3592,7 +3510,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                           ? esVistaSueldo
                             ? 'border-blue-600 bg-blue-50/45 ring-2 ring-blue-600/15'
                             : 'border-emerald-600 bg-emerald-50/45 ring-2 ring-emerald-600/15'
-                          : 'border-slate-200 bg-slate-50/50 hover:bg-white cursor-pointer'
+                          : 'border-slate-200 bg-slate-50/50 hover:bg-white hover:border-blue-300 cursor-pointer'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
@@ -3600,17 +3518,18 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                         <span className={`text-xs font-black ${esActiva ? (esVistaSueldo ? 'text-blue-700' : 'text-emerald-700') : 'text-slate-900'}`}>
                           {item.nombreCorto}
                         </span>
-                        {esLiderReg && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider">
-                            <Crown className="w-2.5 h-2.5 text-amber-600" aria-hidden="true" /> Líder
+                        {etiquetaLider && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black uppercase tracking-wider">
+                            <Crown className="w-2.5 h-2.5 text-amber-600" aria-hidden="true" />
+                            {etiquetaLider === 'lider' ? 'Líder' : 'Mejor calif.'}
                           </span>
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-xs font-black text-slate-900">{valorPrincipalTexto}</span>
-                        <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded leading-none ${
+                        <span className="text-xs sm:text-sm font-black text-slate-900">{valorPrincipalTexto}</span>
+                        <span className={`text-[10.5px] font-extrabold px-1.5 py-0.5 rounded leading-none whitespace-nowrap ${
                           !disp
-                            ? 'bg-slate-200 text-slate-500'
+                            ? 'bg-slate-200 text-slate-600'
                             : diffValor >= 0
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
                               : 'bg-amber-50 text-amber-800 border border-amber-200/70'
@@ -3634,127 +3553,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                       />
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 text-[11px] mt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mt-1">
                       <span className="text-slate-600 font-semibold">{textoRefPrepa}</span>
                       <span className={`font-bold ${esVistaSueldo ? 'text-blue-700' : 'text-emerald-700'}`}>
-                        {!disp ? 'Muestra insuficiente' : `Score: ${item.scoreDataROIRegional}/100`}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Escritorio / Tablet (>= 640px) */}
-            <div className="hidden sm:grid sm:grid-cols-5 gap-2.5 sm:gap-3 pt-1">
-              {filasComparativaRegional.map((item) => {
-                const esActiva = regionActiva === item.region;
-                const esVistaSueldo = metricaRegionalVista === 'sueldo';
-                const disp = item.celdaDisponible;
-
-                const esLiderReg =
-                  disp &&
-                  (esVistaSueldo
-                    ? item.sueldoCarrera === maxSueldoLiderReg
-                    : item.formalidadPct === maxFormalidadLiderReg);
-
-                const alturaColumnaPct = esVistaSueldo
-                  ? Math.max(8, Math.min(96, (item.sueldoCarrera / techoDinamicoSueldoRegional) * 100))
-                  : Math.max(8, Math.min(96, item.formalidadPct));
-
-                const alturaMarcaPrepaPct = esVistaSueldo
-                  ? Math.max(6, Math.min(94, (item.sueldoPrepa / techoDinamicoSueldoRegional) * 100))
-                  : Math.max(6, Math.min(94, item.formalidadPrepaPct));
-
-                const valorPrincipalTexto = !disp
-                  ? 'Sin muestra'
-                  : esVistaSueldo
-                    ? formatoMoneda(item.sueldoCarrera)
-                    : `${Math.round(item.formalidadPct)}%`;
-
-                const diffValor = esVistaSueldo ? Math.round(item.premioPct) : Math.round(item.diffFormalidadPts);
-                const textoBadgeDiff = !disp
-                  ? 'N/D'
-                  : esVistaSueldo
-                    ? `${diffValor >= 0 ? `+${diffValor}%` : `${diffValor}%`} vs. Prepa`
-                    : `${diffValor >= 0 ? `+${diffValor}` : `${diffValor}`} pts vs. Prepa`;
-
-                const textoRefPrepa = esVistaSueldo
-                  ? `Prepa: ${formatoMonedaCorta(item.sueldoPrepa)}`
-                  : `Prepa: ${Math.round(item.formalidadPrepaPct)}%`;
-
-                const claseGradienteBarra = esVistaSueldo
-                  ? esActiva
-                    ? 'bg-gradient-to-t from-blue-800 via-blue-600 to-sky-400 shadow-sm'
-                    : 'bg-gradient-to-t from-blue-600/80 via-blue-500/75 to-sky-300/75 group-hover:from-blue-700 group-hover:to-sky-400'
-                  : esActiva
-                    ? 'bg-gradient-to-t from-emerald-800 via-emerald-600 to-teal-300 shadow-sm'
-                    : 'bg-gradient-to-t from-emerald-600/80 via-emerald-500/75 to-teal-300/75 group-hover:from-emerald-700 group-hover:to-teal-400';
-
-                return (
-                  <button
-                    key={item.region}
-                    type="button"
-                    disabled={!disp}
-                    onClick={() => disp && setRegionActiva(item.region)}
-                    title={!disp ? `Muestra insuficiente en ${item.nombreCorto}` : `${item.nombreCorto} (${item.estados}) · Score DataROI: ${item.scoreDataROIRegional}/100`}
-                    className={`group flex flex-col items-center justify-between p-2.5 sm:p-3 rounded-2xl border transition-all duration-200 ${
-                      !disp
-                        ? 'border-slate-200 bg-slate-50 opacity-50 cursor-not-allowed'
-                        : esActiva
-                          ? esVistaSueldo
-                            ? 'border-blue-600 bg-blue-50/40 ring-2 ring-blue-600/15 shadow-xs -translate-y-0.5 cursor-pointer'
-                            : 'border-emerald-600 bg-emerald-50/40 ring-2 ring-emerald-600/15 shadow-xs -translate-y-0.5 cursor-pointer'
-                          : 'border-slate-200 hover:border-blue-300 bg-slate-50/40 hover:bg-white hover:-translate-y-0.5 cursor-pointer'
-                    }`}
-                  >
-                    <div className="text-center w-full mb-2">
-                      <div className="h-4 flex items-center justify-center mb-0.5">
-                        {esLiderReg && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider">
-                            <Crown className="w-2.5 h-2.5 text-amber-600" aria-hidden="true" /> Líder
-                          </span>
-                        )}
-                      </div>
-                      <span className="block text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">
-                        {valorPrincipalTexto}
-                      </span>
-                      <span className={`inline-block mt-1 text-[9.5px] sm:text-[10px] font-extrabold px-1.5 py-0.5 rounded leading-none ${
-                        !disp
-                          ? 'bg-slate-200 text-slate-500'
-                          : diffValor >= 0
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
-                            : 'bg-amber-50 text-amber-800 border border-amber-200/70'
-                      }`}>
-                        {textoBadgeDiff}
-                      </span>
-                    </div>
-
-                    <div className="w-full h-38 bg-slate-100/90 rounded-xl relative p-1.5 border border-slate-200/60">
-                      <div className="relative w-full h-full flex items-end justify-center">
-                        {disp && (
-                          <div
-                            className={`w-full rounded-lg transition-all duration-500 ${claseGradienteBarra}`}
-                            style={{ height: `${alturaColumnaPct}%` }}
-                          />
-                        )}
-                        <div
-                          title={textoRefPrepa}
-                          className="absolute -left-1 -right-1 h-1 bg-slate-950 rounded-full z-20 shadow-xs transition-all duration-500"
-                          style={{ bottom: `${alturaMarcaPrepaPct}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="text-center w-full mt-2.5 pt-2 border-t border-slate-200/70">
-                      <span className={`block text-xs font-black truncate ${esActiva ? (esVistaSueldo ? 'text-blue-700' : 'text-emerald-700') : 'text-slate-800'}`}>
-                        {item.nombreCorto}
-                      </span>
-                      <span className="block text-[11px] font-semibold text-slate-600 mt-0.5 truncate">
-                        {textoRefPrepa}
-                      </span>
-                      <span className={`block text-[11px] font-bold mt-0.5 truncate ${esVistaSueldo ? 'text-blue-700' : 'text-emerald-700'}`}>
-                        {!disp ? 'Muestra insuf.' : `Score: ${item.scoreDataROIRegional}/100`}
+                        {!disp ? 'Muestra insuficiente' : `Calificación: ${item.scoreDataROIRegional}/100`}
                       </span>
                     </div>
                   </button>
@@ -3878,24 +3680,29 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 <p className="text-[11px] text-slate-600">{countFormalBasico.toLocaleString('es-MX')} ocupados</p>
               </div>
 
-              <button
-                type="button"
-                aria-pressed={segmentoCalidadHover === 'informal'}
-                onClick={() => setSegmentoCalidadHover(prev => (prev === 'informal' ? null : 'informal'))}
+              <div
                 onMouseEnter={() => setSegmentoCalidadHover('informal')}
-                className={`text-left p-3 min-h-[36px] rounded-xl border transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 ${
+                className={`text-left p-3 rounded-xl border transition-all duration-200 ${
                   segmentoCalidadHover === 'informal'
                     ? 'bg-slate-100 border-slate-600 ring-2 ring-slate-500/15 -translate-y-0.5 shadow-xs'
                     : segmentoCalidadHover ? 'bg-slate-50 border-slate-200/80 opacity-65' : 'bg-white border-slate-200/80 hover:border-slate-300'
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                  <span className="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0" aria-hidden="true" />
-                  <span>Informalidad laboral</span>
+                <div className="flex items-center justify-between gap-1.5 font-bold text-slate-800">
+                  <button
+                    type="button"
+                    aria-pressed={segmentoCalidadHover === 'informal'}
+                    onClick={() => setSegmentoCalidadHover(prev => (prev === 'informal' ? null : 'informal'))}
+                    className="flex-1 text-left inline-flex items-center gap-1.5 min-h-[28px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 rounded-md"
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0" aria-hidden="true" />
+                    <span>Informalidad laboral</span>
+                  </button>
+                  <MicroAyuda termino="informalidad" />
                 </div>
                 <p className="text-lg font-black text-slate-900 mt-0.5">{tasaInformalidadPct}%</p>
                 <p className="text-[11px] text-slate-600">{countInformal.toLocaleString('es-MX')} ocupados</p>
-              </button>
+              </div>
             </div>
 
             {(calidadEstablePrepa !== null || desempleoPrepa !== null) && (
@@ -3985,8 +3792,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                   key={item.id}
                   title={`${item.name}: ${item.value.toFixed(1)}%`}
                   style={{ width: `${Math.max(0, item.value)}%` }}
-                  className={`h-full border-r-2 border-white last:border-r-0 transition-all duration-500 ${item.estilo.barClass}`}
-                />
+                  className={`h-full border-r-2 border-white last:border-r-0 transition-all duration-500 flex items-center justify-center text-[11px] font-black text-white overflow-hidden ${item.estilo.barClass}`}
+                >
+                  {item.value >= 15 ? `${Math.round(item.value)}%` : ''}
+                </div>
               ))}
             </div>
 
@@ -4104,16 +3913,16 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
                 return (
                   <div key={idx} className="group">
-                    <div className="flex items-center justify-between text-xs mb-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs mb-1.5">
                       <span className="font-bold text-slate-800 group-hover:text-blue-700 transition-colors inline-flex items-center gap-1.5">
                         <span>{item.nombre}</span>
                         {item.nombre.includes('(SGMM)') && <MicroAyuda termino="sgmm" />}
                       </span>
-                      <div className="flex items-center gap-2">
-                        <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${badgeDiffClass}`}>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className={`text-[10.5px] sm:text-[11px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap ${badgeDiffClass}`}>
                           {diff >= 0 ? `+${diff}%` : `${diff}%`} vs. {refEtiqueta} ({refVal.toFixed(1)}%)
                         </span>
-                        <span className="text-sm font-black text-slate-900 w-12 text-right">
+                        <span className="text-sm font-black text-slate-900 min-w-[3rem] text-right">
                           {item.valor.toFixed(1)}%
                         </span>
                       </div>
@@ -4139,6 +3948,13 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 );
               })}
             </div>
+            <div className="flex justify-between text-[10px] font-bold text-slate-500 pt-2 mt-1">
+              <span>0%</span>
+              <span>25%</span>
+              <span>50%</span>
+              <span>75%</span>
+              <span>100%</span>
+            </div>
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600">
@@ -4161,84 +3977,91 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               <div>
                 <h3 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
                   <Scale className="w-5 h-5 text-blue-600" aria-hidden="true" />
-                  Barreras de Entrada y Fricción Laboral
+                  Apertura laboral y contactos
                 </h3>
                 <p className="text-xs text-slate-600">
                   A la izquierda de la marca = menor barrera / carga que el promedio en {regionCortoUI}.
                 </p>
               </div>
+            </div>
 
-              <span
-                title={social.cuadrante.desc}
-                className={`text-xs font-extrabold px-2.5 py-1 rounded-lg border ${social.cuadrante.badge}`}
-              >
-                {social.cuadrante.nombre} ({Math.round(social.scoreMovilidad)}% Mérito)
-              </span>
+            <div className="mb-3">
+              <CuadranteMeritocraciaSvg
+                estrato={social.estrato}
+                mediaEstrato={benchContextual.indice_privilegio}
+                minEstrato={rangosDinamicosSatelites.estrato.min}
+                maxEstrato={rangosDinamicosSatelites.estrato.max}
+                tolEst={social.tolEst}
+                nepotismo={social.nepotismo}
+                mediaNepotismo={benchContextual.pct_nepotismo}
+                minNepotismo={rangosDinamicosSatelites.nepotismo.min}
+                maxNepotismo={rangosDinamicosSatelites.nepotismo.max}
+                tolNep={social.tolNep}
+                cuadranteNombre={social.cuadrante.nombre}
+                cuadranteDesc={social.cuadrante.desc}
+                cuadranteBadgeClass={social.cuadrante.badge}
+                scoreMovilidad={social.scoreMovilidad}
+              />
             </div>
 
             <div className="divide-y divide-slate-100">
-              <RielFriccionDivergente
-                titulo="Índice de Privilegio (Estrato Origen)"
+              <RielesBarrerasChart
+                titulo="Nivel socioeconómico de entrada"
                 subtitulo="Escala INEGI 1.0 a 4.0"
                 valor={social.estrato}
                 mediaContextual={benchContextual.indice_privilegio}
                 mediaNacional={benchNacionalFijo.indice_privilegio}
                 esVistaRegional={esVistaRegional}
-                maxDesviacionEscala={Math.max(0.65, (rangosDinamicosSatelites.estrato.max - rangosDinamicosSatelites.estrato.min) / 2)}
                 minEscala={rangosDinamicosSatelites.estrato.min}
                 maxEscala={rangosDinamicosSatelites.estrato.max}
                 unidad="estrato"
               />
 
-              <RielFriccionDivergente
-                titulo="Ingreso por Redes Familiares (Nepotismo)"
-                subtitulo="Contratación por contactos"
+              <RielesBarrerasChart
+                titulo="Empleo por contactos o conocidos"
+                subtitulo="Contratación fuera de bolsa abierta"
                 valor={social.nepotismo}
                 mediaContextual={benchContextual.pct_nepotismo}
                 mediaNacional={benchNacionalFijo.pct_nepotismo}
                 esVistaRegional={esVistaRegional}
-                maxDesviacionEscala={Math.max(18, (rangosDinamicosSatelites.nepotismo.max - rangosDinamicosSatelites.nepotismo.min) / 2)}
                 minEscala={rangosDinamicosSatelites.nepotismo.min}
                 maxEscala={rangosDinamicosSatelites.nepotismo.max}
                 unidad="%"
               />
 
-              <RielFriccionDivergente
-                titulo="Pluriempleo (Segundo Trabajo)"
-                subtitulo="Dos o más empleos simultáneos"
+              <RielesBarrerasChart
+                titulo="Segundo empleo simultáneo"
+                subtitulo="Dos o más trabajos a la vez"
                 ayudaTermino="pluriempleo"
                 valor={pPluriempleo}
                 mediaContextual={benchContextual.pct_pluriempleo}
                 mediaNacional={benchNacionalFijo.pct_pluriempleo}
                 esVistaRegional={esVistaRegional}
-                maxDesviacionEscala={Math.max(14, (rangosDinamicosSatelites.pluriempleo.max - rangosDinamicosSatelites.pluriempleo.min) / 2)}
                 minEscala={rangosDinamicosSatelites.pluriempleo.min}
                 maxEscala={rangosDinamicosSatelites.pluriempleo.max}
                 unidad="%"
               />
 
-              <RielFriccionDivergente
-                titulo="Migración Forzada (Desarraigo)"
-                subtitulo="Cambio de estado para ejercer"
+              <RielesBarrerasChart
+                titulo="Cambio de estado para trabajar"
+                subtitulo="Migración laboral fuera de tu entidad"
                 ayudaTermino="desarraigo"
                 valor={pDesarraigo}
                 mediaContextual={benchContextual.pct_desarraigo}
                 mediaNacional={benchNacionalFijo.pct_desarraigo}
                 esVistaRegional={esVistaRegional}
-                maxDesviacionEscala={Math.max(10, (rangosDinamicosSatelites.desarraigo.max - rangosDinamicosSatelites.desarraigo.min) / 2)}
                 minEscala={rangosDinamicosSatelites.desarraigo.min}
                 maxEscala={rangosDinamicosSatelites.desarraigo.max}
                 unidad="%"
               />
 
-              <RielFriccionDivergente
-                titulo="Trabajo Doméstico No Remunerado"
+              <RielesBarrerasChart
+                titulo="Trabajo doméstico no remunerado"
                 subtitulo={modoGenero === 'total' ? 'Doble jornada (estandarizado H/M)' : 'Doble jornada en el hogar'}
                 valor={hrsHogarActiva}
                 mediaContextual={benchContextual.hrs_hogar}
                 mediaNacional={benchNacionalFijo.hrs_hogar}
                 esVistaRegional={esVistaRegional}
-                maxDesviacionEscala={Math.max(13, (rangosDinamicosSatelites.hrsHogar.max - rangosDinamicosSatelites.hrsHogar.min) / 2)}
                 minEscala={rangosDinamicosSatelites.hrsHogar.min}
                 maxEscala={rangosDinamicosSatelites.hrsHogar.max}
                 unidad=" hrs"
@@ -4248,14 +4071,14 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
           <div className="mt-4 pt-3.5 border-t border-slate-100">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 block mb-2.5">
-              Modalidad de Ubicación y Jornada vs. Media Contextual Dinámica
+              Modalidad de Ubicación y Jornada vs. Media Contextual
             </span>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-3 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
                 <div className="flex items-center justify-between text-xs mb-1.5">
                   <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                    <Home className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" /> Trabajo desde casa (ENOE)
+                    <Home className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" /> Trabajo desde casa
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${diffHomeOffice >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
@@ -4323,7 +4146,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       </section>
 
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1.3 ({metaPipeline.etiqueta_corte}):</strong>{' '}
+        <strong className="text-slate-700 font-extrabold">Nota metodológica {metaPipeline.version || DATAROI_VERSION_ACTUAL} ({metaPipeline.etiqueta_corte}):</strong>{' '}
         Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre ({ventanas.cierreTexto}, corte {metaPipeline.etiqueta_corte}). <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo Estable con Prestaciones</strong> y <strong>Cobertura Contractual Subordinada</strong> miden prestaciones patronales en asalariados. Las <strong>Canastas Básicas</strong> usan la línea de pobreza urbana INEGI, el <strong>Embudo Universitario</strong> proviene de ANUIES, el índice de <strong>Riesgo frente a IA en México</strong> evalúa 7 factores laborales nacionales (evaluación normativa y tecnológica actualizada a diciembre de 2026) y la <strong>Radiografía de Costos Ocultos (2026)</strong> es una reconstrucción empírica de precios y tarifas vigentes en México.
       </footer>
 

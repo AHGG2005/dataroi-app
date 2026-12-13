@@ -201,6 +201,8 @@ export interface CostosEscenarioROI {
   privada_elite: { colegiatura_mensual: number; titulacion: number };
 }
 
+export const DATAROI_VERSION_ACTUAL = 'v1.1.3';
+
 export interface MetaPipelineInfo {
   anio_inicio: number;
   ultimo_anio: number;
@@ -214,6 +216,7 @@ export interface MetaPipelineInfo {
   canasta_alimentaria_rural?: number | null;
   canasta_completa_rural?: number | null;
   etiqueta_canasta?: string | null;
+  version?: string | null;
 }
 
 export interface BenchmarkPrepaRegional {
@@ -272,7 +275,8 @@ export const META_PIPELINE_FALLBACK: MetaPipelineInfo = {
   canasta_completa_urbana: null,
   canasta_alimentaria_rural: null,
   canasta_completa_rural: null,
-  etiqueta_canasta: null
+  etiqueta_canasta: null,
+  version: DATAROI_VERSION_ACTUAL
 };
 
 // ============================================================================
@@ -375,7 +379,8 @@ export async function cargarMetaPipeline(
       canasta_completa_urbana: data.canasta_completa_urbana != null ? Number(data.canasta_completa_urbana) : null,
       canasta_alimentaria_rural: data.canasta_alimentaria_rural != null ? Number(data.canasta_alimentaria_rural) : null,
       canasta_completa_rural: data.canasta_completa_rural != null ? Number(data.canasta_completa_rural) : null,
-      etiqueta_canasta: data.etiqueta_canasta != null ? String(data.etiqueta_canasta) : null
+      etiqueta_canasta: data.etiqueta_canasta != null ? String(data.etiqueta_canasta) : null,
+      version: data.version != null ? String(data.version) : DATAROI_VERSION_ACTUAL
     };
   } catch (err) {
     if (opciones?.lanzarEnError) throw err;
@@ -1081,6 +1086,14 @@ export interface ParamsAnalisisFinancieroROI {
   aniosEtapaConsolidada?: number;
 }
 
+export interface PuntoFlujoAcumuladoROI {
+  anioRelativo: number;
+  etiqueta: string;
+  flujoAnualDesc: number;
+  acumuladoDesc: number;
+  etapa: 'estudio' | 'joven' | 'consolidado' | 'senior';
+}
+
 export interface ResultadoAnalisisFinancieroROI {
   vpn30Anios: number;
   tirAnualPct: number | null;
@@ -1096,6 +1109,7 @@ export interface ResultadoAnalisisFinancieroROI {
   sueldoCarreraSeniorUsado: number;
   sueldoPrepaConsolidadoUsado: number;
   usaCurvaEdadReal: boolean;
+  serieFlujoAcumulado: PuntoFlujoAcumuladoROI[];
 }
 
 /**
@@ -1191,16 +1205,41 @@ export function calcularAnalisisFinancieroAvanzadoROI(
 
   const vpn30Anios = Math.round(evaluarVPN(tasaDescuentoRealAnual));
 
+  const serieFlujoAcumulado: PuntoFlujoAcumuladoROI[] = [
+    {
+      anioRelativo: -nAniosEstudio,
+      etiqueta: 'Inicio',
+      flujoAnualDesc: 0,
+      acumuladoDesc: 0,
+      etapa: 'estudio'
+    }
+  ];
+
   let paybackDescontado: number | null = null;
   let acumDesc = 0;
   for (let t = 0; t < flujos.length; t++) {
     const cfDesc = flujos[t] / Math.pow(1 + tasaDescuentoRealAnual, t);
     const acumPrev = acumDesc;
     acumDesc += cfDesc;
-    if (t > tGrad && acumPrev < 0 && acumDesc >= 0 && cfDesc > 0) {
+    const anioRel = t - tGrad;
+    const etapa: PuntoFlujoAcumuladoROI['etapa'] =
+      anioRel <= 0
+        ? 'estudio'
+        : anioRel <= aniosEtapaJoven
+          ? 'joven'
+          : anioRel <= aniosEtapaJoven + aniosEtapaConsolidada
+            ? 'consolidado'
+            : 'senior';
+    serieFlujoAcumulado.push({
+      anioRelativo: anioRel,
+      etiqueta: anioRel === 0 ? 'Egreso' : anioRel > 0 ? `Año ${anioRel}` : `Estudio ${anioRel}`,
+      flujoAnualDesc: Math.round(cfDesc),
+      acumuladoDesc: Math.round(acumDesc),
+      etapa
+    });
+    if (paybackDescontado === null && t > tGrad && acumPrev < 0 && acumDesc >= 0 && cfDesc > 0) {
       const k = t - tGrad;
       paybackDescontado = Number(((k - 1) + Math.abs(acumPrev) / cfDesc).toFixed(1));
-      break;
     }
   }
 
@@ -1239,7 +1278,8 @@ export function calcularAnalisisFinancieroAvanzadoROI(
     sueldoCarreraConsolidadoUsado,
     sueldoCarreraSeniorUsado,
     sueldoPrepaConsolidadoUsado,
-    usaCurvaEdadReal
+    usaCurvaEdadReal,
+    serieFlujoAcumulado
   };
 }
 

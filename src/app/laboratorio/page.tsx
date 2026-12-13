@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useMemo, useRef } from 'react';
+import React, { Suspense, useEffect, useState, useMemo, useRef, useDeferredValue } from 'react';
 import Link from 'next/link';
 import {
   descargarLibroExcelXLSX,
@@ -8,6 +8,7 @@ import {
   obtenerSemaforoScoreDataROI,
   leerEstadoDescubridorGlobal,
   toggleCarreraComparadorGlobal,
+  PALETA_SLOTS_VERSUS_ACCESIBLE,
   EVENTO_VERSUS_SYNC,
   ValorCeldaExcel
 } from '@/lib/excelReportGenerator';
@@ -16,6 +17,7 @@ import {
   REGIONES_META,
   EVENTO_DATOS_ACTUALIZADOS,
   META_PIPELINE_FALLBACK,
+  DATAROI_VERSION_ACTUAL,
   CodigoGenero,
   RegionClave,
   MetaPipelineInfo,
@@ -38,11 +40,7 @@ import {
 
 type FiltroCuadrante = 'todos' | 'q1_sup_izq' | 'q2_sup_der' | 'q3_inf_izq' | 'q4_inf_der';
 
-const COLORES_SLOTS_VERSUS = [
-  { hex: '#2563EB', btnClass: 'bg-blue-600 text-white border-blue-600 shadow-xs' },
-  { hex: '#BE185D', btnClass: 'bg-pink-700 text-white border-pink-700 shadow-xs' },
-  { hex: '#C2410C', btnClass: 'bg-orange-700 text-white border-orange-700 shadow-xs' }
-];
+const COLORES_SLOTS_VERSUS = PALETA_SLOTS_VERSUS_ACCESIBLE;
 
 type GrupoVariableCruda = 'salario_empleo' | 'condiciones_trabajo' | 'barreras_sociedad';
 
@@ -85,7 +83,7 @@ const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'pct_pyme', grupo: 'condiciones_trabajo', nombre: 'Inserción en Sector PYME (%)', corto: 'Sector PYME', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que ejerce en pequeñas y medianas empresas (6 a 100 empleados).' },
   { id: 'pct_micro', grupo: 'condiciones_trabajo', nombre: 'Práctica Independiente y Microempresa (%)', corto: 'Independiente / Micro', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje en consultorio propio, despacho independiente, freelance o microempresa.' },
   { id: 'pct_gobierno', grupo: 'condiciones_trabajo', nombre: 'Administración Pública y Gobierno (%)', corto: 'Sector Gobierno', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje que labora en instituciones gubernamentales y sector público.' },
-  { id: 'pct_home_office', grupo: 'condiciones_trabajo', nombre: 'Trabajo desde casa (ENOE) (%)', corto: 'Desde casa (ENOE)', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje observado que trabaja desde su domicilio en la ENOE. No incluye esquemas híbridos corporativos.' },
+  { id: 'pct_home_office', grupo: 'condiciones_trabajo', nombre: 'Trabajo desde casa (%)', corto: 'Desde casa', unidad: '%', mejorAlto: true, pasoInterpretacion: 5, descripcion: 'Porcentaje observado que trabaja desde su domicilio en la ENOE. No incluye esquemas híbridos corporativos.' },
   { id: 'pct_matricula_publica', grupo: 'condiciones_trabajo', nombre: 'Oferta en Universidad Pública ANUIES (%)', corto: 'Matrícula Pública', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de la matrícula registrada en instituciones públicas según ANUIES.' },
   { id: 'indice_privilegio', grupo: 'barreras_sociedad', nombre: 'Índice de Privilegio / Estrato Origen (1–4)', corto: 'Estrato Origen', unidad: 'estrato', mejorAlto: false, pasoInterpretacion: 0.5, descripcion: 'Estrato socioeconómico promedio del hogar de origen en escala INEGI de 1.0 a 4.0.' },
   { id: 'pct_nepotismo', grupo: 'barreras_sociedad', nombre: 'Ingreso por Redes Familiares / Nepotismo (%)', corto: 'Nepotismo', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Porcentaje de profesionistas que consiguieron su empleo mediante familiares o conocidos.' },
@@ -147,6 +145,47 @@ function formatearDiferencialMedia(diff: number, unidad: VariableCrudaMeta['unid
   return `${signo}${absVal.toFixed(1)}%`;
 }
 
+function calcularTicksLimpios(
+  minRaw: number,
+  maxRaw: number,
+  unidad: VariableCrudaMeta['unidad']
+): { dominio: [number, number]; ticks: number[] } {
+  const safeMin = Number.isFinite(minRaw) ? minRaw : 0;
+  const safeMax = Number.isFinite(maxRaw) && maxRaw > safeMin ? maxRaw : safeMin + 10;
+  const span = Math.max(0.2, safeMax - safeMin);
+
+  let step = 10;
+  if (unidad === 'MXN') {
+    const rough = span / 5;
+    const candidatos = [1000, 2000, 2500, 5000, 10000, 20000];
+    step = candidatos.find(c => span / c <= 6 && rough <= c * 1.2) || Math.ceil(rough / 5000) * 5000;
+  } else if (unidad === 'estrato') {
+    step = span <= 1.6 ? 0.5 : 0.5;
+  } else if (unidad === 'personas') {
+    const rough = span / 5;
+    const mag = Math.pow(10, Math.floor(Math.log10(Math.max(1000, rough))));
+    step = Math.max(5000, Math.ceil(rough / mag) * mag);
+  } else {
+    const rough = span / 5;
+    const candidatos = [1, 2, 5, 10, 15, 20, 25, 50];
+    step = candidatos.find(c => c >= rough) || Math.ceil(rough / 25) * 25;
+  }
+
+  let domMin = Math.floor(safeMin / step) * step;
+  if (unidad === 'estrato') domMin = Math.max(1, Number(domMin.toFixed(1)));
+  else if (domMin < 0 && safeMin >= 0) domMin = 0;
+
+  let domMax = Math.ceil(safeMax / step) * step;
+  if (unidad === 'estrato') domMax = Math.min(4, Number(domMax.toFixed(1)));
+  if (domMax <= domMin) domMax = domMin + step;
+
+  const ticks: number[] = [];
+  for (let t = domMin; t <= domMax + step * 0.01 && ticks.length < 8; t += step) {
+    ticks.push(unidad === 'estrato' ? Number(t.toFixed(1)) : Math.round(t));
+  }
+  return { dominio: [domMin, domMax], ticks };
+}
+
 function calcularRegresionLinealOLS(xs: number[], ys: number[]) {
   const n = Math.min(xs.length, ys.length);
   if (n < 3) {
@@ -184,7 +223,9 @@ function LaboratorioContenido() {
   const [regionActiva, setRegionActiva] = useState<RegionClave>('nacional');
   const [generoActivo, setGeneroActivo] = useState<CodigoGenero>(0);
   const [busquedaTabla, setBusquedaTabla] = useState<string>('');
+  const busquedaTablaDiferida = useDeferredValue(busquedaTabla);
   const [carreraDestacadaCve, setCarreraDestacadaCve] = useState<string>('');
+  const [carreraTocadaCve, setCarreraTocadaCve] = useState<string | null>(null);
   const [soloStem, setSoloStem] = useState<boolean>(false);
   const [filtroCuadrante, setFiltroCuadrante] = useState<FiltroCuadrante>('todos');
 
@@ -283,6 +324,7 @@ function LaboratorioContenido() {
 
   useEffect(() => {
     setFiltroCuadrante('todos');
+    setCarreraTocadaCve(null);
   }, [ejeXId, ejeYId, regionActiva, generoActivo]);
 
   const censoDemografico = useMemo(() => {
@@ -368,7 +410,7 @@ function LaboratorioContenido() {
 
   const filasTablaFiltradasYOrdenadas = useMemo(() => {
     const filtradas = filasTablaBase.filter(f =>
-      coincideBusquedaCiudadana(busquedaTabla, [f.nombre_carrera, f.nombre_oficial, f.cve_carrera])
+      coincideBusquedaCiudadana(busquedaTablaDiferida, [f.nombre_carrera, f.nombre_oficial, f.cve_carrera])
     );
 
     return [...filtradas].sort((a, b) => {
@@ -382,7 +424,7 @@ function LaboratorioContenido() {
       if (va !== vb) return ordenDesc ? vb - va : va - vb;
       return b.sueldo_mensual - a.sueldo_mensual;
     });
-  }, [filasTablaBase, busquedaTabla, varRankingId, ordenDesc]);
+  }, [filasTablaBase, busquedaTablaDiferida, varRankingId, ordenDesc]);
 
   const carrerasOrdenAlfabetico = useMemo(() => {
     return [...filasUniversoPlano].sort((a, b) => a.nombre_carrera.localeCompare(b.nombre_carrera, 'es'));
@@ -402,32 +444,34 @@ function LaboratorioContenido() {
     ];
   }, [filasPlanoValidasXY.length, regresionOLS, ejeXId, ejeYId]);
 
-  const { dominioX, dominioY } = useMemo(() => {
+  const { dominioX, dominioY, ticksX, ticksY } = useMemo(() => {
     if (filasPlanoVisibles.length === 0) {
-      return { dominioX: [0, 100] as [number, number], dominioY: [0, 100] as [number, number] };
+      return {
+        dominioX: [0, 100] as [number, number],
+        dominioY: [0, 100] as [number, number],
+        ticksX: [0, 25, 50, 75, 100],
+        ticksY: [0, 25, 50, 75, 100]
+      };
     }
     const xs = filasPlanoVisibles.map(f => Number(f[ejeXId] || 0));
     const ys = filasPlanoVisibles.map(f => Number(f[ejeYId] || 0));
 
-    let minX = Math.min(...xs, mediaXActual);
-    let maxX = Math.max(...xs, mediaXActual);
-    let minY = Math.min(...ys, mediaYActual);
-    let maxY = Math.max(...ys, mediaYActual);
+    const minX = Math.min(...xs, mediaXActual);
+    const maxX = Math.max(...xs, mediaXActual);
+    const minY = Math.min(...ys, mediaYActual);
+    const maxY = Math.max(...ys, mediaYActual);
 
     const spanX = Math.max(0.2, maxX - minX);
     const spanY = Math.max(0.2, maxY - minY);
 
-    const padX = spanX * 0.11;
-    const padY = spanY * 0.14;
-
-    minX = metaEjeX.unidad === 'estrato' ? Number(Math.max(1, minX - padX).toFixed(2)) : Math.max(0, Math.floor(minX - padX));
-    maxX = metaEjeX.unidad === 'estrato' ? Number(Math.min(4, maxX + padX).toFixed(2)) : Math.ceil(maxX + padX);
-    minY = metaEjeY.unidad === 'estrato' ? Number(Math.max(1, minY - padY).toFixed(2)) : Math.max(0, Math.floor(minY - padY));
-    maxY = metaEjeY.unidad === 'estrato' ? Number(Math.min(4, maxY + padY).toFixed(2)) : Math.ceil(maxY + padY);
+    const resX = calcularTicksLimpios(minX - spanX * 0.08, maxX + spanX * 0.08, metaEjeX.unidad);
+    const resY = calcularTicksLimpios(minY - spanY * 0.1, maxY + spanY * 0.1, metaEjeY.unidad);
 
     return {
-      dominioX: [minX, maxX] as [number, number],
-      dominioY: [minY, maxY] as [number, number]
+      dominioX: resX.dominio,
+      dominioY: resY.dominio,
+      ticksX: resX.ticks,
+      ticksY: resY.ticks
     };
   }, [filasPlanoVisibles, ejeXId, ejeYId, mediaXActual, mediaYActual, metaEjeX.unidad, metaEjeY.unidad]);
 
@@ -450,45 +494,47 @@ function LaboratorioContenido() {
       }
     };
 
-    if (carreraDestacadaCve) {
-      agregar(filasPlanoVisibles.find(f => f.cve_carrera === carreraDestacadaCve));
+    const claveFoco = carreraTocadaCve || carreraDestacadaCve;
+    if (claveFoco) {
+      agregar(filasPlanoVisibles.find(f => f.cve_carrera === claveFoco));
     }
     agregar(porY[0]);
     agregar(porX[0]);
     agregar(porY[porY.length - 1]);
     agregar(porX[porX.length - 1]);
-    agregar(porY[1]);
 
     const colocadas: { nx: number; ny: number }[] = [];
+    const maxEtiquetas = claveFoco ? 3 : 2;
 
     candidatosOrdenados.forEach(item => {
+      if (colocadas.length >= maxEtiquetas && item.cve_carrera !== claveFoco) return;
       const vx = Number(item[ejeXId] || 0);
       const vy = Number(item[ejeYId] || 0);
       const nx = (vx - dominioX[0]) / spanX;
       const ny = (vy - dominioY[0]) / spanY;
-      const esDestacada = item.cve_carrera === carreraDestacadaCve;
+      const esDestacada = item.cve_carrera === claveFoco;
 
-      const choca = !esDestacada && colocadas.some(prev => Math.abs(nx - prev.nx) < 0.18 && Math.abs(ny - prev.ny) < 0.15);
+      const choca = !esDestacada && colocadas.some(prev => Math.hypot(nx - prev.nx, ny - prev.ny) < 0.25);
       if (choca) return;
 
       colocadas.push({ nx, ny });
 
       let anchor: 'middle' | 'start' | 'end' = 'middle';
       let dx = 0;
-      let dy = -10;
+      let dy = -11;
 
-      if (nx < 0.17) {
+      if (nx < 0.19) {
         anchor = 'start';
         dx = 9;
         dy = 3;
-      } else if (nx > 0.83) {
+      } else if (nx > 0.81) {
         anchor = 'end';
         dx = -9;
         dy = 3;
       } else if (ny > 0.84) {
         anchor = 'middle';
         dx = 0;
-        dy = 16;
+        dy = 17;
       }
 
       const texto = item.nombre_carrera.length > 22
@@ -499,7 +545,13 @@ function LaboratorioContenido() {
     });
 
     return mapa;
-  }, [filasPlanoVisibles, ejeXId, ejeYId, dominioX, dominioY, carreraDestacadaCve]);
+  }, [filasPlanoVisibles, ejeXId, ejeYId, dominioX, dominioY, carreraDestacadaCve, carreraTocadaCve]);
+
+  const filaTocadaObj = useMemo(() => {
+    const targetCve = carreraTocadaCve || carreraDestacadaCve;
+    if (!targetCve) return null;
+    return filasPlanoVisibles.find(f => f.cve_carrera === targetCve) || null;
+  }, [filasPlanoVisibles, carreraTocadaCve, carreraDestacadaCve]);
 
   const radarCorrelacionesContraY = useMemo(() => {
     if (filasUniversoPlano.length < 4) return { positivas: [], negativas: [] };
@@ -755,7 +807,7 @@ function LaboratorioContenido() {
 
           <div className="bg-slate-800/85 border border-slate-700/80 ring-1 ring-white/5 rounded-2xl p-3 flex flex-col justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Fuerza Laboral (PEA Activa)
+              Personas en el mercado laboral
             </span>
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
               <strong className="text-lg font-black text-sky-400">
@@ -891,10 +943,10 @@ function LaboratorioContenido() {
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 pb-3 mb-3 border-b border-slate-100">
           <div className="flex items-baseline gap-2.5 flex-wrap">
             <h2 className="text-base md:text-lg font-black text-slate-900">
-              Matriz de Cruce Libre (Eje X vs. Eje Y)
+              Tendencia lineal y cuadrantes (Eje X vs. Eje Y)
             </h2>
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 inline-flex items-center gap-1">
-              · Regresión OLS y Cuadrantes
+              · Relación lineal y cuadrantes
               <MicroAyuda termino="ols" />
             </span>
           </div>
@@ -980,7 +1032,7 @@ function LaboratorioContenido() {
                 <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                   <div className="flex flex-wrap items-baseline gap-1.5 min-w-0">
                     <span className="text-[11px] font-black uppercase tracking-wider text-slate-300 inline-flex items-center gap-1">
-                      Pearson (r)
+                      Relación (r)
                       <MicroAyuda termino="pearson" tone="dark" />
                       :
                     </span>
@@ -990,7 +1042,7 @@ function LaboratorioContenido() {
                       {rFormateado}
                     </strong>
                     <span className="text-[11px] font-bold text-slate-300 inline-flex items-center gap-1">
-                      (R²={regresionOLS.r2Pct}%)
+                      (explica {regresionOLS.r2Pct}%)
                       <MicroAyuda termino="r2" tone="dark" />
                     </span>
                   </div>
@@ -1068,7 +1120,7 @@ function LaboratorioContenido() {
               </div>
             </div>
 
-            <div className="h-[315px] md:h-[340px] w-full min-w-0 overflow-hidden">
+            <div className="h-[315px] md:h-[340px] min-h-[315px] w-full min-w-0 overflow-hidden">
               {!loading && filasPlanoVisibles.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <ScatterChart margin={{ top: 18, right: 24, bottom: 18, left: 6 }}>
@@ -1078,6 +1130,7 @@ function LaboratorioContenido() {
                       dataKey={ejeXId}
                       name={metaEjeX.corto}
                       domain={dominioX}
+                      ticks={ticksX}
                       padding={{ left: 8, right: 12 }}
                       tickFormatter={(v) => formatearTickEje(Number(v), metaEjeX.unidad)}
                       tick={{ fill: '#475569', fontSize: 11, fontWeight: 700 }}
@@ -1089,13 +1142,14 @@ function LaboratorioContenido() {
                       dataKey={ejeYId}
                       name={metaEjeY.corto}
                       domain={dominioY}
+                      ticks={ticksY}
                       width={52}
                       tickFormatter={(v) => formatearTickEje(Number(v), metaEjeY.unidad)}
                       tick={{ fill: '#475569', fontSize: 11, fontWeight: 700 }}
                       tickLine={false}
                       axisLine={{ stroke: '#CBD5E1' }}
                     />
-                    <ZAxis type="number" dataKey="pea_activa" range={[55, 310]} name="PEA Activa" />
+                    <ZAxis type="number" dataKey="pea_activa" range={[55, 310]} name="Personas en el mercado laboral" />
 
                     {Number.isFinite(mediaXActual) && (
                       <ReferenceLine
@@ -1125,7 +1179,7 @@ function LaboratorioContenido() {
                             <div className="bg-slate-900/95 backdrop-blur-md text-white p-3.5 rounded-2xl border border-slate-700 shadow-2xl text-xs min-w-[235px]">
                               <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-700">
                                 <span className="font-mono text-[10px] text-slate-400">CVE: {d.cve_carrera}</span>
-                                <span className="font-black text-emerald-400">Score: {d.score_dataroi}/100 (Grado {sem.grado})</span>
+                                <span className="font-black text-emerald-400">Calif.: {d.score_dataroi}/100 (Grado {sem.grado})</span>
                               </div>
                               <p className="font-black text-sm text-white mb-2 leading-snug">{d.nombre_carrera}</p>
                               <div className="space-y-1">
@@ -1168,13 +1222,17 @@ function LaboratorioContenido() {
                         if (!Number.isFinite(cx) || !Number.isFinite(cy) || !payload) return <g />;
                         const sem = obtenerSemaforoScoreDataROI(payload.score_dataroi);
                         const etiq = mapaEtiquetasPlano.get(payload.cve_carrera);
-                        const esDestacada = payload.cve_carrera === carreraDestacadaCve;
+                        const claveFoco = carreraTocadaCve || carreraDestacadaCve;
+                        const esDestacada = payload.cve_carrera === claveFoco;
                         const radioBase = Math.max(4.5, Math.min(10.5, Math.sqrt(Number(size || 90) / Math.PI)));
                         const rDot = esDestacada ? Math.max(8, radioBase + 2) : radioBase;
-                        const atenuarOtros = Boolean(carreraDestacadaCve) && !esDestacada;
+                        const atenuarOtros = Boolean(claveFoco) && !esDestacada;
 
                         return (
-                          <g>
+                          <g
+                            className="cursor-pointer"
+                            onClick={() => setCarreraTocadaCve(prev => (prev === payload.cve_carrera ? null : payload.cve_carrera))}
+                          >
                             {esDestacada && (
                               <circle cx={cx} cy={cy} r={rDot + 5} fill="none" stroke="#2563EB" strokeWidth={2.5} opacity={0.85} />
                             )}
@@ -1212,11 +1270,56 @@ function LaboratorioContenido() {
                   </ScatterChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="h-full flex items-center justify-center text-xs text-slate-600 font-bold">
-                  {loading ? 'Cargando microdatos del laboratorio...' : 'Sin carreras en este cuadrante o filtro'}
+                <div className="h-full flex items-center justify-center text-xs text-slate-600 font-bold animate-pulse bg-slate-50 rounded-xl">
+                  {loading ? 'Cargando datos del laboratorio...' : 'Sin carreras en este cuadrante o filtro'}
                 </div>
               )}
             </div>
+
+            {filaTocadaObj && (
+              <div className="mt-2 p-3 rounded-xl bg-blue-50/80 border border-blue-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-white text-slate-700 border border-slate-200">
+                      {filaTocadaObj.cve_carrera}
+                    </span>
+                    <strong className="font-black text-slate-900">{filaTocadaObj.nombre_carrera}</strong>
+                    <span className="text-[11px] font-black text-blue-800">
+                      Calificación: {filaTocadaObj.score_dataroi}/100
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-700">
+                    <span>
+                      {metaEjeX.corto}: <strong className="text-slate-950">{formatearValorVariable(filaTocadaObj[ejeXId], metaEjeX.unidad)}</strong>{' '}
+                      <span className="text-slate-600">({formatearDiferencialMedia(Number(filaTocadaObj[ejeXId] || 0) - mediaXActual, metaEjeX.unidad)} vs. media)</span>
+                    </span>
+                    <span>
+                      {metaEjeY.corto}: <strong className="text-slate-950">{formatearValorVariable(filaTocadaObj[ejeYId], metaEjeY.unidad)}</strong>{' '}
+                      <span className="text-slate-600">({formatearDiferencialMedia(Number(filaTocadaObj[ejeYId] || 0) - mediaYActual, metaEjeY.unidad)} vs. media)</span>
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Link
+                    href={`/carrera/${filaTocadaObj.cve_carrera}?region=${regionActiva}&genero=${queryGeneroParam}`}
+                    className="px-3 py-1.5 min-h-[32px] rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs inline-flex items-center gap-1"
+                  >
+                    Abrir ficha completa <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label="Cerrar tarjeta de carrera"
+                    onClick={() => {
+                      setCarreraTocadaCve(null);
+                      setCarreraDestacadaCve('');
+                    }}
+                    className="p-1.5 min-h-[32px] min-w-[32px] rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="mt-1.5 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
               <div className="flex flex-wrap items-center gap-3">
@@ -1230,12 +1333,12 @@ function LaboratorioContenido() {
                   <span className="w-2.5 h-2.5 rounded-full bg-rose-600" /> Grado C
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-3 h-3 rounded-full border-2 border-slate-500 inline-block" /> Tamaño = PEA Activa
+                  <span className="w-3 h-3 rounded-full border-2 border-slate-500 inline-block" /> Tamaño = Personas en el mercado laboral
                 </span>
               </div>
               <span className="font-semibold text-slate-700">
                 <span className="inline-block w-4 border-t-2 border-dashed border-slate-900 align-middle mr-1" />
-                Línea OLS · Ejes: {metaEjeX.corto} (X) vs {metaEjeY.corto} (Y)
+                Línea de tendencia · Ejes: {metaEjeX.corto} (X) vs {metaEjeY.corto} (Y)
               </span>
             </div>
 
@@ -1244,7 +1347,7 @@ function LaboratorioContenido() {
             </p>
           </div>
 
-          <div className="lg:col-span-4 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col justify-between">
+          <div className="lg:col-span-4 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col justify-between min-h-[280px]">
             <div>
               <div className="flex items-center justify-between gap-1 mb-1">
                 <span className="text-[11px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1">
@@ -1404,10 +1507,10 @@ function LaboratorioContenido() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5 text-xs min-h-[96px]">
           <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
-              Percentil 10 (P10 · Piso)
+              10% más bajo (P10)
             </span>
             <strong className="text-base font-black text-slate-800 mt-0.5 block">
               {formatearValorVariable(estadisticosTabla.p10, metaVarRanking.unidad)}
@@ -1432,12 +1535,12 @@ function LaboratorioContenido() {
             <strong className="text-base font-black text-blue-700 mt-0.5 block">
               {formatearValorVariable(mediaVariables[varRankingId] ?? 0, metaVarRanking.unidad)}
             </strong>
-            <span className="text-[11px] text-blue-700">Ponderada por volumen PEA</span>
+            <span className="text-[11px] text-blue-700">Ponderada por volumen laboral</span>
           </div>
 
           <div className="bg-emerald-50/60 p-3 rounded-2xl border border-emerald-200/80">
             <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">
-              Percentil 90 (P90 · Élite)
+              10% más alto (P90)
             </span>
             <strong className="text-base font-black text-emerald-700 mt-0.5 block">
               {formatearValorVariable(estadisticosTabla.p90, metaVarRanking.unidad)}
@@ -1469,7 +1572,7 @@ function LaboratorioContenido() {
                 </th>
                 <th className="py-3 px-3.5 font-black text-right">{colSecundaria1.label}</th>
                 <th className="py-3 px-3.5 font-black text-right">{colSecundaria2.label}</th>
-                <th className="py-3 px-3.5 font-black text-center">Score DataROI</th>
+                <th className="py-3 px-3.5 font-black text-center">Calificación DataROI</th>
                 <th className="py-3 px-3.5 font-black text-right">Acciones</th>
               </tr>
             </thead>
@@ -1575,7 +1678,7 @@ function LaboratorioContenido() {
                                 : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-600 cursor-pointer'
                           }`}
                         >
-                          {enComparador ? `Versus #${idxVersus + 1}` : '+ Comparar'}
+                          {enComparador ? `${slotEstilo?.simbolo || '●'} Versus #${idxVersus + 1}` : '+ Comparar'}
                         </button>
                         <Link
                           href={`/carrera/${f.cve_carrera}?region=${regionActiva}&genero=${queryGeneroParam}`}
@@ -1617,8 +1720,8 @@ function LaboratorioContenido() {
       </div>
 
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica v1.1.3 ({metaPipeline.etiqueta_corte}):</strong>{' '}
-        Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: {ventanas.cierreTexto}. <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Trabajo desde casa (ENOE)</strong> mide labor observada en domicilio. <strong>Admisión, Titulación y Matrícula Pública</strong> provienen de ANUIES. El índice de <strong>Riesgo frente a IA en México</strong> y el <strong>Índice de Carga Oculta (2026)</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
+        <strong className="text-slate-700 font-extrabold">Nota metodológica {metaPipeline.version || DATAROI_VERSION_ACTUAL} ({metaPipeline.etiqueta_corte}):</strong>{' '}
+        Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: {ventanas.cierreTexto}. <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Trabajo desde casa</strong> mide labor observada en domicilio. <strong>Admisión, Titulación y Matrícula Pública</strong> provienen de ANUIES. El índice de <strong>Riesgo frente a IA en México</strong> y el <strong>Índice de Carga Oculta (2026)</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
       </footer>
 
     </div>

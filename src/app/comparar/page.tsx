@@ -7,14 +7,14 @@ import { Loader2 } from 'lucide-react';
 export const metadata: Metadata = {
   title: 'Comparar Carreras Cara a Cara',
   description:
-    'Compara hasta 3 carreras universitarias lado a lado con los 6 pilares DataROI, salarios en pesos constantes, ROI pública y brechas de empleabilidad.',
+    'Compara hasta 3 licenciaturas en México lado a lado: salarios reales, retorno de inversión, formalidad INEGI, costos ocultos y riesgo ante IA.',
   alternates: {
     canonical: '/comparar'
   },
   openGraph: {
     title: 'Comparar Carreras Cara a Cara | DataROI México',
     description:
-      'Compara hasta 3 licenciaturas en México lado a lado con los 6 pilares DataROI, salarios constantes, ROI pública y formalidad INEGI.',
+      'Compara hasta 3 licenciaturas en México lado a lado: salarios reales, retorno de inversión y formalidad INEGI.',
     url: '/comparar',
     type: 'website',
     locale: 'es_MX',
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Comparar Carreras Cara a Cara | DataROI México',
     description:
-      'Comparador de licenciaturas en México por salario, retorno de inversión y empleabilidad.',
+      'Comparador de licenciaturas en México por salario real, retorno de inversión y empleabilidad.',
     images: ['/opengraph-image']
   }
 };

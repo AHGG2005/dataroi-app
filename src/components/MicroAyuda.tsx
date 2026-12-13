@@ -9,28 +9,36 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'Gasto único estimado en herramientas técnicas propias de la carrera (cómputo, instrumental, software o licencias).'
   },
   pea: {
-    titulo: 'PEA Activa',
-    texto: 'Población Económicamente Activa de la carrera: profesionistas que trabajan o buscan empleo activamente en la ENOE.'
+    titulo: 'Personas en el mercado laboral',
+    texto: 'Profesionistas de esta carrera que ya tienen trabajo o están buscando uno, según la encuesta de empleo del INEGI.'
   },
   saturacion: {
     titulo: 'Saturación ANUIES',
     texto: 'Compara cuántos nuevos egresados salen cada año (ANUIES) frente a los puestos disponibles. Arriba de 100% hay más egresados que vacantes.'
   },
   pearson: {
-    titulo: 'Correlación de Pearson (r)',
-    texto: 'Mide de -1 a +1 la fuerza y dirección lineal con la que dos indicadores varían juntos entre promedios de carreras.'
+    titulo: 'Relación entre dos variables (r)',
+    texto: 'Va de -1 a +1. Cerca de +1 indica que cuando sube una variable suele subir la otra; cerca de -1, que van en sentidos opuestos; cerca de 0, que no van juntas.'
   },
   ols: {
-    titulo: 'Regresión OLS',
-    texto: 'Recta de tendencia lineal que estima cuánto cambia el eje Y en promedio por cada paso del eje X.'
+    titulo: 'Tendencia promedio (regresión lineal)',
+    texto: 'Línea que resume cuánto sube o baja el indicador vertical en promedio por cada cambio en el indicador horizontal.'
   },
   r2: {
-    titulo: 'Coeficiente R² (%)',
-    texto: 'Porcentaje de la variación observada entre carreras en el eje Y que se relaciona linealmente con la variable del eje X.'
+    titulo: 'Qué tanto explica la tendencia (R²)',
+    texto: 'Porcentaje de las diferencias entre carreras que coincide con la línea de tendencia. Entre más alto, más consistente es el patrón.'
   },
   mincer: {
     titulo: 'Costo de oportunidad',
     texto: 'Incluye colegiaturas, gastos operativos e ingresos de preparatoria que dejas de percibir mientras cursas la licenciatura.'
+  },
+  vpn: {
+    titulo: 'Valor presente neto (VPN a 30 años)',
+    texto: 'Suma hoy cuánto dinero extra te deja la carrera en 30 años de trabajo frente a solo estudiar preparatoria, ya descontando colegiaturas, gastos y el valor del dinero en el tiempo.'
+  },
+  tir: {
+    titulo: 'Rendimiento anual de estudiar (TIR)',
+    texto: 'Ganancia anual aproximada de tu inversión universitaria medida como porcentaje. Si supera la tasa de referencia (como CETES), financieramente conviene.'
   },
   empleo_estable: {
     titulo: 'Empleo Estable con Prestaciones',
@@ -38,7 +46,11 @@ export const GLOSARIO_MICRO_AYUDA = {
   },
   formalidad: {
     titulo: 'Formalidad Oficial INEGI',
-    texto: 'Tasa oficial de formalidad laboral del INEGI que incluye a personas con prestaciones patronales y a independientes registrados en la actividad económica.'
+    texto: 'Porcentaje de profesionistas en empleo formal según el INEGI: incluye a quienes tienen prestaciones de ley y a quienes trabajan por su cuenta registrados ante el fisco.'
+  },
+  informalidad: {
+    titulo: 'Informalidad laboral INEGI',
+    texto: 'Porcentaje de personas ocupadas que ejercen sin seguridad social ni registro fiscal formal en su actividad principal.'
   },
   canasta_basica: {
     titulo: 'Canastas Básicas Urbanas (INEGI)',

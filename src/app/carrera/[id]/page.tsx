@@ -122,9 +122,10 @@ export async function generateMetadata({
   });
 
   const primaTxt = ind.primaPrepaPct >= 0 ? `+${ind.primaPrepaPct}%` : `${ind.primaPrepaPct}%`;
-  const titleBase = `${nombreEjecutivo} (${cvePad}) | Salario, ROI y Empleabilidad`;
+  const titleRaw = `${nombreEjecutivo}: Salario y ROI`;
+  const titleBase = titleRaw.length <= 42 ? titleRaw : `${nombreEjecutivo.slice(0, 25).trim()}…: Salario y ROI`;
   const titleOg = `${titleBase} | DataROI México`;
-  const description = `Salario promedio ${fmtMoneda(sueldoMensual)} MXN/mes (${primaTxt} vs. Prepa), Calificación DataROI ${evalScore.scoreEntero}/100, empleabilidad y retorno de inversión (${payload.metaPipeline.etiqueta_corte}) con microdatos ENOE INEGI y ANUIES.`;
+  const description = `Sueldo promedio ${fmtMoneda(sueldoMensual)} MXN/mes (${primaTxt} vs. Prepa), calificación ${evalScore.scoreEntero}/100 y retorno (${payload.metaPipeline.etiqueta_corte}) con datos INEGI y ANUIES.`;
 
   return {
     title: titleBase,
