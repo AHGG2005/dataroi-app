@@ -450,8 +450,15 @@ function sanitizarPerfilEdadAnuies(rows: any[], offsetFila = 0): Record<string, 
     }
     if (!cve_carrera || cve_carrera === '000000' || cve_carrera === '999999') return;
 
+    const p25 = raw.sueldo_p25_mensual !== undefined ? decimalNullable(raw.sueldo_p25_mensual, 2) : undefined;
+    const p50 = raw.sueldo_p50_mediana !== undefined ? decimalNullable(raw.sueldo_p50_mediana, 2) : undefined;
+    const p75 = raw.sueldo_p75_mensual !== undefined ? decimalNullable(raw.sueldo_p75_mensual, 2) : undefined;
+    if (p25 != null && p50 != null && p75 != null && (p25 > p50 || p50 > p75)) {
+      throw new Error(`perfil_edad_anuies fila ${numFila}: cuartiles inconsistentes (${p25} <= ${p50} <= ${p75}) para CVE ${cve_carrera}.`);
+    }
+
     const key = `${cve_carrera}|${region}|${sexo}`;
-    mapaDedup.set(key, {
+    const objEdad: Record<string, any> = {
       cve_carrera,
       region,
       sexo,
@@ -471,7 +478,12 @@ function sanitizarPerfilEdadAnuies(rows: any[], offsetFila = 0): Record<string, 
       tasa_titulacion_pct: decimalNullable(raw.tasa_titulacion_pct, 1),
       pct_matricula_publica: decimalNullable(raw.pct_matricula_publica, 1),
       updated_at: new Date().toISOString()
-    });
+    };
+    if (p25 !== undefined) objEdad.sueldo_p25_mensual = p25;
+    if (p50 !== undefined) objEdad.sueldo_p50_mediana = p50;
+    if (p75 !== undefined) objEdad.sueldo_p75_mensual = p75;
+
+    mapaDedup.set(key, objEdad);
   });
 
   return Array.from(mapaDedup.values());
@@ -539,7 +551,9 @@ function revalidarTodasLasRutas() {
   revalidatePath('/', 'layout');
   revalidatePath('/');
   revalidatePath('/descubrir');
+  revalidatePath('/comparar');
   revalidatePath('/laboratorio');
+  revalidatePath('/metodologia');
   revalidatePath('/carrera/[id]', 'page');
 }
 

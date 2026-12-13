@@ -1719,9 +1719,14 @@ function LaboratorioContenido() {
         )}
       </div>
 
-      <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica {metaPipeline.version || DATAROI_VERSION_ACTUAL} ({metaPipeline.etiqueta_corte}):</strong>{' '}
-        Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: {ventanas.cierreTexto}. <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Trabajo desde casa</strong> mide labor observada en domicilio. <strong>Admisión, Titulación y Matrícula Pública</strong> provienen de ANUIES. El índice de <strong>Riesgo frente a IA en México</strong> y el <strong>Índice de Carga Oculta (2026)</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
+      <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <strong className="text-slate-700 font-extrabold">Nota metodológica {metaPipeline.version || DATAROI_VERSION_ACTUAL} ({metaPipeline.etiqueta_corte}):</strong>{' '}
+          Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: {ventanas.cierreTexto}. <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Trabajo desde casa</strong> mide labor observada en domicilio. <strong>Admisión, Titulación y Matrícula Pública</strong> provienen de ANUIES. El índice de <strong>Riesgo frente a IA en México</strong> y el <strong>Índice de Carga Oculta (2026)</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
+        </div>
+        <Link href="/metodologia" className="shrink-0 font-black text-blue-700 hover:text-blue-900 hover:underline whitespace-nowrap">
+          Leer metodología completa
+        </Link>
       </footer>
 
     </div>

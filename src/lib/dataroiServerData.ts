@@ -3,6 +3,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   REGIONES_ORDEN,
   PREPA_FALLBACK_EMERGENCIA,
+  DATAROI_VERSION_ACTUAL,
+  obtenerSemestresDefault,
   type CodigoGenero,
   type RegionClave,
   type DimCarreraRow,
@@ -816,7 +818,7 @@ export async function getDirectorioNacionalCacheado(): Promise<{
     cierreTexto: ventanas.cierreTexto,
     etiquetaCorte: metaPipeline.etiqueta_corte,
     etiquetaPesosBase: metaPipeline.etiqueta_pesos_base,
-    versionMetodologica: metaPipeline.version || 'v1.1.3'
+    versionMetodologica: metaPipeline.version || DATAROI_VERSION_ACTUAL
   };
 }
 
@@ -1006,7 +1008,7 @@ export async function getDescubridorDatosCacheado(): Promise<{
       cve_carrera: cve,
       nombre_carrera: c.nombre_ejecutivo || formatearNombreCarreraEjecutivo(cve, c.nombre_carrera),
       nombre_oficial_inegi: c.nombre_carrera,
-      semestres_default: c.semestres_default ?? (cve === '091100' ? 12 : 9),
+      semestres_default: obtenerSemestresDefault(cve, c.semestres_default),
       capex_mxn: c.capex_mxn ?? null,
       costo_operativo_estandar_mxn: mapaCostoOperativoEstandar.get(cve) ?? null,
       tendencia_salarial: tendenciaNac.etiqueta,

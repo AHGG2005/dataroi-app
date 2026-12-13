@@ -31,6 +31,7 @@ import {
   FlaskConical,
   LayoutGrid,
   UploadCloud,
+  BookOpen,
   X,
   ArrowRight,
   Trash2,
@@ -288,6 +289,7 @@ function NavbarContenido() {
   const esDescubridor = pathname.startsWith('/descubrir');
   const esComparar = pathname.startsWith('/comparar');
   const esLaboratorio = pathname.startsWith('/laboratorio');
+  const esMetodologia = pathname.startsWith('/metodologia');
   const esActualizar = pathname.startsWith('/actualizar');
   const mostrarAdmin = MOSTRAR_NAV_ADMIN || esActualizar;
 
@@ -367,6 +369,17 @@ function NavbarContenido() {
           >
             <FlaskConical className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
             <span>Laboratorio</span>
+          </Link>
+          <Link
+            href="/metodologia"
+            className={`hidden xl:inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+              esMetodologia
+                ? 'bg-white text-slate-950 shadow-xs'
+                : 'hover:text-slate-950 hover:bg-white/60'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+            <span>Metodología</span>
           </Link>
           {mostrarAdmin && (
             <Link

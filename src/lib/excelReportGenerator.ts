@@ -31,29 +31,48 @@ export interface HojaExcelConfig {
 // 0. DICCIONARIO DE NOMBRES EJECUTIVOS (EVITA TÍTULOS BUROCRÁTICOS DE 6 LÍNEAS)
 // ============================================================================
 export const NOMBRES_EJECUTIVOS_CARRERAS: Record<string, string> = {
-  '061000': 'Innovación en TIC y Sistemas Digitales',
-  '042000': 'Administración y Gestión (Multidisciplinaria)',
+  '011000': 'Ciencias de la Educación (Multidisciplinaria)',
   '012000': 'Formación Docente (Multidisciplinaria)',
-  '071300': 'Ingeniería Electrónica y Automatización',
-  '042400': 'Administración en Ingeniería y Construcción',
   '012100': 'Docencia en Educación Preescolar',
-  '012300': 'Docencia en Educación Secundaria',
   '012200': 'Docencia en Educación Primaria',
-  '021400': 'Producción y Tecnologías Audiovisuales',
-  '071100': 'Ingeniería Mecánica y Metalmecánica',
-  '071600': 'Ingeniería y Tecnología Ambiental',
-  '072400': 'Ingeniería en Minería y Metalurgia',
-  '081100': 'Ingeniería Agronómica y Zootecnia',
-  '042200': 'Administración Turística y Restaurantera',
-  '071500': 'Ing. Automotriz, Naval y Aeronáutica',
-  '021500': 'Diseño Gráfico y Comunicación Editorial',
-  '012702': 'Docencia en Educación Especial',
-  '021600': 'Diseño Industrial, de Moda e Interiores',
+  '012300': 'Docencia en Educación Secundaria',
+  '012600': 'Docencia en Asignaturas Específicas',
   '012601': 'Docencia en Cultura Física',
-  '093100': 'Odontología y Estomatología General',
+  '012702': 'Docencia en Educación Especial',
+  '021000': 'Artes (Multidisciplinaria)',
+  '021400': 'Producción y Tecnologías Audiovisuales',
+  '021500': 'Diseño Gráfico y Comunicación Editorial',
+  '021600': 'Diseño Industrial, de Moda e Interiores',
+  '022000': 'Humanidades (Multidisciplinaria)',
   '022200': 'Idiomas Extranjeros y Traducción',
+  '031000': 'Ciencias Sociales (Multidisciplinaria)',
+  '041000': 'Negocios y Contabilidad (Multidisciplinaria)',
+  '042000': 'Administración y Gestión (Multidisciplinaria)',
+  '042200': 'Administración Turística y Restaurantera',
+  '042400': 'Administración en Ingeniería y Construcción',
+  '042500': 'Admin. en Educación, Salud, Deporte y Artes',
+  '051000': 'Ciencias Biológicas y Ambientales (Multi.)',
+  '052000': 'Ciencias Físicas, Químicas y Tierra (Multi.)',
+  '061000': 'Innovación en TIC y Sistemas Digitales',
+  '062000': 'Implementación de TIC (Multidisciplinaria)',
+  '062300': 'Soporte y Mantenimiento en TIC',
+  '071000': 'Ing. Mecánica, Eléctrica y Química (Multi.)',
+  '071100': 'Ingeniería Mecánica y Metalmecánica',
+  '071300': 'Ingeniería Electrónica y Automatización',
+  '071500': 'Ing. Automotriz, Naval y Aeronáutica',
+  '071600': 'Ingeniería y Tecnología Ambiental',
+  '072000': 'Manufacturas y Procesos (Multidisciplinaria)',
+  '072300': 'Industrias de Cerámica, Madera y Plástico',
+  '072400': 'Ingeniería en Minería y Metalurgia',
+  '073200': 'Ingeniería Civil y Construcción',
+  '081000': 'Agronomía, Silvicultura y Pesca (Multi.)',
+  '081100': 'Ingeniería Agronómica y Zootecnia',
   '092100': 'Enfermería y Obstetricia',
-  '073200': 'Ingeniería Civil y Construcción'
+  '093100': 'Odontología y Estomatología General',
+  '093207': 'Otras Especialidades en Odontología',
+  '094000': 'Terapia y Rehabilitación (Multidisciplinaria)',
+  '095000': 'Disciplinas Auxiliares de la Salud (Multi.)',
+  '101000': 'Servicios Personales y Deportes (Multi.)'
 };
 
 export function formatearNombreCarreraEjecutivo(cve: string, nombreOficial: string): string {
@@ -222,8 +241,8 @@ export function calcularScoreDataROIUniversal(p: ParametrosScoreDataROI): Result
   const subSat = clamp(155 - p.Saturacion_ANUIES_Pct * 0.65, 10, 98);
   const pEmpleo = Math.round(subDesemp * 0.55 + subSat * 0.45);
 
-  // 3. Empleo Estable con Prestaciones (20%): Índice compuesto de contrato escrito y AFORE sin pluriempleo
-  const pCalidad = Math.round(clamp((p.Empleo_Calidad_OIT_Pct / 72.0) * 100, 20, 98));
+  // 3. Empleo Estable con Prestaciones (20%): Índice compuesto de contrato escrito y AFORE sobre asalariados (pos_ocu == 1)
+  const pCalidad = Math.round(clamp((p.Empleo_Calidad_OIT_Pct / 85.0) * 100, 20, 98));
 
   // 4. Apertura y Meritocracia (15%): Índice Chetty/CEEY (bajo nepotismo + inclusión socioeconómica)
   const pMerito = Math.round(clamp((p.Meritocracia_Pct / 76.0) * 100, 20, 98));

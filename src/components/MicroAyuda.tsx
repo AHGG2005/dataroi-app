@@ -42,7 +42,11 @@ export const GLOSARIO_MICRO_AYUDA = {
   },
   empleo_estable: {
     titulo: 'Empleo Estable con Prestaciones',
-    texto: 'Porcentaje de profesionistas con contrato escrito, fondo de retiro AFORE y un solo empleo principal sin pluriempleo forzado.'
+    texto: 'Porcentaje entre trabajadores asalariados que cuentan con contrato escrito, fondo de retiro AFORE y un solo empleo principal sin pluriempleo forzado.'
+  },
+  mediana_cuartiles: {
+    titulo: 'Mediana (P50) y rango medio (P25–P75)',
+    texto: 'La mediana es el sueldo justo a la mitad de quienes trabajan en esta carrera. Suele ser menor que el promedio cuando unos pocos ingresos muy altos, como en Derecho o Medicina, jalan el promedio hacia arriba. El rango P25–P75 muestra lo que gana la mitad central.'
   },
   formalidad: {
     titulo: 'Formalidad Oficial INEGI',
@@ -70,7 +74,7 @@ export const GLOSARIO_MICRO_AYUDA = {
   },
   sgmm: {
     titulo: 'Seguro Médico Privado (SGMM)',
-    texto: 'Seguro de Gastos Médicos Mayores otorgado como prestación adicional por el empleador (porcentaje sobre ocupados).'
+    texto: 'Seguro de Gastos Médicos Mayores otorgado como prestación adicional por el empleador (porcentaje sobre trabajadores asalariados).'
   },
   desarraigo: {
     titulo: 'Migración Forzada (Desarraigo)',

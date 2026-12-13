@@ -377,7 +377,6 @@ export interface ReporteCarreraPDFPayload {
   diffCalidadVsPrepa?: number | null;
   informalidadPrepa?: number | null;
   desempleoPrepa?: number | null;
-  countCalidad: number;
   saturacionPct: number;
   diagSatTexto: string;
   peaTotal: number;
@@ -386,10 +385,12 @@ export interface ReporteCarreraPDFPayload {
   ocupadosCount: number;
   tasaFormalidadPct: number;
   tasaFormalidadContractualPct?: number | null;
-  tasaFormalBasicoPct: number;
   tasaInformalidadPct: number;
-  countFormalBasico: number;
+  countFormalidadTotal?: number;
   countInformal: number;
+  sueldoP50Mediana?: number | null;
+  sueldoP25Mensual?: number | null;
+  sueldoP75Mensual?: number | null;
   canastasBasicas?: number | null;
   sueldoJoven22_29?: number | null;
   tasaAdmisionAnuies?: number | null;
@@ -507,10 +508,11 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   p1.text(`${fmtMoney(d.sueldoActivo)} / mes`, 34, 98, 15, true, C_DARK);
   p1.text(`Prima vs. Prepa (${fmtMoney(d.sueldoPrepa)}): ${d.premioVsPrepaPct >= 0 ? `+${d.premioVsPrepaPct}%` : `${d.premioVsPrepaPct}%`}`, 34, 119, 7.8, true, d.premioVsPrepaPct >= 0 ? C_EMERALD : C_ROSE);
   const kpi1Sub = [
+    d.sueldoP50Mediana != null ? `Mediana: $${(d.sueldoP50Mediana / 1000).toFixed(1)}k` : null,
     d.canastasBasicas != null ? `${d.canastasBasicas} Canastas` : `Bono ${d.bonoAnual >= 0 ? '+' : ''}${fmtMoney(d.bonoAnual)}/a`,
-    d.sueldoJoven22_29 != null ? `Joven 22-29: ${fmtMoney(d.sueldoJoven22_29)}` : null
+    d.sueldoJoven22_29 != null ? `Joven: $${(d.sueldoJoven22_29 / 1000).toFixed(1)}k` : null
   ].filter(Boolean).join(' | ');
-  p1.text(kpi1Sub, 34, 131, 7.1, false, C_SLATE);
+  p1.text(kpi1Sub, 34, 131, 6.7, false, C_SLATE);
 
   const xK2 = 24 + (kpiW + kpiGap);
   p1.roundedRect(xK2, 76, kpiW, 68, 8, C_WHITE, C_BORDER);
@@ -526,10 +528,10 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
       d.diffCalidadVsPrepa >= 0 ? C_EMERALD : C_ROSE
     );
     p1.text(
-      `vs. Media Lic.: ${d.diffCalidadVsMediaLic >= 0 ? `+${d.diffCalidadVsMediaLic}` : d.diffCalidadVsMediaLic} pts · ${d.countCalidad.toLocaleString('es-MX')} ocup.`,
+      `vs. Media Lic.: ${d.diffCalidadVsMediaLic >= 0 ? `+${d.diffCalidadVsMediaLic}` : d.diffCalidadVsMediaLic} pts · En asalariados`,
       xK2 + 10,
       131,
-      7.1,
+      7.0,
       false,
       C_SLATE
     );
@@ -542,7 +544,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
       true,
       d.diffCalidadVsMediaLic >= 0 ? C_EMERALD : C_AMBER
     );
-    p1.text(`Ocupados plenos: ${d.countCalidad.toLocaleString('es-MX')} profesionistas`, xK2 + 10, 131, 7.4, false, C_SLATE);
+    p1.text('Medido entre trabajadores asalariados', xK2 + 10, 131, 7.2, false, C_SLATE);
   }
 
   const xK3 = 24 + (kpiW + kpiGap) * 2;
@@ -805,30 +807,28 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   const xBarOIT = 446;
   const wBarOIT = 360;
   p2.roundedRect(xBarOIT, 85, wBarOIT, 10, 4, C_SLATE_LIGHT, C_BORDER, 0.5);
-  const wCal = (wBarOIT * d.tasaEmpleoCalidadPct) / 100;
-  const wBas = (wBarOIT * d.tasaFormalBasicoPct) / 100;
-  const wInf = Math.max(0, wBarOIT - wCal - wBas);
+  const wForm = (wBarOIT * d.tasaFormalidadPct) / 100;
+  const wInf = Math.max(0, wBarOIT - wForm);
 
-  p2.roundedRect(xBarOIT + 1, 86, Math.max(4, wCal - 2), 8, 3.5, C_BLUE);
-  if (wBas > 2) {
-    p2.rect(xBarOIT + wCal, 86, Math.max(2, wBas - 1), 8, C_SKY);
-  }
+  p2.roundedRect(xBarOIT + 1, 86, Math.max(4, wForm - 2), 8, 3.5, C_SKY);
   if (wInf > 2) {
-    p2.roundedRect(xBarOIT + wCal + wBas, 86, Math.max(4, wInf - 1), 8, 3.5, [0.58, 0.64, 0.72]);
+    p2.roundedRect(xBarOIT + wForm, 86, Math.max(4, wInf - 1), 8, 3.5, [0.58, 0.64, 0.72]);
   }
 
+  const countFormalPdf = d.countFormalidadTotal ?? Math.round(d.ocupadosCount * (d.tasaFormalidadPct / 100));
+  const countInfPdf = Math.max(0, d.ocupadosCount - countFormalPdf);
   const miniW = 116;
   [
-    { label: 'Empleo Estable y Prest.', pct: `${d.tasaEmpleoCalidadPct}%`, count: `${d.countCalidad.toLocaleString('es-MX')} ocup.`, col: C_BLUE },
-    { label: 'Formal Básico / Indep.', pct: `${d.tasaFormalBasicoPct}%`, count: `${d.countFormalBasico.toLocaleString('es-MX')} ocup.`, col: C_SKY },
-    { label: 'Informalidad laboral', pct: `${d.tasaInformalidadPct}%`, count: `${d.countInformal.toLocaleString('es-MX')} ocup.`, col: C_SLATE }
+    { label: 'Formalidad INEGI', pct: `${d.tasaFormalidadPct}%`, sub: `${countFormalPdf.toLocaleString('es-MX')} ocup.`, col: C_SKY, colorVal: C_DARK },
+    { label: 'Informalidad laboral', pct: `${d.tasaInformalidadPct}%`, sub: `${countInfPdf.toLocaleString('es-MX')} ocup.`, col: C_SLATE, colorVal: C_DARK },
+    { label: 'Empleo Estable', pct: `${d.tasaEmpleoCalidadPct}%`, sub: 'Entre asalariados', col: C_BLUE, colorVal: C_BLUE }
   ].forEach((m, idx) => {
     const mx = 446 + idx * 122;
     p2.roundedRect(mx, 98, miniW, 27, 5, C_BG, C_BORDER, 0.5);
     p2.circle(mx + 8, 104.5, 2.3, m.col);
     p2.text(m.label, mx + 14, 101, 6.5, true, C_DARK);
-    p2.text(m.pct, mx + 8, 111.5, 8.8, true, idx === 0 ? C_BLUE : C_DARK);
-    p2.text(m.count, mx + 110, 113.5, 6.2, false, C_SLATE, 'right');
+    p2.text(m.pct, mx + 8, 111.5, 8.8, true, m.colorVal);
+    p2.text(m.sub, mx + 110, 113.5, 6.0, false, C_SLATE, 'right');
   });
 
   const tieneContrastePrepaPdf = d.calidadOitPrepa != null || d.desempleoPrepa != null;
@@ -1670,7 +1670,7 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
     {
       label: 'Empleo Estable con Prestaciones',
       vals: v.carreras.map(c => Math.round(c.tasaCalidadOIT)),
-      fmt: (n: number) => `${n}% de ocupados`,
+      fmt: (n: number) => `${n}% (asalariados)`,
       mejorAlto: true,
       invalido: Infinity
     },

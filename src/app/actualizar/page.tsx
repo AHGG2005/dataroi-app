@@ -292,7 +292,8 @@ export default function ActualizarDatosPage() {
       resumen = `${rows.length.toLocaleString('es-MX')} claves CMPE del catálogo`;
     } else if (tipo === 'perfil_edad') {
       const carreras = new Set(rows.map(r => String(r.cve_carrera || '').padStart(6, '0'))).size;
-      resumen = `${rows.length.toLocaleString('es-MX')} celdas edad/ANUIES · ${carreras} carreras`;
+      const conCuartiles = headers.includes('sueldo_p50_mediana');
+      resumen = `${rows.length.toLocaleString('es-MX')} celdas edad/ANUIES · ${carreras} carreras${conCuartiles ? ' · Con mediana P50 y P25–P75' : ''}`;
     } else if (tipo === 'costos_ocultos') {
       const carreras = new Set(rows.map(r => String(r.cve_carrera || '').padStart(6, '0'))).size;
       resumen = `${carreras} carreras con costos ocultos y riesgo frente a IA`;

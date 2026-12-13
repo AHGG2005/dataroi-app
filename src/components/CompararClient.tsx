@@ -36,6 +36,7 @@ import {
   clasificarTendenciaRealDinamica,
   calcularIndicadoresSatelite,
   obtenerCapExDinamico,
+  obtenerSemestresDefault,
   calcularCostoOcultoROI,
   calcularAniosRetornoDinamico,
   esCeldaSateliteValida,
@@ -543,7 +544,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         sueldoPrepa: prepaSalario,
         cve,
         escenario: 'publica',
-        semestres: info?.semestres_default,
+        semestres: obtenerSemestresDefault(cve, info?.semestres_default),
         capexMxn: info?.capex_mxn,
         costoOperativoMxn: costoEquipo,
         costosRoi: resumen.metaPipeline.costos_roi
@@ -553,7 +554,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         sueldoPrepa: prepaSalario,
         cve,
         escenario: 'privada_media',
-        semestres: info?.semestres_default,
+        semestres: obtenerSemestresDefault(cve, info?.semestres_default),
         capexMxn: info?.capex_mxn,
         costoOperativoMxn: costoEquipo,
         costosRoi: resumen.metaPipeline.costos_roi
@@ -1761,7 +1762,12 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
           <p className="font-semibold">
             DataROI México {resumen.metaPipeline.version || DATAROI_VERSION_ACTUAL} · {ventanas.cierreTexto} · Corte {resumen.metaPipeline.etiqueta_corte} · {resumen.metaPipeline.etiqueta_pesos_base}
           </p>
-          <p>Fuentes oficiales: Microdatos ENOE INEGI y Anuario Estadístico ANUIES.</p>
+          <p>
+            Fuentes oficiales: Microdatos ENOE INEGI y Anuario Estadístico ANUIES.{' '}
+            <Link href="/metodologia" className="font-black text-blue-700 hover:text-blue-900 hover:underline">
+              Ver metodología completa
+            </Link>
+          </p>
         </footer>
       </div>
     </main>

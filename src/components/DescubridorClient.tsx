@@ -28,6 +28,7 @@ import {
   MetaPipelineInfo,
   VentanasTemporales,
   obtenerCapExDinamico,
+  obtenerSemestresDefault,
   calcularAniosRetornoDinamico,
   calcularPercentil,
   calcularIndicadoresSatelite,
@@ -1287,7 +1288,7 @@ export default function DescubridorClient({
         sueldoPrepa: sueldoPrepaActual,
         cve: c.cve_carrera,
         escenario: 'publica',
-        semestres: c.semestres_default,
+        semestres: obtenerSemestresDefault(c.cve_carrera, c.semestres_default),
         capexMxn: c.capex_mxn,
         costoOperativoMxn: c.costo_operativo_estandar_mxn ?? null,
         costosRoi: metaPipeline.costos_roi
@@ -1297,7 +1298,7 @@ export default function DescubridorClient({
         sueldoPrepa: sueldoPrepaActual,
         cve: c.cve_carrera,
         escenario: 'privada_media',
-        semestres: c.semestres_default,
+        semestres: obtenerSemestresDefault(c.cve_carrera, c.semestres_default),
         capexMxn: c.capex_mxn,
         costoOperativoMxn: c.costo_operativo_estandar_mxn ?? null,
         costosRoi: metaPipeline.costos_roi
@@ -2823,8 +2824,11 @@ export default function DescubridorClient({
         </div>
       )}
 
-      <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-center text-[11px] text-slate-600 leading-relaxed">
-        DataROI México {metaPipeline.version || DATAROI_VERSION_ACTUAL} · Corte {etiquetaCorte} · {metaPipeline.etiqueta_pesos_base}. Fuentes oficiales: Microdatos ENOE (INEGI) y Anuario Estadístico ANUIES.
+      <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-center text-[11px] text-slate-600 leading-relaxed flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4">
+        <span>DataROI México {metaPipeline.version || DATAROI_VERSION_ACTUAL} · Corte {etiquetaCorte} · {metaPipeline.etiqueta_pesos_base}. Fuentes oficiales: Microdatos ENOE (INEGI) y Anuario Estadístico ANUIES.</span>
+        <Link href="/metodologia" className="font-black text-blue-700 hover:text-blue-900 hover:underline whitespace-nowrap">
+          Ver metodología y fuentes
+        </Link>
       </footer>
 
     </div>

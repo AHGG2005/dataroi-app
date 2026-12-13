@@ -146,6 +146,9 @@ export interface PerfilEdadAnuiesRow {
   sueldo_joven_22_29: number | null;
   sueldo_consolidado_30_40: number | null;
   sueldo_senior_41_mas: number | null;
+  sueldo_p25_mensual?: number | null;
+  sueldo_p50_mediana?: number | null;
+  sueldo_p75_mensual?: number | null;
   n_joven_22_29: number;
   n_consolidado_30_40: number;
   n_senior_41_mas: number;
@@ -201,7 +204,7 @@ export interface CostosEscenarioROI {
   privada_elite: { colegiatura_mensual: number; titulacion: number };
 }
 
-export const DATAROI_VERSION_ACTUAL = 'v1.1.3';
+export const DATAROI_VERSION_ACTUAL = 'v1.1.4';
 
 export interface MetaPipelineInfo {
   anio_inicio: number;
@@ -259,25 +262,46 @@ export const PREPA_FALLBACK_EMERGENCIA: {
   sueldo_prepa: Record<CodigoGenero, number>;
   formalidad_prepa_pct: number;
 } = {
-  sueldo_prepa: { 0: 11426, 1: 12266, 2: 9985 },
-  formalidad_prepa_pct: 46.6
+  sueldo_prepa: { 0: 11505, 1: 12357, 2: 10030 },
+  formalidad_prepa_pct: 53.3
 };
 
 export const META_PIPELINE_FALLBACK: MetaPipelineInfo = {
   anio_inicio: 2021,
   ultimo_anio: 2026,
-  ultimo_trimestre: 2,
-  etiqueta_corte: '2026 Q2',
-  etiqueta_pesos_base: 'Pesos constantes 2026 Q2',
-  inpc_base: null,
+  ultimo_trimestre: 3,
+  etiqueta_corte: '2026 Q3',
+  etiqueta_pesos_base: 'Pesos constantes 2026 Q3',
+  inpc_base: 145.5687,
   costos_roi: COSTOS_ROI_DEFAULT,
-  canasta_alimentaria_urbana: null,
-  canasta_completa_urbana: null,
-  canasta_alimentaria_rural: null,
-  canasta_completa_rural: null,
-  etiqueta_canasta: null,
+  canasta_alimentaria_urbana: 2566.3,
+  canasta_completa_urbana: 4913.69,
+  canasta_alimentaria_rural: 1915.48,
+  canasta_completa_rural: 3521.27,
+  etiqueta_canasta: '2026 Q3 (Jul–Sep 2026)',
   version: DATAROI_VERSION_ACTUAL
 };
+
+export const SEMESTRES_DEFAULT_POR_CARRERA: Record<string, number> = {
+  '091100': 12,
+  '091200': 12,
+  '073100': 10,
+  '093100': 10,
+  '082100': 10
+};
+
+export function obtenerSemestresDefault(cve: string, semestresDesdeDB?: number | null): number {
+  const cvePad = padCve(cve);
+  const esperado = SEMESTRES_DEFAULT_POR_CARRERA[cvePad];
+  if (typeof semestresDesdeDB === 'number' && Number.isFinite(semestresDesdeDB) && semestresDesdeDB >= 4 && semestresDesdeDB <= 16) {
+    // Si la BD aun conserva el 9 legado en carreras de 10/12 semestres, respeta el estandar real
+    if (semestresDesdeDB === 9 && esperado && esperado !== 9) {
+      return esperado;
+    }
+    return Math.round(semestresDesdeDB);
+  }
+  return esperado || 9;
+}
 
 // ============================================================================
 // UTILIDADES DE NORMALIZACIÓN Y PAGINACIÓN DETERMINISTA DE SUPABASE
@@ -1002,7 +1026,7 @@ export function calcularAniosRetornoDinamico(params: {
   costosRoi?: CostosEscenarioROI | null;
 }): number | null {
   const { sueldoCarrera, sueldoPrepa, cve, escenario, semestres, capexMxn, costoOperativoMxn, costosRoi } = params;
-  const sem = semestres && semestres > 0 ? semestres : (padCve(cve) === '091100' ? 12 : 9);
+  const sem = obtenerSemestresDefault(cve, semestres);
   const capex =
     costoOperativoMxn != null && Number.isFinite(costoOperativoMxn) && costoOperativoMxn >= 0
       ? Math.round(costoOperativoMxn)

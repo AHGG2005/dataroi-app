@@ -39,6 +39,7 @@ import {
   calcularAnalisisFinancieroAvanzadoROI,
   calcularCostoOcultoROI,
   obtenerCapExDinamico,
+  obtenerSemestresDefault,
   esCeldaSateliteValida,
   normalizarRegion,
   padCve,
@@ -95,7 +96,7 @@ import {
 
 type TipoUniversidadROI = 'publica' | 'privada_media' | 'privada_elite' | 'personalizada';
 type NivelTrabajoEstudio = 0 | 0.5 | 1;
-type SegmentoCalidadHover = 'calidad' | 'basico' | 'informal' | null;
+type SegmentoCalidadHover = 'formal' | 'informal' | null;
 type ModoReferenciaPrestaciones = 'licenciatura' | 'preparatoria';
 type SeccionFichaId = 'resumen-roi' | 'salario-pilares' | 'regiones-empleo' | 'prestaciones-barreras';
 type TabCostosOcultos = 'necesitar' | 'reparto';
@@ -628,7 +629,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   const perfilEdadAnuiesCarrera = payloadData.perfilEdadAnuiesCarrera || [];
   const costoOculto = payloadData.costoOculto || null;
 
-  const semestresDefaultCarrera = carreraInfo.semestres_default || (cve_carrera === '091100' ? 12 : 9);
+  const semestresDefaultCarrera = obtenerSemestresDefault(cve_carrera, carreraInfo.semestres_default);
 
   const [vinoDeDescubridor, setVinoDeDescubridor] = useState<boolean>(false);
   const [regionActiva, setRegionActiva] = useState<RegionClave>('nacional');
@@ -690,7 +691,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       setStatsMercado(null);
       setTipoUniROI('publica');
       setGavetaROIAbierta(false);
-      setSemestresROI(initialData.carreraInfo.semestres_default || (nextCve === '091100' ? 12 : 9));
+      setSemestresROI(obtenerSemestresDefault(nextCve, initialData.carreraInfo.semestres_default));
       setColegiaturaMensualROI(initialData.metaPipeline.costos_roi.publica.colegiatura_mensual);
       setCostoTitulacionROI(initialData.metaPipeline.costos_roi.publica.titulacion);
       setModoGastoOculto('estandar');
@@ -1109,8 +1110,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   const tasaEmpleoCalidadPct = sateliteActual
     ? indActivo.calidadOitPct
     : Number(Math.min(rawCalidadEstAct, tasaFormalidadContractualPct, tasaFormalidadPct).toFixed(1));
-  const tasaFormalBasicoPct = Number(Math.max(0, tasaFormalidadPct - tasaEmpleoCalidadPct).toFixed(1));
-  const tasaInformalidadPct = Number(Math.max(0, 100 - tasaEmpleoCalidadPct - tasaFormalBasicoPct).toFixed(1));
+  const tasaInformalidadPct = Number(Math.max(0, 100 - tasaFormalidadPct).toFixed(1));
 
   const mediaFormalidadCtx = Number(
     (benchContextual.pct_formalidad_inegi ?? (benchContextual.pct_contrato * 0.45 + benchContextual.pct_aguinaldo * 0.30 + benchContextual.pct_afore * 0.25)).toFixed(1)
@@ -1121,9 +1121,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   const diffCalidadVsPrepa = calidadEstablePrepa !== null ? Number((tasaEmpleoCalidadPct - calidadEstablePrepa).toFixed(1)) : null;
   const diffInformalidadVsPrepa = informalidadPrepaExacta !== null ? Number((tasaInformalidadPct - informalidadPrepaExacta).toFixed(1)) : null;
 
-  const countCalidad = Math.round(ocupadosCount * (tasaEmpleoCalidadPct / 100));
-  const countFormalBasico = Math.round(ocupadosCount * (tasaFormalBasicoPct / 100));
-  const countInformal = Math.max(0, ocupadosCount - countCalidad - countFormalBasico);
+  const countFormalidadTotal = Math.round(ocupadosCount * (tasaFormalidadPct / 100));
+  const countInformal = Math.max(0, ocupadosCount - countFormalidadTotal);
 
   const premioVsPrepaActivo =
     statsMercado?.premioVsPrepaPct ??
@@ -1250,6 +1249,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
   const sueldoJovenCarrera = perfilEdadUI?.sueldo_joven_22_29 ?? null;
   const sueldoConsolidado30_40 = perfilEdadUI?.sueldo_consolidado_30_40 ?? null;
   const sueldoSenior41Mas = perfilEdadUI?.sueldo_senior_41_mas ?? null;
+  const sueldoP25Carrera = perfilEdadUI?.sueldo_p25_mensual ?? null;
+  const sueldoP50Carrera = perfilEdadUI?.sueldo_p50_mediana ?? null;
+  const sueldoP75Carrera = perfilEdadUI?.sueldo_p75_mensual ?? null;
   const sueldoPrepaJoven = prepaActivaReg.sueldo_prepa_joven?.[codigoSexo] || sueldoPrepaParaROI;
   const sueldoPrepa30Mas = prepaActivaReg.sueldo_prepa_30_mas?.[codigoSexo] || sueldoPrepaParaROI;
 
@@ -1549,8 +1551,15 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         `Ponderación de 6 Pilares: Retorno ${evalScoreActual.pilares.retornoSalarial}, Empleo ${evalScoreActual.pilares.empleabilidad}, Empleo Estable ${evalScoreActual.pilares.calidadOIT}, Mérito ${evalScoreActual.pilares.meritocracia}, Futuro ${evalScoreActual.pilares.blindajeFuturo}, Estabilidad ${evalScoreActual.pilares.estabilidadVida}`
       ],
       ['Macro-Región y Perspectiva de Género', { v: `${REGIONES_META[regionActiva].nombre} (${etiquetaGeneroActual})`, s: 'bold' }, REGIONES_META[regionActiva].estados],
-      ['Muestra Física Certificada INEGI', { v: `${nEncuestadosActivos.toLocaleString('es-MX')} profesionistas encuestados`, s: 'bold' }, `PEA Activa Estimada: ${peaTotal.toLocaleString('es-MX')} profesionistas (${ocupadosCount.toLocaleString('es-MX')} ocupados)`],
+      ['Muestra Física Certificada INEGI', { v: `${nEncuestadosActivos.toLocaleString('es-MX')} profesionistas encuestados`, s: 'bold' }, `En el mercado laboral: ${peaTotal.toLocaleString('es-MX')} profesionistas (${ocupadosCount.toLocaleString('es-MX')} ocupados)`],
       [`Salario Mensual Consolidado (${metaPipeline.etiqueta_pesos_base})`, { v: `${formatoMoneda(sueldoParaRadar)} MXN / mes`, s: 'winner' }, `Media dinámica de todas las licenciaturas en esta región: ${formatoMoneda(mediaMercadoActiva.sueldoLicMedio)} / mes`],
+      ...(sueldoP50Carrera != null && sueldoP50Carrera > 0 ? [[
+        'Mediana Salarial (P50) y Rango Medio (P25–P75)',
+        { v: `Mediana ${formatoMoneda(sueldoP50Carrera)} MXN / mes`, s: 'bold' as EstiloCeldaExcel },
+        sueldoP25Carrera != null && sueldoP75Carrera != null
+          ? `La mitad central de egresados gana entre ${formatoMoneda(sueldoP25Carrera)} (P25) y ${formatoMoneda(sueldoP75Carrera)} (P75) mensuales`
+          : 'Sueldo justo a la mitad de la distribución ENOE para esta celda'
+      ] as ValorCeldaExcel[]] : []),
       ['Salario solo preparatoria regional', { v: `${formatoMoneda(sueldoPrepaParaROI)} MXN / mes`, s: 'bold' }, 'Costo de oportunidad mensual de un egresado de bachillerato en la misma región y género'],
       ['Prima Salarial Universitaria vs. Prepa', { v: `${premioVsPrepaActivo >= 0 ? `+${premioVsPrepaActivo}%` : `${premioVsPrepaActivo}%`} sobre bachillerato`, s: premioVsPrepaActivo >= 25 ? 'winner' : 'bold' }, `Bono salarial anual extra por tener título: ${formatoMoneda(bonoAnualROI)} MXN / año`],
       ...(calidadEstablePrepa !== null ? [[
@@ -1664,7 +1673,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         tasaEmpleoCalidadPct,
         mediaCalidadContexto,
         calidadEstablePrepa ?? 'N/D',
-        '% de ocupados',
+        '% entre asalariados',
         true,
         3.0,
         lugaresActivos?.calidadOIT ?? '#1'
@@ -1835,7 +1844,6 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       diffCalidadVsPrepa,
       informalidadPrepa: informalidadPrepaExacta,
       desempleoPrepa,
-      countCalidad,
       saturacionPct: saturacionSegura,
       diagSatTexto: diagSat.texto,
       peaTotal,
@@ -1844,10 +1852,12 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       ocupadosCount,
       tasaFormalidadPct,
       tasaFormalidadContractualPct,
-      tasaFormalBasicoPct,
       tasaInformalidadPct,
-      countFormalBasico,
+      countFormalidadTotal,
       countInformal,
+      sueldoP50Mediana: sueldoP50Carrera,
+      sueldoP25Mensual: sueldoP25Carrera,
+      sueldoP75Mensual: sueldoP75Carrera,
       canastasBasicas: canastasCarrera,
       sueldoJoven22_29: sueldoJovenCarrera,
       tasaAdmisionAnuies: embudoAnuiesRegion.tasaAdmision,
@@ -2188,6 +2198,17 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                     {bonoAnualROI >= 0 ? `+${formatoMoneda(bonoAnualROI)}/año` : `${formatoMoneda(bonoAnualROI)}/año`}
                   </strong>
                 </p>
+                {sueldoP50Carrera != null && sueldoP50Carrera > 0 && (
+                  <div className="pt-1.5 border-t border-slate-700/60 flex items-start justify-between gap-1.5 text-[11px] text-slate-200 leading-snug">
+                    <span>
+                      Mediana (P50): <strong className="text-white font-black">{formatoMoneda(sueldoP50Carrera)}</strong>
+                      {sueldoP25Carrera != null && sueldoP75Carrera != null
+                        ? ` · Rango P25–P75: ${formatoMonedaCorta(sueldoP25Carrera)}–${formatoMonedaCorta(sueldoP75Carrera)}`
+                        : ''}
+                    </span>
+                    <MicroAyuda termino="mediana_cuartiles" tone="dark" />
+                  </div>
+                )}
                 {canastasCarrera !== null && (
                   <div className="pt-1.5 border-t border-slate-700/60 flex items-start justify-between gap-1.5 text-[11px] text-slate-200 leading-snug">
                     <span>
@@ -2207,6 +2228,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 </span>
                 <span className="text-2xl xl:text-3xl font-black text-sky-400">
                   {Math.round(tasaEmpleoCalidadPct)}%
+                </span>
+                <span className="text-[11px] text-slate-300 block mt-0.5">
+                  Entre trabajadores asalariados
                 </span>
               </div>
 
@@ -3092,6 +3116,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 <Info className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
                   <strong className="text-slate-700">Nota de transparencia:</strong> Estimación de precios y tarifas vigentes en México (2026) aparte de los microdatos oficiales ENOE (INEGI) y ANUIES. Excluye colegiatura, renta, transporte diario y útiles escolares comunes (libretas o plumas), y el equipamiento exacto cambia según cada universidad y sede de prácticas.
+                  {(costoOcultoCalc.esParaguas || costoOculto.total_estandar_max_mxn > costoOculto.inversion_inicial_max_mxn + costoOculto.gasto_semestral_max_mxn * (semestresDefaultCarrera + 2)) && (
+                    <> El rango máximo incluye pagos fuertes realizados en bloque hacia el cierre (como horas de vuelo, internado o exámenes de ingreso a especialidad).</>
+                  )}
                 </span>
               </div>
             </>
@@ -3396,12 +3423,22 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             })()}
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-            <span className="inline-flex items-center gap-1.5 font-semibold">
-              <span className="w-1 h-3.5 bg-amber-700 rounded-full inline-block shrink-0" aria-hidden="true" />
-              Marca ámbar = Solo Prepa: {formatoMonedaCorta(sueldoPrepaJoven)} (22–29) · {formatoMonedaCorta(sueldoPrepa30Mas)} (30+)
-            </span>
-            <span>Fuente: Microdatos ENOE (INEGI)</span>
+          <div className="pt-3 border-t border-slate-100 space-y-2 text-[11px] text-slate-600">
+            {sueldoP50Carrera != null && sueldoP25Carrera != null && sueldoP75Carrera != null && (
+              <div className="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-slate-700">
+                <span>
+                  Dispersión salarial real: la mitad central gana entre <strong className="text-slate-900">{formatoMoneda(sueldoP25Carrera)}</strong> (P25) y <strong className="text-slate-900">{formatoMoneda(sueldoP75Carrera)}</strong> (P75) al mes · Mediana (P50): <strong className="text-slate-900">{formatoMoneda(sueldoP50Carrera)}</strong>
+                </span>
+                <MicroAyuda termino="mediana_cuartiles" />
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <span className="w-1 h-3.5 bg-amber-700 rounded-full inline-block shrink-0" aria-hidden="true" />
+                Marca ámbar = Solo Prepa: {formatoMonedaCorta(sueldoPrepaJoven)} (22–29) · {formatoMonedaCorta(sueldoPrepa30Mas)} (30+)
+              </span>
+              <span>Fuente: Microdatos ENOE (INEGI)</span>
+            </div>
           </div>
         </div>
 
@@ -3595,7 +3632,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               </span>
             </div>
             <p className="text-xs text-slate-600 mb-3">
-              Titular según clasificación oficial INEGI (<strong className="text-slate-900">{tasaFormalidadPct}% Formalidad Oficial INEGI</strong>). En empleo subordinado con prestaciones patronales: <strong className="text-slate-800">{tasaFormalidadContractualPct}% Cobertura Contractual Subordinada</strong>{formalidadContractualPrepa !== null ? ` (vs. ${formalidadContractualPrepa}% Prepa)` : ''}.
+              La barra reparte al 100% de las personas ocupadas según clasificación oficial del INEGI (<strong className="text-slate-900">{tasaFormalidadPct}% Formalidad Oficial INEGI</strong>). Entre trabajadores asalariados: <strong className="text-slate-800">{tasaFormalidadContractualPct}% Cobertura Contractual Subordinada</strong>{formalidadContractualPrepa !== null ? ` (vs. ${formalidadContractualPrepa}% Prepa)` : ''}.
             </p>
 
             <div
@@ -3604,21 +3641,12 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
             >
               <button
                 type="button"
-                aria-pressed={segmentoCalidadHover === 'calidad'}
-                aria-label={`Empleo Estable: ${tasaEmpleoCalidadPct}%`}
-                onClick={() => setSegmentoCalidadHover(prev => (prev === 'calidad' ? null : 'calidad'))}
-                onMouseEnter={() => setSegmentoCalidadHover('calidad')}
-                style={{ width: `${tasaEmpleoCalidadPct}%` }}
-                className={`h-full bg-blue-700 border-r border-white rounded-l-lg transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${segmentoCalidadHover && segmentoCalidadHover !== 'calidad' ? 'opacity-45' : 'opacity-100'}`}
-              />
-              <button
-                type="button"
-                aria-pressed={segmentoCalidadHover === 'basico'}
-                aria-label={`Formal Básico / Independiente: ${tasaFormalBasicoPct}%`}
-                onClick={() => setSegmentoCalidadHover(prev => (prev === 'basico' ? null : 'basico'))}
-                onMouseEnter={() => setSegmentoCalidadHover('basico')}
-                style={{ width: `${tasaFormalBasicoPct}%` }}
-                className={`h-full bg-teal-600 border-r border-white transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${segmentoCalidadHover && segmentoCalidadHover !== 'basico' ? 'opacity-45' : 'opacity-100'}`}
+                aria-pressed={segmentoCalidadHover === 'formal'}
+                aria-label={`Formalidad Oficial INEGI: ${tasaFormalidadPct}%`}
+                onClick={() => setSegmentoCalidadHover(prev => (prev === 'formal' ? null : 'formal'))}
+                onMouseEnter={() => setSegmentoCalidadHover('formal')}
+                style={{ width: `${tasaFormalidadPct}%` }}
+                className={`h-full bg-teal-600 border-r border-white rounded-l-lg transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${segmentoCalidadHover && segmentoCalidadHover !== 'formal' ? 'opacity-45' : 'opacity-100'}`}
               />
               <button
                 type="button"
@@ -3633,33 +3661,9 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs" onMouseLeave={() => setSegmentoCalidadHover(null)}>
               <div
-                onMouseEnter={() => setSegmentoCalidadHover('calidad')}
+                onMouseEnter={() => setSegmentoCalidadHover('formal')}
                 className={`text-left p-3 rounded-xl border transition-all duration-200 ${
-                  segmentoCalidadHover === 'calidad'
-                    ? 'bg-blue-50/70 border-blue-600 ring-2 ring-blue-500/15 -translate-y-0.5 shadow-xs'
-                    : segmentoCalidadHover ? 'bg-slate-50 border-slate-200/80 opacity-65' : 'bg-white border-slate-200/80 hover:border-blue-300'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5 font-bold text-slate-800">
-                  <button
-                    type="button"
-                    aria-pressed={segmentoCalidadHover === 'calidad'}
-                    onClick={() => setSegmentoCalidadHover(prev => (prev === 'calidad' ? null : 'calidad'))}
-                    className="flex-1 text-left inline-flex items-center gap-1.5 min-h-[28px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-md"
-                  >
-                    <span className="w-2.5 h-2.5 rounded-full bg-blue-700 shrink-0" aria-hidden="true" />
-                    <span>Empleo Estable</span>
-                  </button>
-                  <MicroAyuda termino="empleo_estable" />
-                </div>
-                <p className="text-lg font-black text-blue-700 mt-0.5">{tasaEmpleoCalidadPct}%</p>
-                <p className="text-[11px] text-slate-600">{countCalidad.toLocaleString('es-MX')} ocupados</p>
-              </div>
-
-              <div
-                onMouseEnter={() => setSegmentoCalidadHover('basico')}
-                className={`text-left p-3 rounded-xl border transition-all duration-200 ${
-                  segmentoCalidadHover === 'basico'
+                  segmentoCalidadHover === 'formal'
                     ? 'bg-teal-50/70 border-teal-600 ring-2 ring-teal-500/15 -translate-y-0.5 shadow-xs'
                     : segmentoCalidadHover ? 'bg-slate-50 border-slate-200/80 opacity-65' : 'bg-white border-slate-200/80 hover:border-teal-300'
                 }`}
@@ -3667,17 +3671,17 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 <div className="flex items-center justify-between gap-1.5 font-bold text-slate-800">
                   <button
                     type="button"
-                    aria-pressed={segmentoCalidadHover === 'basico'}
-                    onClick={() => setSegmentoCalidadHover(prev => (prev === 'basico' ? null : 'basico'))}
+                    aria-pressed={segmentoCalidadHover === 'formal'}
+                    onClick={() => setSegmentoCalidadHover(prev => (prev === 'formal' ? null : 'formal'))}
                     className="flex-1 text-left inline-flex items-center gap-1.5 min-h-[28px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 rounded-md"
                   >
                     <span className="w-2.5 h-2.5 rounded-full bg-teal-600 shrink-0" aria-hidden="true" />
-                    <span>Formal Básico / Indep.</span>
+                    <span>Formalidad Oficial INEGI</span>
                   </button>
                   <MicroAyuda termino="formalidad" />
                 </div>
-                <p className="text-lg font-black text-slate-900 mt-0.5">{tasaFormalBasicoPct}%</p>
-                <p className="text-[11px] text-slate-600">{countFormalBasico.toLocaleString('es-MX')} ocupados</p>
+                <p className="text-lg font-black text-teal-800 mt-0.5">{tasaFormalidadPct}%</p>
+                <p className="text-[11px] text-slate-600">{countFormalidadTotal.toLocaleString('es-MX')} ocupados</p>
               </div>
 
               <div
@@ -3702,6 +3706,18 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 </div>
                 <p className="text-lg font-black text-slate-900 mt-0.5">{tasaInformalidadPct}%</p>
                 <p className="text-[11px] text-slate-600">{countInformal.toLocaleString('es-MX')} ocupados</p>
+              </div>
+
+              <div className="text-left p-3 rounded-xl border bg-blue-50/40 border-blue-200/80">
+                <div className="flex items-center justify-between gap-1.5 font-bold text-slate-800 min-h-[28px]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-700 shrink-0" aria-hidden="true" />
+                    <span>Empleo Estable</span>
+                  </span>
+                  <MicroAyuda termino="empleo_estable" />
+                </div>
+                <p className="text-lg font-black text-blue-700 mt-0.5">{tasaEmpleoCalidadPct}%</p>
+                <p className="text-[11px] text-slate-600">Entre trabajadores asalariados</p>
               </div>
             </div>
 
@@ -3887,8 +3903,8 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
 
             <p className="text-xs text-slate-500 mb-6">
               {comparandoContraPrepa
-                ? <>Contraste directo contra egresados de <strong>Solo Preparatoria</strong> en {regionCortoUI} ({etiquetaGeneroActual}). La marca ámbar indica la cobertura sin título universitario.</>
-                : <>Las barras <strong className="text-emerald-700">esmeralda</strong> superan a la media regional, las <strong className="text-blue-600">azules</strong> están en rango promedio y las <strong className="text-amber-700">ámbar</strong> presentan rezago frente a la marca negra vectorial.</>}
+                ? <>Contraste directo de prestaciones sobre trabajadores asalariados contra <strong>Solo Preparatoria</strong> en {regionCortoUI} ({etiquetaGeneroActual}). La marca ámbar indica la cobertura sin título universitario.</>
+                : <>Medido entre trabajadores asalariados. Las barras <strong className="text-emerald-700">esmeralda</strong> superan a la media regional, las <strong className="text-blue-600">azules</strong> están en rango promedio y las <strong className="text-amber-700">ámbar</strong> presentan rezago frente a la marca negra vectorial.</>}
             </p>
 
             <div className="space-y-5">
@@ -4145,9 +4161,14 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       </div>
       </section>
 
-      <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica {metaPipeline.version || DATAROI_VERSION_ACTUAL} ({metaPipeline.etiqueta_corte}):</strong>{' '}
-        Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre ({ventanas.cierreTexto}, corte {metaPipeline.etiqueta_corte}). <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo Estable con Prestaciones</strong> y <strong>Cobertura Contractual Subordinada</strong> miden prestaciones patronales en asalariados. Las <strong>Canastas Básicas</strong> usan la línea de pobreza urbana INEGI, el <strong>Embudo Universitario</strong> proviene de ANUIES, el índice de <strong>Riesgo frente a IA en México</strong> evalúa 7 factores laborales nacionales (evaluación normativa y tecnológica actualizada a diciembre de 2026) y la <strong>Radiografía de Costos Ocultos (2026)</strong> es una reconstrucción empírica de precios y tarifas vigentes en México.
+      <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <strong className="text-slate-700 font-extrabold">Nota metodológica {metaPipeline.version || DATAROI_VERSION_ACTUAL} ({metaPipeline.etiqueta_corte}):</strong>{' '}
+          Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre ({ventanas.cierreTexto}, corte {metaPipeline.etiqueta_corte}) junto con la mediana P50 y cuartiles P25–P75. <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo Estable con Prestaciones</strong> y <strong>Cobertura Contractual Subordinada</strong> miden prestaciones patronales entre trabajadores asalariados. Las <strong>Canastas Básicas</strong> usan la línea de pobreza urbana INEGI, el <strong>Embudo Universitario</strong> proviene de ANUIES, el índice de <strong>Riesgo frente a IA en México</strong> evalúa 7 factores laborales nacionales (evaluación normativa y tecnológica actualizada a diciembre de 2026) y la <strong>Radiografía de Costos Ocultos (2026)</strong> es una reconstrucción empírica de precios y tarifas vigentes en México.
+        </div>
+        <Link href="/metodologia" className="shrink-0 font-black text-blue-700 hover:text-blue-900 hover:underline whitespace-nowrap">
+          Leer metodología completa
+        </Link>
       </footer>
 
     </div>

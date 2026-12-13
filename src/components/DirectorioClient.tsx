@@ -718,9 +718,14 @@ export default function DirectorioClient({
         </div>
       )}
 
-      <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed">
-        <strong className="text-slate-700 font-extrabold">Nota metodológica {versionMetodologica} ({etiquetaCorte}):</strong>{' '}
-        Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({etiquetaPesosBase}). El salario consolidado pondera los años de cierre ({cierreTexto}, corte {etiquetaCorte}). <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo Estable con Prestaciones</strong> mide ocupación subordinada con contrato escrito y fondo AFORE sin pluriempleo. El indicador de <strong>Riesgo frente a IA en México</strong> y la alerta de <strong>Carga Oculta (2026)</strong> están calibrados para el mercado mexicano.
+      <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <strong className="text-slate-700 font-extrabold">Nota metodológica {versionMetodologica} ({etiquetaCorte}):</strong>{' '}
+          Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({etiquetaPesosBase}). El salario consolidado pondera los años de cierre ({cierreTexto}, corte {etiquetaCorte}). <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo Estable con Prestaciones</strong> mide ocupación asalariada con contrato escrito y fondo AFORE sin pluriempleo. El indicador de <strong>Riesgo frente a IA en México</strong> y la alerta de <strong>Carga Oculta (2026)</strong> están calibrados para el mercado mexicano.
+        </div>
+        <Link href="/metodologia" className="shrink-0 font-black text-blue-700 hover:text-blue-900 hover:underline whitespace-nowrap">
+          Leer metodología completa
+        </Link>
       </footer>
     </div>
   );
