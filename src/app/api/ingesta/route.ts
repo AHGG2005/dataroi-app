@@ -398,8 +398,7 @@ function sanitizarDimCarreras(rows: any[], offsetFila = 0): Record<string, any>[
 
     const obj: Record<string, any> = {
       cve_carrera,
-      nombre_carrera,
-      cve_4_digitos: String(raw.cve_4_digitos || cve_carrera.slice(0, 4)).trim().padStart(4, '0').slice(0, 4)
+      nombre_carrera
     };
 
     if (tieneEjecutivo) {
