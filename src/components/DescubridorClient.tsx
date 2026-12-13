@@ -1362,7 +1362,7 @@ export default function DescubridorClient({
     const filasParametros: ValorCeldaExcel[][] = [
       ['Corte Oficial Activo', etiquetaCorte, `Serie histórica ENOE ${rangoTexto} (${metaPipeline.etiqueta_pesos_base})`],
       ['Macro-Región Económica', infoRegActiva.nombre, infoRegActiva.estados],
-      ['Perspectiva de Género', etiquetaGeneroCorto, `Sueldo Base Preparatoria: ${formatoMoneda(sueldoPrepaActual)} / mes`],
+      ['Perspectiva de Género', etiquetaGeneroCorto, `Sueldo solo preparatoria: ${formatoMoneda(sueldoPrepaActual)} / mes`],
       [
         'Modo de Evaluación Activo',
         modoEvaluacion === 'calificacion'
@@ -1596,7 +1596,7 @@ export default function DescubridorClient({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/70">
                   <div className="bg-white p-2.5 rounded-xl border border-slate-200/60">
-                    <span className="text-[11px] text-slate-600 block">Sueldo Base Preparatoria Regional:</span>
+                    <span className="text-[11px] text-slate-600 block">Sueldo solo preparatoria en la región:</span>
                     <strong className="text-slate-900 font-black">{formatoMoneda(infoRegionTarjeta.sueldo_prepa[generoActivo])} / mes</strong>
                   </div>
                   <div className="bg-white p-2.5 rounded-xl border border-slate-200/60">

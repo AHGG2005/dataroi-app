@@ -395,7 +395,7 @@ function NavbarContenido() {
                 setBusqueda(e.target.value);
                 setSearchFocused(true);
               }}
-              placeholder="Buscar carrera o sinónimo..."
+              placeholder="Buscar carrera, oficio o área..."
               aria-label="Buscar carrera en DataROI"
               className="w-full min-h-[36px] pl-8 pr-3 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 placeholder-slate-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
             />
@@ -502,7 +502,7 @@ function NavbarContenido() {
                       onClick={() => setPopoverAbierto(false)}
                       className="inline-flex items-center gap-1 text-xs font-black text-blue-600 hover:underline"
                     >
-                      Elegir carreras en /comparar <ArrowRight className="w-3.5 h-3.5" />
+                      Elegir carreras para comparar <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
                 ) : (
@@ -573,7 +573,7 @@ function NavbarContenido() {
                       <span>
                         {cvesVersus.length >= 2
                           ? 'Comparar Cara a Cara'
-                          : 'Abrir Comparador (/comparar)'}
+                          : 'Ir al comparador'}
                       </span>
                       <ArrowRight className="w-4 h-4" />
                     </button>

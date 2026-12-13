@@ -582,7 +582,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   });
 
   p1.roundedRect(426, 176, 380, 100, 8, C_AMBER_LIGHT, C_AMBER, 0.8);
-  p1.text('RIESGOS Y FRICCIONES A CONSIDERAR', 436, 184, 8.2, true, C_AMBER);
+  p1.text('RIESGOS A CONSIDERAR', 436, 184, 8.2, true, C_AMBER);
   let yCon = 198;
   d.topContras.slice(0, 3).forEach((con, i) => {
     const lines = wrapTextByChars(`${i + 1}. ${con}`, 66);

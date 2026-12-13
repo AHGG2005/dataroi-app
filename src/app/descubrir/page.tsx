@@ -50,7 +50,7 @@ export default function DescubrirPage() {
         <div className="min-h-[80vh] flex flex-col items-center justify-center">
           <Loader2 className="w-9 h-9 animate-spin text-blue-600 mb-3" />
           <p className="text-slate-500 text-sm font-medium animate-pulse">
-            Auditando muestras regionales y cargando motor de decisión...
+            Cargando datos regionales de carreras...
           </p>
         </div>
       }>

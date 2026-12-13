@@ -802,7 +802,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
     const regionTxt = REGIONES_META[regionActiva].corto;
     const perfilTxt = generoActivo === 0 ? 'Todos' : generoActivo === 1 ? 'Hombres' : 'Mujeres';
     const headers: string[] = [
-      'Clave ANUIES',
+      'Clave de carrera',
       'Carrera',
       'Región',
       'Perfil',
@@ -876,7 +876,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
     const regionTxt = REGIONES_META[regionActiva].corto;
     const perfilTxt = generoActivo === 0 ? 'Todos' : generoActivo === 1 ? 'Hombres' : 'Mujeres';
     const headers = [
-      'Clave_ANUIES',
+      'Clave_Carrera',
       'Carrera',
       'Region',
       'Perfil',
@@ -1091,7 +1091,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                   <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="search"
-                    aria-label="Buscar carrera certificada o sinónimo"
+                    aria-label="Buscar carrera u oficio"
                     value={busqueda}
                     onChange={e => setBusqueda(e.target.value)}
                     placeholder="Buscar carrera (ej. médico, programación, 061300)..."

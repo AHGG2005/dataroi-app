@@ -1551,7 +1551,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       ['Macro-Región y Perspectiva de Género', { v: `${REGIONES_META[regionActiva].nombre} (${etiquetaGeneroActual})`, s: 'bold' }, REGIONES_META[regionActiva].estados],
       ['Muestra Física Certificada INEGI', { v: `${nEncuestadosActivos.toLocaleString('es-MX')} profesionistas encuestados`, s: 'bold' }, `PEA Activa Estimada: ${peaTotal.toLocaleString('es-MX')} profesionistas (${ocupadosCount.toLocaleString('es-MX')} ocupados)`],
       [`Salario Mensual Consolidado (${metaPipeline.etiqueta_pesos_base})`, { v: `${formatoMoneda(sueldoParaRadar)} MXN / mes`, s: 'winner' }, `Media dinámica de todas las licenciaturas en esta región: ${formatoMoneda(mediaMercadoActiva.sueldoLicMedio)} / mes`],
-      ['Salario Base Preparatoria Regional', { v: `${formatoMoneda(sueldoPrepaParaROI)} MXN / mes`, s: 'bold' }, 'Costo de oportunidad mensual de un egresado de bachillerato en la misma región y género'],
+      ['Salario solo preparatoria regional', { v: `${formatoMoneda(sueldoPrepaParaROI)} MXN / mes`, s: 'bold' }, 'Costo de oportunidad mensual de un egresado de bachillerato en la misma región y género'],
       ['Prima Salarial Universitaria vs. Prepa', { v: `${premioVsPrepaActivo >= 0 ? `+${premioVsPrepaActivo}%` : `${premioVsPrepaActivo}%`} sobre bachillerato`, s: premioVsPrepaActivo >= 25 ? 'winner' : 'bold' }, `Bono salarial anual extra por tener título: ${formatoMoneda(bonoAnualROI)} MXN / año`],
       ...(calidadEstablePrepa !== null ? [[
         'Salto en Calidad Laboral vs. Solo Preparatoria',
@@ -1624,7 +1624,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           v: `VPN: ${formatoMoneda(analisisFinanciero30A.vpn30Anios)} · TIR: ${analisisFinanciero30A.tirAnualPct !== null ? `${analisisFinanciero30A.tirAnualPct}%` : 'N/A'}`,
           s: analisisFinanciero30A.vpn30Anios >= 0 ? 'winner' : 'warning'
         },
-        `Ajustado por ocupación ${(100 - desempleoSeguro).toFixed(1)}%. Payback descontado: ${analisisFinanciero30A.paybackDescontado !== null ? formatearAniosROI(analisisFinanciero30A.paybackDescontado) : 'No recupera en 30 años'}`
+        `Ajustado por ocupación ${(100 - desempleoSeguro).toFixed(1)}%. Recuperación ajustada al tiempo: ${analisisFinanciero30A.paybackDescontado !== null ? formatearAniosROI(analisisFinanciero30A.paybackDescontado) : 'No recupera en 30 años'}`
       ]
     ];
 
@@ -1650,7 +1650,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         veredictoTxt = 'Ventaja Sólida vs. Media';
       } else if (diffFavorable <= -umbralSignificativo) {
         estiloValor = 'warning';
-        veredictoTxt = 'Rezago / Mayor Fricción';
+        veredictoTxt = 'Por debajo del promedio';
       }
 
       return [cat, ind, { v: valCar, s: estiloValor }, valMed, valPrepa, diff, lugarReg, { v: veredictoTxt, s: estiloValor === 'bold' ? 'default' : estiloValor }, unidad];
@@ -1693,10 +1693,10 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       ),
       filaBench('2. Calidad y Mercado', 'Tasa de Desempleo Abierto', Number(desempleoSeguro.toFixed(1)), mediaMercadoActiva.desempleoMedio, desempleoPrepa ?? 'N/D', '% de la PEA', false, 1.2, 'Media ventana ENOE'),
       filaBench('2. Calidad y Mercado', 'Índice de Saturación ANUIES', Number(saturacionSegura.toFixed(0)), mediaMercadoActiva.saturacionMedia, 'N/A', `% (${diagSat.texto})`, false, 12, 'Balance Egresados/Plazas'),
-      filaBench('3. Ecosistema Empleador', 'PYME (Empresas 6–100 empleados)', pPyme, benchContextual.pct_pyme, satPrepaActivo?.pct_pyme ?? 'N/D', '% de ocupados', true, 4.0, lugaresActivos?.pct_pyme ?? '#1'),
-      filaBench('3. Ecosistema Empleador', 'Microempresa y Práctica Independiente', pMicro, benchContextual.pct_micro, satPrepaActivo?.pct_micro ?? 'N/D', '% de ocupados', true, 4.0, lugaresActivos?.pct_micro ?? '#1'),
-      filaBench('3. Ecosistema Empleador', 'Gran Corporativo y Transnacional', pCorp, benchContextual.pct_corp, satPrepaActivo?.pct_corp ?? 'N/D', '% de ocupados', true, 3.0, lugaresActivos?.pct_corp ?? '#1'),
-      filaBench('3. Ecosistema Empleador', 'Administración Pública y Gobierno', pGob, benchContextual.pct_gobierno, satPrepaActivo?.pct_gobierno ?? 'N/D', '% de ocupados', true, 4.0, lugaresActivos?.pct_gobierno ?? '#1'),
+      filaBench('3. Sectores donde trabajan', 'PYME (Empresas 6–100 empleados)', pPyme, benchContextual.pct_pyme, satPrepaActivo?.pct_pyme ?? 'N/D', '% de ocupados', true, 4.0, lugaresActivos?.pct_pyme ?? '#1'),
+      filaBench('3. Sectores donde trabajan', 'Microempresa y Práctica Independiente', pMicro, benchContextual.pct_micro, satPrepaActivo?.pct_micro ?? 'N/D', '% de ocupados', true, 4.0, lugaresActivos?.pct_micro ?? '#1'),
+      filaBench('3. Sectores donde trabajan', 'Gran Corporativo y Transnacional', pCorp, benchContextual.pct_corp, satPrepaActivo?.pct_corp ?? 'N/D', '% de ocupados', true, 3.0, lugaresActivos?.pct_corp ?? '#1'),
+      filaBench('3. Sectores donde trabajan', 'Administración Pública y Gobierno', pGob, benchContextual.pct_gobierno, satPrepaActivo?.pct_gobierno ?? 'N/D', '% de ocupados', true, 4.0, lugaresActivos?.pct_gobierno ?? '#1'),
       filaBench('4. Escalera de Prestaciones', 'Contrato Escrito Estable', pContrato, benchContextual.pct_contrato, satPrepaActivo?.pct_contrato ?? 'N/D', '% de cobertura', true, 3.0, lugaresActivos?.pct_contrato ?? '#1'),
       filaBench('4. Escalera de Prestaciones', 'Aguinaldo de Ley', pAguinaldo, benchContextual.pct_aguinaldo, satPrepaActivo?.pct_aguinaldo ?? 'N/D', '% de cobertura', true, 3.0, lugaresActivos?.pct_aguinaldo ?? '#1'),
       filaBench('4. Escalera de Prestaciones', 'Fondo de Retiro (AFORE)', pAfore, benchContextual.pct_afore, satPrepaActivo?.pct_afore ?? 'N/D', '% de cobertura', true, 3.0, lugaresActivos?.pct_afore ?? '#1'),
@@ -1765,7 +1765,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         pro
       ]),
       ...diagnosticoEjecutivo.topContras.map((con, idx) => [
-        { v: `Riesgo o Fricción #${idx + 1}`, s: 'warning' as const },
+        { v: `Riesgo #${idx + 1}`, s: 'warning' as const },
         'Factor de Riesgo a Considerar',
         `${regionCortoUI} (${etiquetaGeneroActual})`,
         con
@@ -2435,7 +2435,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
               <div className="bg-amber-50/50 border border-amber-200/80 rounded-xl p-4">
                 <h3 className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5 mb-2.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
-                  Riesgos y Fricciones a Considerar
+                  Riesgos a considerar
                 </h3>
                 <ul className="space-y-2.5 text-xs text-slate-700">
                   {diagnosticoEjecutivo.topContras.map((contra, idx) => (
@@ -2595,7 +2595,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
                 </div>
                 {costoOcultoCalc.esParaguas && (
                   <p className="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-md px-2 py-1 leading-snug">
-                    Carrera paraguas: el ROI estima la trayectoria mayoritaria. Revisa el rango completo abajo.
+                    Esta categoría agrupa varias especialidades con gastos muy distintos; el cálculo usa la ruta más común. Revisa el rango completo abajo.
                   </p>
                 )}
               </div>
@@ -3568,7 +3568,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           <div className="mt-5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
             <span className="flex items-center gap-1.5 font-semibold text-slate-600">
               <span className="inline-block w-3.5 h-1 bg-slate-950 rounded-full" aria-hidden="true" />
-              Marca negra = Base Preparatoria en esa región ({metricaRegionalVista === 'sueldo' ? 'Salario' : 'Formalidad'})
+              Marca negra = Solo preparatoria en esa región ({metricaRegionalVista === 'sueldo' ? 'Salario' : 'Formalidad'})
             </span>
             {regionActiva !== 'nacional' && (
               <button

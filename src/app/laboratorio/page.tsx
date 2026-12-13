@@ -1468,7 +1468,7 @@ function LaboratorioContenido() {
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 type="search"
-                aria-label="Filtrar tabla por carrera, sinónimo o clave CVE"
+                aria-label="Filtrar tabla por carrera, oficio o clave"
                 value={busquedaTabla}
                 onChange={(e) => setBusquedaTabla(e.target.value)}
                 placeholder="Filtrar tabla (ej. médico, sistemas, 061300)..."

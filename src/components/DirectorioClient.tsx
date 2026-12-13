@@ -324,7 +324,7 @@ export default function DirectorioClient({
             ['Total de Carreras Exportadas', `${carrerasFiltradas.length} de ${directorio.length} licenciaturas`, 'Filtradas según los criterios activos en el Catálogo Nacional'],
             ['Criterio de Ordenamiento Aplicado', ETIQUETAS_ORDEN_HUMANO[orden], 'Orden activo en pantalla al momento de exportar el catálogo'],
             ['Media Salarial Licenciatura Nacional', `${formatoMoneda(mediaSalarialCatalogo)} MXN / mes`, `${etiquetaPesosBase} deflactados con el INPC`],
-            ['Salario Base Preparatoria Nacional', `${formatoMoneda(sueldoPrepaNacional)} MXN / mes`, 'Benchmark vivo desde Supabase para Prima Salarial y ROI'],
+            ['Salario solo preparatoria nacional', `${formatoMoneda(sueldoPrepaNacional)} MXN / mes`, 'Benchmark vivo desde Supabase para Prima Salarial y ROI'],
             ['Muestra Física Total Auditada', `${totalEncuestadosCatalogo.toLocaleString('es-MX')} encuestados`, 'Profesionistas encuestados físicamente en microdatos ENOE INEGI']
           ]
         }
@@ -392,7 +392,7 @@ export default function DirectorioClient({
               <strong className="text-lg font-black text-white mt-0.5 block">
                 {totalEncuestadosCatalogo.toLocaleString('es-MX')}
               </strong>
-              <span className="text-[10px] text-slate-400">encuestados INEGI (cortes T1)</span>
+              <span className="text-[10px] text-slate-400">profesionistas encuestados por el INEGI</span>
             </div>
 
             <div className="col-span-2 sm:col-span-1 bg-slate-800/90 p-3.5 rounded-2xl border border-slate-700/80 flex flex-col justify-between">
@@ -433,9 +433,9 @@ export default function DirectorioClient({
           </div>
           <input
             type="search"
-            aria-label="Buscar carrera por nombre, sinónimo o clave CVE"
+            aria-label="Buscar carrera, oficio o clave"
             className="block w-full pl-10 pr-3 py-2.5 min-h-[38px] border border-slate-200 rounded-xl text-xs md:text-sm bg-slate-50 placeholder-slate-500 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-            placeholder="Buscar carrera (ej. médico, programación, derecho, 061300)..."
+            placeholder="Buscar carrera (ej. médico, software, derecho)..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
           />
@@ -586,7 +586,7 @@ export default function DirectorioClient({
                                 : 'bg-amber-50 text-amber-800 border-amber-200'
                             }`}
                           >
-                            Carga {carrera.categoria_carga}
+                            {/cr[ií]tica/i.test(carrera.categoria_carga) ? 'Gastos críticos' : 'Gastos altos'}
                           </span>
                         )}
                       </div>
@@ -697,7 +697,7 @@ export default function DirectorioClient({
                     </button>
 
                     <span className="inline-flex items-center gap-1 text-xs font-extrabold text-slate-600 group-hover:text-blue-600 transition-colors">
-                      <span>En mercado: {(carrera.pea_activa / 1000).toFixed(0)}k · Abrir</span>
+                      <span>{(carrera.pea_activa / 1000).toFixed(0)} mil en activo · Ver perfil</span>
                       <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" aria-hidden="true" />
                     </span>
                   </div>

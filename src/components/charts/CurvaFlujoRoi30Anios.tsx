@@ -250,6 +250,7 @@ export function CurvaFlujoRoi30Anios({
             <Area
               type="monotone"
               dataKey="acumuladoDesc"
+              baseValue={0}
               stroke={`url(#stroke-${gradientId})`}
               strokeWidth={2.4}
               fill={`url(#split-${gradientId})`}

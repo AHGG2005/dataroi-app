@@ -1352,6 +1352,10 @@ function contienePalabraCompleta(texto: string, palabra: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`).test(texto);
 }
 
+function coincideAlias(haystack: string, alias: string): boolean {
+  return alias.length <= 4 ? contienePalabraCompleta(haystack, alias) : haystack.includes(alias);
+}
+
 export function coincideBusquedaCiudadana(
   consultaRaw: string,
   textosObjetivo: Array<string | null | undefined>
@@ -1363,7 +1367,7 @@ export function coincideBusquedaCiudadana(
 
   const sinonimosDirectos = SINONIMOS_CARRERAS_MX[qNorm];
   if (sinonimosDirectos) {
-    return sinonimosDirectos.some(alias => haystack.includes(alias)) || contienePalabraCompleta(haystack, qNorm);
+    return sinonimosDirectos.some(alias => coincideAlias(haystack, alias)) || contienePalabraCompleta(haystack, qNorm);
   }
 
   if (haystack.includes(qNorm)) return true;
@@ -1374,12 +1378,12 @@ export function coincideBusquedaCiudadana(
   return tokens.every(tok => {
     const exactos = SINONIMOS_CARRERAS_MX[tok];
     if (exactos) {
-      return exactos.some(alias => haystack.includes(alias)) || contienePalabraCompleta(haystack, tok);
+      return exactos.some(alias => coincideAlias(haystack, alias)) || contienePalabraCompleta(haystack, tok);
     }
     if (haystack.includes(tok)) return true;
     if (tok.length >= 4) {
       return Object.entries(SINONIMOS_CARRERAS_MX).some(
-        ([k, aliases]) => k.startsWith(tok) && aliases.some(alias => haystack.includes(alias))
+        ([k, aliases]) => k.startsWith(tok) && aliases.some(alias => coincideAlias(haystack, alias))
       );
     }
     return false;
