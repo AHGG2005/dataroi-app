@@ -10,6 +10,7 @@ import {
   MetaPipelineInfo,
   CodigoGenero,
   RegionClave,
+  PrediccionRoiRow,
   construirBenchmarksPrepaMap,
   calcularVentanasTemporales,
   calcularSueldoConsolidadoCelda,
@@ -39,29 +40,51 @@ import {
 export { ESTADOS_POR_REGION };
 export type ModoGeneroEstricto = 'total' | 'mujeres' | 'hombres';
 
-const formatoMoneda = (valor: any) =>
+interface TooltipEntryGrafica {
+  dataKey?: string | number;
+  value?: number | string | Array<number | string> | null;
+}
+
+interface CustomTooltipGraficaProps {
+  active?: boolean;
+  payload?: TooltipEntryGrafica[];
+  label?: string | number;
+  etiquetaPesos: string;
+  esCorteParcial: boolean;
+  ultimoAnio: number;
+  mesesParcial: string;
+}
+
+interface LabelListGraficaProps {
+  x?: number | string;
+  y?: number | string;
+  index?: number;
+  value?: number | string | boolean | null;
+}
+
+const formatoMoneda = (valor: number | string | null | undefined) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(Number(valor) || 0);
 
-const formatoTickExacto5k = (valor: any) => {
+const formatoTickExacto5k = (valor: number | string | null | undefined) => {
   const n = Number(valor) || 0;
   if (n === 0) return '$0';
   return `$${Math.round(n / 1000)}k`;
 };
 
-const formatoMonedaCorta = (valor: any) => {
+const formatoMonedaCorta = (valor: number | string | null | undefined) => {
   const n = Number(valor) || 0;
   return n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : `$${Math.round(n)}`;
 };
 
-const CustomTooltip = ({ active, payload, label, etiquetaPesos, esCorteParcial, ultimoAnio, mesesParcial }: any) => {
+const CustomTooltip = ({ active, payload, label, etiquetaPesos, esCorteParcial, ultimoAnio, mesesParcial }: CustomTooltipGraficaProps) => {
   const entradasCrudas = (payload || []).filter(
-    (p: any) => p.dataKey !== 'rangoPrima' && p.dataKey !== 'rangoDeficit'
+    p => p.dataKey !== 'rangoPrima' && p.dataKey !== 'rangoDeficit'
   );
   const itemLic =
-    entradasCrudas.find((p: any) => p.dataKey === 'licSolida' && p.value != null) ||
-    entradasCrudas.find((p: any) => p.dataKey === 'licParcial' && p.value != null);
-  const itemPrepa = entradasCrudas.find((p: any) => p.dataKey === 'Base Preparatoria' && p.value != null);
-  const entradasSerie = [itemLic, itemPrepa].filter(Boolean);
+    entradasCrudas.find(p => p.dataKey === 'licSolida' && p.value != null) ||
+    entradasCrudas.find(p => p.dataKey === 'licParcial' && p.value != null);
+  const itemPrepa = entradasCrudas.find(p => p.dataKey === 'Base Preparatoria' && p.value != null);
+  const entradasSerie = [itemLic, itemPrepa].filter((e): e is TooltipEntryGrafica => Boolean(e));
 
   if (active && entradasSerie.length) {
     const valLic = Number(itemLic?.value || 0);
@@ -76,8 +99,8 @@ const CustomTooltip = ({ active, payload, label, etiquetaPesos, esCorteParcial, 
           <span>Corte ENOE {etiquetaAnio}</span>
           <span className="text-[11px] font-bold text-blue-300">{etiquetaPesos}</span>
         </p>
-        {entradasSerie.map((entry: any, index: number) => {
-          if (entry.value == null) return null;
+        {entradasSerie.map((entry, index: number) => {
+          if (entry.value == null || Array.isArray(entry.value)) return null;
           const esPrepa = entry.dataKey === 'Base Preparatoria';
           return (
             <div
@@ -172,10 +195,10 @@ export default function GraficaPredictiva({
   mapaKishPorRegion?: Record<string, number>;
   benchmarksPrepaExterno?: BenchmarksPrepaMap | null;
   metaPipelineExterno?: MetaPipelineInfo | null;
-  prediccionesExternas?: any[] | null;
+  prediccionesExternas?: PrediccionRoiRow[] | null;
   onStatsChange?: (stats: ResumenMercadoRegion) => void;
 }) {
-  const [rawData, setRawData] = useState<any[]>([]);
+  const [rawData, setRawData] = useState<PrediccionRoiRow[]>([]);
   const [prepaMapLocal, setPrepaMapLocal] = useState<BenchmarksPrepaMap | null>(null);
   const [metaLocal, setMetaLocal] = useState<MetaPipelineInfo>(META_PIPELINE_FALLBACK);
   const [loading, setLoading] = useState(true);
@@ -191,7 +214,7 @@ export default function GraficaPredictiva({
 
   useEffect(() => {
     if (Array.isArray(prediccionesExternas)) {
-      const datosLimpios = prediccionesExternas.map((row: any) => ({
+      const datosLimpios: PrediccionRoiRow[] = prediccionesExternas.map(row => ({
         ...row,
         cve_ent: normalizarRegion(row.cve_ent),
         sexo: Number(row.sexo ?? 0),
@@ -216,7 +239,7 @@ export default function GraficaPredictiva({
         const data = await res.json();
         if (cancelado) return;
 
-        const datosLimpios = (data?.prediccionesCarrera || []).map((row: any) => ({
+        const datosLimpios: PrediccionRoiRow[] = ((data?.prediccionesCarrera || []) as PrediccionRoiRow[]).map(row => ({
           ...row,
           cve_ent: normalizarRegion(row.cve_ent),
           sexo: Number(row.sexo ?? 0),
@@ -229,7 +252,7 @@ export default function GraficaPredictiva({
 
         if (!benchmarksPrepaExterno && Array.isArray(data?.prepaRows)) {
           const ventanasPre = calcularVentanasTemporales(
-            datosLimpios.map((r: any) => r.anio),
+            datosLimpios.map(r => r.anio),
             metaInfo
           );
           setPrepaMapLocal(
@@ -785,7 +808,7 @@ export default function GraficaPredictiva({
                 {!esCorteParcial && (
                   <LabelList
                     dataKey="licSolida"
-                    content={(props: any) => {
+                    content={(props: LabelListGraficaProps) => {
                       if (props.index !== indiceUltimoValido || props.value == null) return null;
                       const xPos = Number(props.x || 0);
                       const yPos = Math.max(14, Number(props.y || 0) - 10);
@@ -798,7 +821,7 @@ export default function GraficaPredictiva({
                           fontSize={11}
                           fontWeight={800}
                         >
-                          {formatoMonedaCorta(props.value)}
+                          {formatoMonedaCorta(typeof props.value === 'boolean' ? null : props.value)}
                         </text>
                       );
                     }}
@@ -821,7 +844,7 @@ export default function GraficaPredictiva({
                 >
                   <LabelList
                     dataKey="licParcial"
-                    content={(props: any) => {
+                    content={(props: LabelListGraficaProps) => {
                       if (props.index !== indiceUltimoValido || props.value == null) return null;
                       const xPos = Number(props.x || 0);
                       const yPos = Math.max(14, Number(props.y || 0) - 10);
@@ -834,7 +857,7 @@ export default function GraficaPredictiva({
                           fontSize={11}
                           fontWeight={800}
                         >
-                          {formatoMonedaCorta(props.value)}
+                          {formatoMonedaCorta(typeof props.value === 'boolean' ? null : props.value)}
                         </text>
                       );
                     }}

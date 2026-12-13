@@ -13,8 +13,60 @@ import {
   construirBenchmarksPrepaMap,
   cargarMetaPipeline,
   cargarBenchmarksPrepaRows,
-  cargarSatelitesPrepaRows
+  cargarSatelitesPrepaRows,
+  obtenerMensajeError,
+  type FilaSueldoPonderable,
+  type CostosEscenarioROI
 } from '@/lib/dataroiEngine';
+
+type FilaCsvCruda = Record<string, unknown>;
+type ValorUpsert = string | number | boolean | null;
+type FilaUpsert = Record<string, ValorUpsert>;
+type FilaSateliteSnap = {
+  cve_carrera?: string | null;
+  n_encuestados_reales?: number | null;
+  n_efectivo_kish?: number | null;
+};
+type FilaPrediccionSnap = FilaSueldoPonderable & {
+  cve_carrera?: string | null;
+};
+type DimNombreRow = {
+  cve_carrera: string;
+  nombre_carrera: string;
+  nombre_ejecutivo?: string | null;
+};
+interface MetaPipelinePayloadInput {
+  anio_inicio?: unknown;
+  ultimo_anio?: unknown;
+  ultimo_trimestre?: unknown;
+  etiqueta_corte?: unknown;
+  etiqueta_pesos_base?: unknown;
+  inpc_base?: unknown;
+  costos_roi?: CostosEscenarioROI | null;
+  canasta_alimentaria_urbana?: unknown;
+  canasta_completa_urbana?: unknown;
+  canasta_alimentaria_rural?: unknown;
+  canasta_completa_rural?: unknown;
+  etiqueta_canasta?: unknown;
+}
+interface IngestaRequestBody {
+  accion?: unknown;
+  dryRun?: unknown;
+  tabla?: unknown;
+  filas?: unknown;
+  offsetFila?: unknown;
+  snapshotAntes?: unknown;
+  conteos?: Record<string, unknown>;
+  aniosDetectadosPred?: unknown;
+  meta_pipeline?: MetaPipelinePayloadInput | null;
+  predicciones_roi?: FilaCsvCruda[];
+  satelites_cultura?: FilaCsvCruda[];
+  benchmarks_prepa?: FilaCsvCruda[];
+  satelites_prepa?: FilaCsvCruda[];
+  dim_carreras?: FilaCsvCruda[];
+  perfil_edad_anuies?: FilaCsvCruda[];
+  costos_ocultos_carrera?: FilaCsvCruda[];
+}
 
 export const maxDuration = 60;
 
@@ -67,7 +119,7 @@ async function capturarSnapshotActual(admin: SupabaseClient): Promise<SnapshotMe
     cargarMetaPipeline(admin),
     cargarBenchmarksPrepaRows(admin),
     cargarSatelitesPrepaRows(admin),
-    descargarTodoPaginado(() =>
+    descargarTodoPaginado<FilaSateliteSnap>(() =>
       admin
         .from('satelites_cultura')
         .select('cve_carrera, region, sexo, n_encuestados_reales, n_efectivo_kish')
@@ -75,7 +127,7 @@ async function capturarSnapshotActual(admin: SupabaseClient): Promise<SnapshotMe
         .eq('sexo', 0)
         .order('cve_carrera', { ascending: true })
     ),
-    descargarTodoPaginado(() =>
+    descargarTodoPaginado<FilaPrediccionSnap>(() =>
       admin
         .from('predicciones_roi')
         .select('cve_carrera, anio, sexo, poblacion_activa_total, sueldo_promedio_mensual')
@@ -93,18 +145,18 @@ async function capturarSnapshotActual(admin: SupabaseClient): Promise<SnapshotMe
   ]);
 
   const ventanas = calcularVentanasTemporales(
-    predNac.map((r: any) => Number(r.anio)),
+    predNac.map(r => Number(r.anio)),
     meta
   );
   const prepaMap = construirBenchmarksPrepaMap(prepaRows, ventanas, satPrepaRows);
 
   const cvesCertificadas = satNac
-    .filter((s: any) => padCve(s.cve_carrera) !== '999999' && esCeldaSateliteValida(s, 'nacional', 0))
-    .map((s: any) => padCve(s.cve_carrera));
+    .filter(s => padCve(s.cve_carrera) !== '999999' && esCeldaSateliteValida(s, 'nacional', 0))
+    .map(s => padCve(s.cve_carrera));
   const setCert = new Set(cvesCertificadas);
 
-  const seriesPorCar: Record<string, any[]> = {};
-  predNac.forEach((r: any) => {
+  const seriesPorCar: Record<string, FilaPrediccionSnap[]> = {};
+  predNac.forEach(r => {
     const cve = padCve(r.cve_carrera);
     if (!setCert.has(cve)) return;
     if (!seriesPorCar[cve]) seriesPorCar[cve] = [];
@@ -149,7 +201,7 @@ async function capturarSnapshotActual(admin: SupabaseClient): Promise<SnapshotMe
 async function upsertEnLotes(
   admin: SupabaseClient,
   tabla: string,
-  filas: Record<string, any>[],
+  filas: FilaUpsert[],
   onConflict: string,
   batchSize = 500
 ): Promise<number> {
@@ -165,8 +217,8 @@ async function upsertEnLotes(
   return procesadas;
 }
 
-function sanitizarPredicciones(rows: any[], offsetFila = 0): Record<string, any>[] {
-  const mapaDedup = new Map<string, Record<string, any>>();
+function sanitizarPredicciones(rows: FilaCsvCruda[], offsetFila = 0): FilaUpsert[] {
+  const mapaDedup = new Map<string, FilaUpsert>();
 
   rows.forEach((raw, idx) => {
     const numFila = offsetFila + idx + 1;
@@ -212,8 +264,8 @@ function sanitizarPredicciones(rows: any[], offsetFila = 0): Record<string, any>
   return Array.from(mapaDedup.values());
 }
 
-function sanitizarSatelites(rows: any[], offsetFila = 0): Record<string, any>[] {
-  const mapaDedup = new Map<string, Record<string, any>>();
+function sanitizarSatelites(rows: FilaCsvCruda[], offsetFila = 0): FilaUpsert[] {
+  const mapaDedup = new Map<string, FilaUpsert>();
 
   rows.forEach((raw, idx) => {
     const numFila = offsetFila + idx + 1;
@@ -230,7 +282,7 @@ function sanitizarSatelites(rows: any[], offsetFila = 0): Record<string, any>[] 
     if (!cve_carrera || cve_carrera === '000000' || cve_carrera === '999999') return;
 
     const key = `${cve_carrera}|${region}|${sexo}`;
-    const objSat: Record<string, any> = {
+    const objSat: FilaUpsert = {
       cve_carrera,
       region,
       sexo,
@@ -273,8 +325,8 @@ function sanitizarSatelites(rows: any[], offsetFila = 0): Record<string, any>[] 
   return Array.from(mapaDedup.values());
 }
 
-function sanitizarSatelitesPrepa(rows: any[], offsetFila = 0): Record<string, any>[] {
-  const mapaDedup = new Map<string, Record<string, any>>();
+function sanitizarSatelitesPrepa(rows: FilaCsvCruda[], offsetFila = 0): FilaUpsert[] {
+  const mapaDedup = new Map<string, FilaUpsert>();
 
   rows.forEach((raw, idx) => {
     const numFila = offsetFila + idx + 1;
@@ -289,7 +341,7 @@ function sanitizarSatelitesPrepa(rows: any[], offsetFila = 0): Record<string, an
     }
 
     const key = `${region}|${sexo}`;
-    const objSatPrepa: Record<string, any> = {
+    const objSatPrepa: FilaUpsert = {
       region,
       sexo,
       n_encuestados_reales: Math.max(0, Math.round(numSeguro(raw.n_encuestados_reales, 0))),
@@ -327,8 +379,8 @@ function sanitizarSatelitesPrepa(rows: any[], offsetFila = 0): Record<string, an
   return Array.from(mapaDedup.values());
 }
 
-function sanitizarBenchmarksPrepa(rows: any[], offsetFila = 0): Record<string, any>[] {
-  const mapaDedup = new Map<string, Record<string, any>>();
+function sanitizarBenchmarksPrepa(rows: FilaCsvCruda[], offsetFila = 0): FilaUpsert[] {
+  const mapaDedup = new Map<string, FilaUpsert>();
 
   rows.forEach((raw, idx) => {
     const numFila = offsetFila + idx + 1;
@@ -354,7 +406,7 @@ function sanitizarBenchmarksPrepa(rows: any[], offsetFila = 0): Record<string, a
     const desempVal = raw.tasa_desempleo_pct != null && raw.tasa_desempleo_pct !== '' ? Number(numSeguro(raw.tasa_desempleo_pct, 0).toFixed(2)) : null;
 
     const key = `${anio}|${region}|${sexo}`;
-    const objPrepa: Record<string, any> = {
+    const objPrepa: FilaUpsert = {
       anio,
       region,
       sexo,
@@ -380,8 +432,8 @@ function sanitizarBenchmarksPrepa(rows: any[], offsetFila = 0): Record<string, a
   return Array.from(mapaDedup.values());
 }
 
-function sanitizarDimCarreras(rows: any[], offsetFila = 0): Record<string, any>[] {
-  const mapaDedup = new Map<string, Record<string, any>>();
+function sanitizarDimCarreras(rows: FilaCsvCruda[], offsetFila = 0): FilaUpsert[] {
+  const mapaDedup = new Map<string, FilaUpsert>();
   const tieneEjecutivo = rows.some(r => r.nombre_ejecutivo !== undefined);
   const tieneSemestres = rows.some(r => r.semestres_default !== undefined);
   const tieneCapex = rows.some(r => r.capex_mxn !== undefined);
@@ -396,7 +448,7 @@ function sanitizarDimCarreras(rows: any[], offsetFila = 0): Record<string, any>[
       throw new Error(`dim_carreras fila ${numFila}: 'nombre_carrera' vacío para CVE ${cve_carrera}.`);
     }
 
-    const obj: Record<string, any> = {
+    const obj: FilaUpsert = {
       cve_carrera,
       nombre_carrera
     };
@@ -420,20 +472,20 @@ function sanitizarDimCarreras(rows: any[], offsetFila = 0): Record<string, any>[
   return Array.from(mapaDedup.values());
 }
 
-function enteroNullable(raw: any): number | null {
+function enteroNullable(raw: unknown): number | null {
   if (raw === null || raw === undefined || String(raw).trim() === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) ? Math.max(0, Math.round(n)) : null;
 }
 
-function decimalNullable(raw: any, decimales = 1): number | null {
+function decimalNullable(raw: unknown, decimales = 1): number | null {
   if (raw === null || raw === undefined || String(raw).trim() === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) ? Number(n.toFixed(decimales)) : null;
 }
 
-function sanitizarPerfilEdadAnuies(rows: any[], offsetFila = 0): Record<string, any>[] {
-  const mapaDedup = new Map<string, Record<string, any>>();
+function sanitizarPerfilEdadAnuies(rows: FilaCsvCruda[], offsetFila = 0): FilaUpsert[] {
+  const mapaDedup = new Map<string, FilaUpsert>();
 
   rows.forEach((raw, idx) => {
     const numFila = offsetFila + idx + 1;
@@ -457,7 +509,7 @@ function sanitizarPerfilEdadAnuies(rows: any[], offsetFila = 0): Record<string, 
     }
 
     const key = `${cve_carrera}|${region}|${sexo}`;
-    const objEdad: Record<string, any> = {
+    const objEdad: FilaUpsert = {
       cve_carrera,
       region,
       sexo,
@@ -488,8 +540,8 @@ function sanitizarPerfilEdadAnuies(rows: any[], offsetFila = 0): Record<string, 
   return Array.from(mapaDedup.values());
 }
 
-function sanitizarCostosOcultosCarrera(rows: any[], offsetFila = 0): Record<string, any>[] {
-  const mapaDedup = new Map<string, Record<string, any>>();
+function sanitizarCostosOcultosCarrera(rows: FilaCsvCruda[], offsetFila = 0): FilaUpsert[] {
+  const mapaDedup = new Map<string, FilaUpsert>();
 
   rows.forEach((raw, idx) => {
     const numFila = offsetFila + idx + 1;
@@ -499,7 +551,7 @@ function sanitizarCostosOcultosCarrera(rows: any[], offsetFila = 0): Record<stri
     const tRaw = String(raw.tipo_exposicion_ia ?? 'aumentacion').trim().toLowerCase();
     const tipo_exposicion_ia = TIPOS_EXPOSICION_IA_VALIDOS.has(tRaw) ? tRaw : 'aumentacion';
 
-    const sTxt = (v: any, campo: string, requerido = false) => {
+    const sTxt = (v: unknown, campo: string, requerido = false) => {
       const txt = String(v ?? '').trim();
       if (requerido && !txt) {
         throw new Error(`costos_ocultos_carrera fila ${numFila}: campo '${campo}' vacío para CVE ${cve_carrera}.`);
@@ -568,7 +620,7 @@ async function construirReporteImpacto(
     .from('dim_carreras')
     .select('cve_carrera, nombre_carrera, nombre_ejecutivo');
   const mapaNombres: Record<string, string> = {};
-  (dimRows || []).forEach((d: any) => {
+  ((dimRows || []) as DimNombreRow[]).forEach(d => {
     mapaNombres[padCve(d.cve_carrera)] = d.nombre_ejecutivo || d.nombre_carrera;
   });
 
@@ -636,7 +688,7 @@ async function construirReporteImpacto(
 
 async function actualizarMetaPipeline(
   admin: SupabaseClient,
-  metaPayload: any,
+  metaPayload: MetaPipelinePayloadInput | null,
   aniosNuevos: number[]
 ): Promise<boolean> {
   if (!metaPayload && aniosNuevos.length === 0) return false;
@@ -662,7 +714,7 @@ async function actualizarMetaPipeline(
       : metaActual.inpc_base;
   const costosRoiFinal = metaPayload?.costos_roi || metaActual.costos_roi;
 
-  const upsertMetaObj: Record<string, any> = {
+  const upsertMetaObj: Record<string, unknown> = {
     id: 1,
     anio_inicio: anioInicioFinal,
     ultimo_anio: ultimoAnioFinal,
@@ -730,7 +782,7 @@ export async function GET(req: NextRequest) {
       cargarMetaPipeline(client)
     ]);
 
-    const payload: Record<string, any> = {
+    const payload = {
       ok: true,
       meta,
       snapshot: {
@@ -758,9 +810,9 @@ export async function GET(req: NextRequest) {
         'Cache-Control': 'no-store'
       }
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err?.message || 'Error consultando el estado actual.' },
+      { error: obtenerMensajeError(err, 'Error consultando el estado actual.') },
       { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }
@@ -785,9 +837,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let body: any;
+    let body: IngestaRequestBody;
     try {
-      body = await req.json();
+      body = (await req.json()) as IngestaRequestBody;
     } catch {
       return NextResponse.json(
         { error: 'Cuerpo JSON inválido o malformado.' },
@@ -822,7 +874,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, dryRun: modoDryRun, tabla, procesadas: 0, aniosDetectados: [] });
       }
 
-      let limpias: Record<string, any>[] = [];
+      let limpias: FilaUpsert[] = [];
       let onConflict = '';
       let aniosDetectados: number[] = [];
 
@@ -878,7 +930,7 @@ export async function POST(req: NextRequest) {
     if (accion === 'finalizar') {
       const metaPayload = body?.meta_pipeline && typeof body.meta_pipeline === 'object' ? body.meta_pipeline : null;
       const aniosNuevos = Array.isArray(body?.aniosDetectadosPred)
-        ? body.aniosDetectadosPred.map((a: any) => Number(a)).filter(Number.isFinite)
+        ? body.aniosDetectadosPred.map((a: unknown) => Number(a)).filter(Number.isFinite)
         : [];
       const conteos = body?.conteos && typeof body.conteos === 'object' ? body.conteos : {};
 
@@ -1041,9 +1093,9 @@ export async function POST(req: NextRequest) {
       conteos,
       impacto
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err?.message || 'Error interno durante la ingesta de datos.' },
+      { error: obtenerMensajeError(err, 'Error interno durante la ingesta de datos.') },
       { status: 500 }
     );
   }

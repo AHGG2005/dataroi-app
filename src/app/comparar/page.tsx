@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 
 async function CompararCargador() {
   const resumen = await getNavbarResumenCacheado();
-  return <CompararClient resumenInicial={resumen as any} />;
+  return <CompararClient resumenInicial={resumen} />;
 }
 
 export default function CompararPage() {

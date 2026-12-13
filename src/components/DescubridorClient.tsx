@@ -34,6 +34,7 @@ import {
   calcularIndicadoresSatelite,
   numSeguro
 } from '@/lib/dataroiEngine';
+import type { DescubridorCarreraItem } from '@/lib/dataroiServerData';
 import MicroAyuda from '@/components/MicroAyuda';
 import {
   Home, ShieldAlert, Scale, ChevronRight, ChevronLeft, Trophy,
@@ -446,7 +447,7 @@ export default function DescubridorClient({
   metaPipeline = META_PIPELINE_FALLBACK,
   ventanas
 }: {
-  datos: any[];
+  datos: DescubridorCarreraItem[];
   benchmarksPrepa?: BenchmarksPrepaMap;
   metaPipeline?: MetaPipelineInfo;
   ventanas?: VentanasTemporales;
@@ -609,7 +610,7 @@ export default function DescubridorClient({
 
       const guardadoRaw = sessionStorage.getItem(STORAGE_KEY_DESCUBRIDOR);
       const parsedSession = guardadoRaw ? JSON.parse(guardadoRaw) : null;
-      const esRegValida = (r: any): r is RegionClave => (REGIONES_ORDEN as readonly string[]).includes(String(r));
+      const esRegValida = (r: unknown): r is RegionClave => (REGIONES_ORDEN as readonly string[]).includes(String(r));
 
       const tieneParamsUrl = Boolean(regUrl || genUrl || modoUrl || sueldoUrl || prioUrl || compUrl);
 
@@ -957,7 +958,7 @@ export default function DescubridorClient({
           pilar_merito: evalUniversal.pilares.meritocracia + rawMovilidad * 0.0001,
           pilar_futuro: evalUniversal.pilares.blindajeFuturo + rawIA * 0.0001,
           pilar_estabilidad: rawBalance
-        }
+        } as Record<string, number>
       };
     });
 
@@ -1129,7 +1130,7 @@ export default function DescubridorClient({
         return b.matchScoreExacto - a.matchScoreExacto;
       }
       if (modoEvaluacion === 'afinidad' && activos[0]) {
-        const diffPrio1 = ((b.crudos as any)[activos[0]] ?? 0) - ((a.crudos as any)[activos[0]] ?? 0);
+        const diffPrio1 = (b.crudos[activos[0]] ?? 0) - (a.crudos[activos[0]] ?? 0);
         if (Math.abs(diffPrio1) > 0.0001) return diffPrio1;
       }
       return b.sueldo_esperado - a.sueldo_esperado;
@@ -1274,7 +1275,7 @@ export default function DescubridorClient({
 
     const numRubros = modoEvaluacion === 'calificacion' ? PILARES_CALIFICACION_UNIVERSAL.length : activos.length;
 
-    const filas: ValorCeldaExcel[][] = listaOrdenadaCompleta.map((c: any) => {
+    const filas: ValorCeldaExcel[][] = listaOrdenadaCompleta.map((c) => {
       const pos = c.rankAfinidad;
       const estiloPodioIdentificador: EstiloCeldaExcel | undefined =
         pos === 1 ? 'gold' : pos === 2 ? 'silver' : pos === 3 ? 'bronze' : undefined;
@@ -1306,7 +1307,7 @@ export default function DescubridorClient({
 
       const celdasPrioridades: ValorCeldaExcel[] = [];
       for (let idx = 0; idx < numRubros; idx++) {
-        const itemP = (c.desglosePrioridades || []).find((d: any) => d.orden === idx + 1);
+        const itemP = (c.desglosePrioridades || []).find(d => d.orden === idx + 1);
         if (itemP) {
           let estiloRubro: EstiloCeldaExcel | undefined = undefined;
           if (itemP.rankRubro === 1) {
@@ -2687,7 +2688,7 @@ export default function DescubridorClient({
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-                            {carrera.desglosePrioridades.map((item: any) => {
+                            {carrera.desglosePrioridades.map((item) => {
                               const esOroRubro = item.rankRubro === 1;
                               const esPlataRubro = item.rankRubro === 2;
                               const esBronceRubro = item.rankRubro === 3;

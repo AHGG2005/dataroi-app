@@ -139,6 +139,28 @@ export interface SatelitePrepaRow {
   brecha_genero_hogar_hrs: number;
 }
 
+export interface SateliteCulturaRow extends SatelitePrepaRow {
+  cve_carrera: string;
+  riesgo_ia_score: number;
+  tipo_exposicion_ia?: TipoExposicionIA | null;
+}
+
+export interface PrediccionRoiRow {
+  cve_carrera: string;
+  cve_ent: string;
+  anio: number;
+  sexo: number;
+  is_stem?: number | boolean | null;
+  poblacion_activa_total: number;
+  desempleados_reales: number;
+  sueldo_promedio_mensual: number;
+  indice_saturacion_pct: number;
+  tasa_desempleo?: number | null;
+  sueldo_peor_escenario?: number | null;
+  sueldo_mejor_escenario?: number | null;
+  tipo_dato?: string;
+}
+
 export interface PerfilEdadAnuiesRow {
   cve_carrera: string;
   region: string;
@@ -315,6 +337,15 @@ export function numSeguro(val: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+export function obtenerMensajeError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === 'object' && err !== null && 'message' in err) {
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === 'string' && msg.trim().length > 0) return msg;
+  }
+  return fallback;
+}
+
 export function normalizarRegion(entRaw: unknown): RegionClave {
   const s = String(entRaw ?? 'nacional').toLowerCase().trim();
   if (s === '0' || s === '00' || s === 'nacional') return 'nacional';
@@ -324,8 +355,17 @@ export function normalizarRegion(entRaw: unknown): RegionClave {
   return encontrada ? (encontrada[0] as RegionClave) : 'nacional';
 }
 
-export async function descargarTodoPaginado<T = any>(
-  construirQuery: () => any,
+export interface SupabasePaginatedQueryResult {
+  data: readonly unknown[] | null;
+  error: { message: string } | null;
+}
+
+export interface SupabaseRangeQuery {
+  range: (from: number, to: number) => PromiseLike<SupabasePaginatedQueryResult>;
+}
+
+export async function descargarTodoPaginado<T = Record<string, unknown>>(
+  construirQuery: () => SupabaseRangeQuery,
   pageSize = 1000,
   opciones?: OpcionesCargaSupabase
 ): Promise<T[]> {
@@ -341,7 +381,7 @@ export async function descargarTodoPaginado<T = any>(
       break;
     }
     if (!data || data.length === 0) break;
-    acumulado = acumulado.concat(data as T[]);
+    acumulado = acumulado.concat(data as unknown as T[]);
     if (data.length < pageSize) break;
     desde += pageSize;
   }
@@ -489,10 +529,10 @@ export async function cargarCostosOcultosRows(
       }
       return [];
     }
-    return (data || []).map((r: any) => ({
-      ...r,
-      cve_carrera: padCve(r.cve_carrera)
-    })) as CostoOcultoCarreraRow[];
+    return (data || []).map(r => ({
+      ...(r as CostoOcultoCarreraRow),
+      cve_carrera: padCve((r as { cve_carrera?: unknown }).cve_carrera)
+    }));
   } catch (err) {
     if (opciones?.lanzarEnError) throw err;
     return [];
@@ -520,11 +560,11 @@ export async function cargarCatalogoCarreras(
       throw new Error(`Error consultando dim_carreras: ${resBasic.error.message}`);
     }
     return (resBasic.data || [])
-      .map((r: any) => ({ ...r, cve_carrera: padCve(r.cve_carrera) }))
+      .map(r => ({ ...(r as DimCarreraRow), cve_carrera: padCve((r as { cve_carrera?: unknown }).cve_carrera) }))
       .filter((r: DimCarreraRow) => r.cve_carrera !== '999999');
   }
 
-  return (data as any[])
+  return (data as DimCarreraRow[])
     .map(r => ({ ...r, cve_carrera: padCve(r.cve_carrera) }))
     .filter(r => r.cve_carrera !== '999999');
 }
@@ -748,7 +788,16 @@ export function construirBenchmarksPrepaMap(
 // ============================================================================
 // VALIDACIÓN UNIFICADA DE CELDAS (MISMA REGLA EN LAS 4 PÁGINAS Y EN VERSUS)
 // ============================================================================
-export function esCeldaSateliteValida(sat: any, region: string, sexo: CodigoGenero): boolean {
+export type CeldaSateliteValidable = {
+  n_encuestados_reales?: number | null;
+  n_efectivo_kish?: number | null;
+};
+
+export function esCeldaSateliteValida(
+  sat: CeldaSateliteValidable | null | undefined,
+  region: string,
+  sexo: CodigoGenero
+): boolean {
   if (!sat) return false;
   const nReal = numSeguro(sat.n_encuestados_reales, 0);
   const hasKish = sat.n_efectivo_kish != null;
@@ -765,7 +814,14 @@ export function esCeldaSateliteValida(sat: any, region: string, sexo: CodigoGene
 // ============================================================================
 // CÁLCULO SALARIAL CONSOLIDADO (SIN DOBLE BÜHLMANN)
 // ============================================================================
-export function calcularSueldoPonderado(filas: any[]): number {
+export type FilaSueldoPonderable = {
+  anio?: number | string | null;
+  sueldo_promedio_mensual?: number | null;
+  sueldo?: number | null;
+  poblacion_activa_total?: number | null;
+};
+
+export function calcularSueldoPonderado(filas: readonly FilaSueldoPonderable[]): number {
   const validas = filas.filter(r => Number(r.sueldo_promedio_mensual || 0) > 0);
   if (validas.length === 0) return 0;
   const sumaPob = validas.reduce((acc, r) => acc + Math.max(1, Number(r.poblacion_activa_total || 1)), 0);
@@ -777,7 +833,7 @@ export function calcularSueldoPonderado(filas: any[]): number {
 }
 
 export function calcularSueldoConsolidadoCelda(
-  filasCelda: any[],
+  filasCelda: readonly FilaSueldoPonderable[],
   ventanas: VentanasTemporales,
   sueldoFallback = 0
 ): number {
@@ -796,7 +852,7 @@ export function calcularSueldoConsolidadoCelda(
 // CLASIFICADOR ÚNICO DE TENDENCIA REAL (100% DINÁMICO CON VENTANAS)
 // ============================================================================
 export function clasificarTendenciaRealDinamica(
-  filasReales: any[],
+  filasReales: readonly FilaSueldoPonderable[],
   ventanas?: VentanasTemporales
 ): {
   etiqueta: string;
@@ -907,8 +963,21 @@ export function clasificarTendenciaRealDinamica(
 // ============================================================================
 // MÉTRICAS DE CALIDAD, FORMALIDAD, MERITOCRACIA Y ROI UNIFICADAS
 // ============================================================================
+export type SateliteIndicadoresInput = Partial<{
+  pct_contrato: number | null;
+  pct_aguinaldo: number | null;
+  pct_afore: number | null;
+  pct_pluriempleo: number | null;
+  pct_desarraigo: number | null;
+  pct_sindicato: number | null;
+  pct_nepotismo: number | null;
+  indice_privilegio: number | null;
+  riesgo_ia_score: number | null;
+  pct_formalidad_inegi: number | null;
+}>;
+
 export function calcularIndicadoresSatelite(params: {
-  sat: any;
+  sat: SateliteIndicadoresInput | null | undefined;
   sueldoMensual: number;
   sueldoPrepa: number;
   mediaEstratoContexto: number;

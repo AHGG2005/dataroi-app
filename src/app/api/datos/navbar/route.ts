@@ -1,4 +1,5 @@
 import { connection, NextResponse } from 'next/server';
+import { obtenerMensajeError } from '@/lib/dataroiEngine';
 import { getNavbarResumenCacheado } from '@/lib/dataroiServerData';
 
 export async function GET() {
@@ -10,9 +11,9 @@ export async function GET() {
         'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600'
       }
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err?.message || 'Error consultando resumen de navegación.' },
+      { error: obtenerMensajeError(err, 'Error consultando resumen de navegación.') },
       { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }

@@ -28,6 +28,9 @@ import {
   type DimCarreraRow,
   type BenchmarkPrepaRow,
   type SatelitePrepaRow,
+  type SateliteCulturaRow,
+  type PrediccionRoiRow,
+  type PerfilEdadAnuiesRow,
   type MetaPipelineInfo,
   calcularVentanasTemporales,
   construirBenchmarksPrepaMap,
@@ -89,9 +92,9 @@ export interface NavbarResumenPayload {
 }
 
 interface CarreraVersusApiData {
-  satelites: any[];
-  series: any[];
-  perfilEdadAnuies?: any[];
+  satelites: SateliteCulturaRow[];
+  series: PrediccionRoiRow[];
+  perfilEdadAnuies?: PerfilEdadAnuiesRow[];
   costoOcultoResumen?: {
     indice_carga_oculta: number;
     categoria_carga: string;
@@ -143,7 +146,7 @@ function parseGeneroQuery(raw: string | null): CodigoGenero {
   return 0;
 }
 
-function obtenerSectorPrincipal(sat: any): string {
+function obtenerSectorPrincipal(sat: SateliteCulturaRow | null | undefined): string {
   if (!sat) return 'Privado / Mixto';
   const sectores = [
     { nombre: 'Corporativo', val: numSeguro(sat.pct_corp, 0) },

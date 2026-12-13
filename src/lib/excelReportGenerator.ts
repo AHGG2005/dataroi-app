@@ -114,7 +114,7 @@ export function leerEstadoDescubridorGlobal(): {
       modoEvaluacion: parsed.modoEvaluacion === 'afinidad' ? 'afinidad' : 'calificacion',
       activos: Array.isArray(parsed.activos) ? parsed.activos.slice(0, 5) : [],
       carrerasCompararCves: Array.isArray(parsed.carrerasCompararCves)
-        ? parsed.carrerasCompararCves.map((c: any) => String(c).padStart(6, '0')).slice(0, 3)
+        ? parsed.carrerasCompararCves.map((c: unknown) => String(c).padStart(6, '0')).slice(0, 3)
         : []
     };
   } catch {
@@ -335,9 +335,9 @@ export function obtenerSemaforoScoreDataROI(score: number) {
 // ============================================================================
 // 1. EXPORTADOR CSV BLINDADO BAJO ESTÁNDAR RFC 4180 (CERO DESFASES DE COLUMNA)
 // ============================================================================
-export function escaparCeldaCSV(val: any): string {
+export function escaparCeldaCSV(val: unknown): string {
   if (val === null || val === undefined) return '""';
-  const raw = typeof val === 'object' && 'v' in val ? val.v : val;
+  const raw = typeof val === 'object' && val !== null && 'v' in val ? (val as CeldaExcelObj).v : val;
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     return String(raw);
   }

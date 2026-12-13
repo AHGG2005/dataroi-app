@@ -1,5 +1,11 @@
 import { connection, NextRequest, NextResponse } from 'next/server';
-import { padCve } from '@/lib/dataroiEngine';
+import {
+  padCve,
+  obtenerMensajeError,
+  type SateliteCulturaRow,
+  type PrediccionRoiRow,
+  type PerfilEdadAnuiesRow
+} from '@/lib/dataroiEngine';
 import {
   getSatelitesTodosCacheado,
   getPrediccionesRealesTodasCacheado,
@@ -32,9 +38,9 @@ export async function GET(req: NextRequest) {
     ]);
 
     const carreras: Record<string, {
-      satelites: any[];
-      series: any[];
-      perfilEdadAnuies: any[];
+      satelites: SateliteCulturaRow[];
+      series: PrediccionRoiRow[];
+      perfilEdadAnuies: PerfilEdadAnuiesRow[];
       costoOcultoResumen: {
         indice_carga_oculta: number;
         categoria_carga: string;
@@ -76,9 +82,9 @@ export async function GET(req: NextRequest) {
         }
       }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err?.message || 'Error cargando datos del comparador Versus.' },
+      { error: obtenerMensajeError(err, 'Error cargando datos del comparador Versus.') },
       { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }

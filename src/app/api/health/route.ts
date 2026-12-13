@@ -1,5 +1,6 @@
 import { connection, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { obtenerMensajeError } from '@/lib/dataroiEngine';
 
 /**
  * Keep-alive ligero para evitar pausa de 7 días en Supabase Free Tier.
@@ -44,9 +45,9 @@ export async function GET() {
       },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { ok: false, status: 'error', error: err?.message || 'Error de conexión con Supabase.' },
+      { ok: false, status: 'error', error: obtenerMensajeError(err, 'Error de conexión con Supabase.') },
       { status: 503, headers: { 'Cache-Control': 'no-store' } }
     );
   }

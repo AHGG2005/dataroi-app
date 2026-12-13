@@ -6,10 +6,14 @@ import {
   DATAROI_VERSION_ACTUAL,
   obtenerSemestresDefault,
   type CodigoGenero,
+  type CodigoTendencia,
   type RegionClave,
+  type TipoExposicionIA,
   type DimCarreraRow,
   type BenchmarkPrepaRow,
   type SatelitePrepaRow,
+  type SateliteCulturaRow,
+  type PrediccionRoiRow,
   type MetaPipelineInfo,
   type BenchmarksPrepaMap,
   type VentanasTemporales,
@@ -189,14 +193,118 @@ export type LugaresRankingCarreraCell = {
   riesgo_ia_score: string;
 };
 
+export interface DescubridorPerfilCelda {
+  celdaValida: boolean;
+  n_encuestados_reales: number;
+  n_efectivo_kish: number;
+  volumen_muestra_nacional: number;
+  sueldo_esperado: number;
+  tendencia_salarial: string;
+  tendencia_codigo: CodigoTendencia;
+  cambio_real_pct: number;
+  tasa_desempleo: number;
+  indice_saturacion_pct: number;
+  volumen_validado: number;
+  brecha_salarial_pct: number;
+  pct_micro: number;
+  pct_pyme: number;
+  pct_corp: number;
+  pct_gobierno: number;
+  pct_home_office: number;
+  pct_nepotismo: number;
+  pct_pluriempleo: number;
+  pct_medio_tiempo: number;
+  pct_desarraigo: number;
+  pct_contrato: number;
+  pct_sindicato: number;
+  pct_aguinaldo: number;
+  pct_afore: number;
+  pct_sgmm: number;
+  pct_materno: number;
+  pct_materno_estructural: number;
+  pct_formalidad_inegi: number | null;
+  indice_privilegio: number;
+  hrs_doble_jornada_hombres: number;
+  hrs_doble_jornada_mujeres: number;
+  brecha_genero_hogar_hrs: number;
+  riesgo_ia_score: number;
+  tipo_exposicion_ia: TipoExposicionIA | null;
+}
+
+export interface DescubridorCarreraItem {
+  cve_carrera: string;
+  nombre_carrera: string;
+  nombre_oficial_inegi: string;
+  semestres_default: number;
+  capex_mxn: number | null;
+  costo_operativo_estandar_mxn: number | null;
+  tendencia_salarial: string;
+  tendencia_codigo: CodigoTendencia;
+  cambio_real_pct: number;
+  volumen_nacional_activo: number;
+  volumen_nacional_2026: number;
+  cumpleFiltroNacional: boolean;
+  perfiles: Record<string, Record<number, DescubridorPerfilCelda>>;
+}
+
+export interface NavbarResumenPayload {
+  catalogo: DimCarreraRow[];
+  totalCertificadas: number;
+  certificadasCves: string[];
+  metaPipeline: MetaPipelineInfo;
+  prepaRows: BenchmarkPrepaRow[];
+  satPrepaRows: SatelitePrepaRow[];
+  mediasSatPorRegSexo: Record<string, { estrato: number; nepotismo: number }>;
+}
+
+export interface LaboratorioFilaItem {
+  [key: string]: string | number | boolean | null;
+  cve_carrera: string;
+  nombre_carrera: string;
+  nombre_oficial: string;
+  is_stem: boolean;
+  n_encuestados: number;
+  pea_activa: number;
+  score_dataroi: number;
+  sueldo_mensual: number;
+  sueldo_joven_22_29: number | null;
+  prima_prepa_pct: number;
+  calidad_oit_pct: number;
+  formalidad_pct: number;
+  tasa_desempleo: number;
+  saturacion_pct: number;
+  tasa_admision_pct: number | null;
+  tasa_titulacion_pct: number | null;
+  pct_matricula_publica: number | null;
+  riesgo_ia_score: number;
+  blindaje_ia_pct: number;
+  indice_privilegio: number;
+  pct_nepotismo: number;
+  pct_contrato: number;
+  pct_aguinaldo: number;
+  pct_afore: number;
+  pct_sgmm: number;
+  pct_sindicato: number;
+  pct_materno: number;
+  pct_corp: number;
+  pct_pyme: number;
+  pct_micro: number;
+  pct_gobierno: number;
+  pct_home_office: number;
+  pct_pluriempleo: number;
+  pct_desarraigo: number;
+  hrs_hogar: number;
+  indice_carga_oculta: number | null;
+}
+
 export interface CarreraDetallePayload {
   carreraInfo: DimCarreraRow;
   metaPipeline: MetaPipelineInfo;
   prepaRows: BenchmarkPrepaRow[];
   satPrepaRows: SatelitePrepaRow[];
   ventanas: VentanasTemporales;
-  satelitesCarrera: any[];
-  prediccionesCarrera: any[];
+  satelitesCarrera: SateliteCulturaRow[];
+  prediccionesCarrera: PrediccionRoiRow[];
   perfilEdadAnuiesCarrera: PerfilEdadAnuiesRow[];
   costoOculto: CostoOcultoCarreraRow | null;
   benchmarksSatPorRegSexo: Record<string, BenchmarkSateliteItem>;
@@ -218,7 +326,7 @@ export interface LaboratorioPayload {
   sexo: CodigoGenero;
   metaPipeline: MetaPipelineInfo;
   ventanas: VentanasTemporales;
-  filasActivas: any[];
+  filasActivas: LaboratorioFilaItem[];
   mediaVariables: Record<string, number>;
   censoGeneroPorStem: {
     all: CensoGeneroLaboratorio;
@@ -262,13 +370,13 @@ export async function getCatalogoYMetaCacheado(): Promise<{
   return { carreras, metaPipeline, prepaRows, satPrepaRows };
 }
 
-export async function getSatelitesTodosCacheado(): Promise<any[]> {
+export async function getSatelitesTodosCacheado(): Promise<SateliteCulturaRow[]> {
   'use cache';
   cacheLife('days');
   cacheTag('dataroi-datos');
 
   const client = crearSupabaseSoloLectura();
-  const rows = await descargarTodoPaginado(
+  const rows = await descargarTodoPaginado<SateliteCulturaRow>(
     () =>
       client
         .from('satelites_cultura')
@@ -284,7 +392,7 @@ export async function getSatelitesTodosCacheado(): Promise<any[]> {
     throw new Error('satelites_cultura devolvió 0 filas; se aborta para no envenenar caché.');
   }
 
-  return rows.map((r: any) => ({
+  return rows.map(r => ({
     ...r,
     cve_carrera: padCve(r.cve_carrera),
     region: normalizarRegion(r.region),
@@ -292,37 +400,53 @@ export async function getSatelitesTodosCacheado(): Promise<any[]> {
   }));
 }
 
-export async function getPrediccionesRealesTodasCacheado(): Promise<any[]> {
+async function getPrediccionesRealesPorRegionCacheado(region: RegionClave): Promise<PrediccionRoiRow[]> {
   'use cache';
   cacheLife('days');
   cacheTag('dataroi-datos');
 
   const client = crearSupabaseSoloLectura();
-  const rows = await descargarTodoPaginado(
-    () =>
-      client
+  const rows = await descargarTodoPaginado<PrediccionRoiRow>(
+    () => {
+      const base = client
         .from('predicciones_roi')
         .select(COLS_PREDICCIONES_REALES)
-        .eq('tipo_dato', 'Real')
+        .eq('tipo_dato', 'Real');
+      const filtrada =
+        region === 'nacional'
+          ? base.in('cve_ent', ['nacional', '0', '00']).order('cve_ent', { ascending: true })
+          : base.eq('cve_ent', region);
+      return filtrada
         .order('cve_carrera', { ascending: true })
-        .order('cve_ent', { ascending: true })
         .order('sexo', { ascending: true })
-        .order('anio', { ascending: true }),
+        .order('anio', { ascending: true });
+    },
     1000,
     { lanzarEnError: true }
   );
 
   if (!rows || rows.length === 0) {
-    throw new Error('predicciones_roi devolvió 0 filas; se aborta para no envenenar caché.');
+    throw new Error(`predicciones_roi (${region}) devolvió 0 filas; se aborta para no envenenar caché.`);
   }
 
-  return rows.map((row: any) => ({
+  return rows.map(row => ({
     ...row,
     cve_carrera: padCve(row.cve_carrera),
     cve_ent: normalizarRegion(row.cve_ent),
     sexo: Number(row.sexo ?? 0),
     anio: Number(row.anio)
   }));
+}
+
+export async function getPrediccionesRealesTodasCacheado(): Promise<PrediccionRoiRow[]> {
+  const particiones = await Promise.all(
+    REGIONES_ORDEN.map(region => getPrediccionesRealesPorRegionCacheado(region))
+  );
+  const combinadas = particiones.flat();
+  if (combinadas.length === 0) {
+    throw new Error('predicciones_roi devolvió 0 filas al recomponer particiones regionales.');
+  }
+  return combinadas;
 }
 
 export async function getPerfilEdadAnuiesTodosCacheado(): Promise<PerfilEdadAnuiesRow[]> {
@@ -337,12 +461,12 @@ export async function getPerfilEdadAnuiesTodosCacheado(): Promise<PerfilEdadAnui
     throw new Error('perfil_edad_anuies devolvió 0 filas; se aborta para no envenenar caché.');
   }
 
-  return rows.map((row: any) => ({
+  return rows.map(row => ({
     ...row,
     cve_carrera: padCve(row.cve_carrera),
     region: normalizarRegion(row.region),
     sexo: Number(row.sexo ?? 0)
-  })) as PerfilEdadAnuiesRow[];
+  }));
 }
 
 export async function getCostosOcultosTodosCacheado(): Promise<CostoOcultoCarreraRow[]> {
@@ -357,17 +481,17 @@ export async function getCostosOcultosTodosCacheado(): Promise<CostoOcultoCarrer
     throw new Error('costos_ocultos_carrera devolvió 0 filas; se aborta para no envenenar caché.');
   }
 
-  return rows.map((row: any) => ({
+  return rows.map(row => ({
     ...row,
     cve_carrera: padCve(row.cve_carrera)
-  })) as CostoOcultoCarreraRow[];
+  }));
 }
 
 // ============================================================================
 // 2. HELPERS PUROS COMPARTIDOS DE ESTADÍSTICA Y RANKING
 // ============================================================================
 
-function obtenerSectorLider(sat: any): string {
+function obtenerSectorLider(sat: SateliteCulturaRow): string {
   const sectores = [
     { label: 'PYME', val: Number(sat?.pct_pyme || 0) },
     { label: 'Independiente / Micro', val: Number(sat?.pct_micro || 0) },
@@ -377,7 +501,7 @@ function obtenerSectorLider(sat: any): string {
   return `${sectores[0].val.toFixed(1)}% ${sectores[0].label}`;
 }
 
-function auditarCohorteNacional(filasReales: any[], minAniosRequeridos: number): boolean {
+function auditarCohorteNacional(filasReales: PrediccionRoiRow[], minAniosRequeridos: number): boolean {
   const filasValidas = filasReales.filter(r => numSeguro(r.sueldo_promedio_mensual, 0) > 0);
   const aniosUnicos = new Set(filasValidas.map(r => Number(r.anio)));
   if (aniosUnicos.size < minAniosRequeridos) return false;
@@ -388,8 +512,27 @@ function auditarCohorteNacional(filasReales: any[], minAniosRequeridos: number):
   return true;
 }
 
+type CampoNumericoSatelite =
+  | 'pct_contrato'
+  | 'pct_aguinaldo'
+  | 'pct_afore'
+  | 'pct_materno'
+  | 'pct_sindicato'
+  | 'pct_sgmm'
+  | 'pct_home_office'
+  | 'pct_medio_tiempo'
+  | 'pct_pluriempleo'
+  | 'pct_desarraigo'
+  | 'pct_nepotismo'
+  | 'indice_privilegio'
+  | 'pct_micro'
+  | 'pct_pyme'
+  | 'pct_corp'
+  | 'pct_gobierno'
+  | 'riesgo_ia_score';
+
 function calcularBenchmarkDinamicoSatelites(
-  todasFilas: any[],
+  todasFilas: SateliteCulturaRow[],
   reg: RegionClave,
   sx: CodigoGenero
 ): BenchmarkSateliteItem {
@@ -405,7 +548,7 @@ function calcularBenchmarkDinamicoSatelites(
   if (lote.length === 0) return BENCHMARK_VACIO;
 
   const sumaPeso = lote.reduce((acc, r) => acc + Math.max(1, numSeguro(r.volumen_muestra_nacional, 1)), 0);
-  const mediaPond = (campo: string, dec = 1) => {
+  const mediaPond = (campo: CampoNumericoSatelite, dec = 1) => {
     const prod = lote.reduce(
       (acc, r) => acc + numSeguro(r[campo], 0) * Math.max(1, numSeguro(r.volumen_muestra_nacional, 1)),
       0
@@ -467,8 +610,8 @@ function calcularBenchmarkDinamicoSatelites(
 }
 
 function calcularMediasMercadoPorSexo(
-  todasPredicciones: any[],
-  todosSatelites: any[],
+  todasPredicciones: PrediccionRoiRow[],
+  todosSatelites: SateliteCulturaRow[],
   ventanas: VentanasTemporales,
   benchmarksPrepa: BenchmarksPrepaMap,
   benchmarksSatPorRegSexo: Record<string, BenchmarkSateliteItem>
@@ -543,7 +686,7 @@ function calcularMediasMercadoPorSexo(
           blindajeFuturo: 0,
           estabilidadVida: 0
         };
-        const seriesNac0PorCar: Record<string, any[]> = {};
+        const seriesNac0PorCar: Record<string, PrediccionRoiRow[]> = {};
         todasPredicciones.forEach(r => {
           if (r.cve_ent === reg && r.sexo === codigoSexo) {
             if (!seriesNac0PorCar[r.cve_carrera]) seriesNac0PorCar[r.cve_carrera] = [];
@@ -664,7 +807,7 @@ export async function getDirectorioNacionalCacheado(): Promise<{
   const benchPrepaMap = construirBenchmarksPrepaMap(prepaRows, ventanas, satPrepaRows);
   const sueldoPrepaNac = benchPrepaMap.nacional.sueldo_prepa[0];
 
-  const mapaSatNac: Record<string, any> = {};
+  const mapaSatNac: Record<string, SateliteCulturaRow> = {};
   satelitesNac.forEach(s => {
     mapaSatNac[padCve(s.cve_carrera)] = s;
   });
@@ -688,8 +831,8 @@ export async function getDirectorioNacionalCacheado(): Promise<{
       )
     : 37.2;
 
-  const mapaSeriesNac0: Record<string, any[]> = {};
-  const mapaSeriesNac12: Record<string, any[]> = {};
+  const mapaSeriesNac0: Record<string, PrediccionRoiRow[]> = {};
+  const mapaSeriesNac12: Record<string, PrediccionRoiRow[]> = {};
 
   seriesNac.forEach(r => {
     const cve = padCve(r.cve_carrera);
@@ -823,7 +966,7 @@ export async function getDirectorioNacionalCacheado(): Promise<{
 }
 
 export async function getDescubridorDatosCacheado(): Promise<{
-  datos: any[];
+  datos: DescubridorCarreraItem[];
   benchmarksPrepa: BenchmarksPrepaMap;
   metaPipeline: MetaPipelineInfo;
   ventanas: VentanasTemporales;
@@ -851,13 +994,13 @@ export async function getDescubridorDatosCacheado(): Promise<{
   const benchmarksPrepa = construirBenchmarksPrepaMap(prepaRows, ventanas, satPrepaRows);
   const minAniosCohorte = Math.min(4, Math.max(1, ventanas.aniosOrdenados.length));
 
-  const mapaSat: Record<string, any> = {};
+  const mapaSat: Record<string, SateliteCulturaRow> = {};
   todosSatelites.forEach(s => {
     const key = `${padCve(s.cve_carrera)}_${normalizarRegion(s.region)}_${Number(s.sexo ?? 0)}`;
     mapaSat[key] = s;
   });
 
-  const mapaSeriesDirectas: Record<string, any[]> = {};
+  const mapaSeriesDirectas: Record<string, PrediccionRoiRow[]> = {};
   todasSeries.forEach(r => {
     const cve = padCve(r.cve_carrera);
     const regDestino = normalizarRegion(r.cve_ent);
@@ -867,7 +1010,7 @@ export async function getDescubridorDatosCacheado(): Promise<{
     mapaSeriesDirectas[key].push(r);
   });
 
-  const obtenerSerieCelda = (cve: string, reg: RegionClave, sx: CodigoGenero): any[] => {
+  const obtenerSerieCelda = (cve: string, reg: RegionClave, sx: CodigoGenero): PrediccionRoiRow[] => {
     const directa = mapaSeriesDirectas[`${cve}_${reg}_${sx}`];
     if (directa && directa.length > 0) return directa;
     if (sx === 0) {
@@ -910,7 +1053,7 @@ export async function getDescubridorDatosCacheado(): Promise<{
         ? Math.min(38, Math.abs(((sueldoNacH - sueldoNacM) / Math.max(sueldoNacH, sueldoNacM)) * 100))
         : 10.0;
 
-    const perfiles: Record<string, Record<number, any>> = {};
+    const perfiles: Record<string, Record<number, DescubridorPerfilCelda>> = {};
 
     REGIONES_ORDEN.forEach(reg => {
       perfiles[reg] = {};
@@ -933,7 +1076,7 @@ export async function getDescubridorDatosCacheado(): Promise<{
           ? Math.min(38, Math.abs(((sueldoRegH - sueldoRegM) / Math.max(sueldoRegH, sueldoRegM)) * 100))
           : brechaSalarialNacPct;
 
-      const satEstructural = mapaSat[`${cve}_${reg}_0`] || satNacTotal || {};
+      const satEstructural: Partial<SateliteCulturaRow> = mapaSat[`${cve}_${reg}_0`] || satNacTotal || {};
 
       ([0, 1, 2] as CodigoGenero[]).forEach(sx => {
         const satExacto = mapaSat[`${cve}_${reg}_${sx}`];
@@ -959,7 +1102,7 @@ export async function getDescubridorDatosCacheado(): Promise<{
         const saturacion = numSeguro(filaReciente?.indice_saturacion_pct, 92);
 
         const celdaValida = satEsSolido && sueldoConsolidado > 0 && pobActivaConsolidada >= 100;
-        const satUsar = satExacto || {};
+        const satUsar: Partial<SateliteCulturaRow> = satExacto || {};
 
         perfiles[reg][sx] = {
           celdaValida,
@@ -1034,15 +1177,7 @@ export async function getDescubridorDatosCacheado(): Promise<{
   };
 }
 
-export async function getNavbarResumenCacheado(): Promise<{
-  catalogo: DimCarreraRow[];
-  totalCertificadas: number;
-  certificadasCves: string[];
-  metaPipeline: MetaPipelineInfo;
-  prepaRows: BenchmarkPrepaRow[];
-  satPrepaRows: SatelitePrepaRow[];
-  mediasSatPorRegSexo: Record<string, { estrato: number; nepotismo: number }>;
-}> {
+export async function getNavbarResumenCacheado(): Promise<NavbarResumenPayload> {
   'use cache';
   cacheLife('days');
   cacheTag('dataroi-datos');
@@ -1190,7 +1325,7 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
     benchmarksSatPorRegSexo
   );
 
-  const rangoCol = (col: string, fbMin: number, fbMax: number, paso: number) => {
+  const rangoCol = (col: CampoNumericoSatelite, fbMin: number, fbMax: number, paso: number) => {
     const vals = todosSatelites.map(s => Number(s[col])).filter(v => Number.isFinite(v));
     if (vals.length === 0) return { min: fbMin, max: fbMax };
     const rMin = Math.min(...vals);
@@ -1242,7 +1377,7 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
       const cohortRegSx = todosSatelites.filter(r => normalizarRegion(r.region) === reg && Number(r.sexo ?? 0) === sx);
       const loteRanking = cohortRegSx.length > 5 ? cohortRegSx : loteNacional0;
 
-      const calcLugar = (extractor: (row: any) => number, valorActual: number, mejorAlto: boolean): string => {
+      const calcLugar = (extractor: (row: SateliteCulturaRow) => number, valorActual: number, mejorAlto: boolean): string => {
         if (loteRanking.length === 0) return '#1';
         const valores = loteRanking.map(extractor).filter(v => Number.isFinite(v));
         if (valores.length === 0) return '#1';
@@ -1368,7 +1503,7 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
   };
 }
 
-const VARIABLES_MEDIAS_LAB: { id: string; decimales: number }[] = [
+const VARIABLES_MEDIAS_LAB: { id: keyof LaboratorioFilaItem; decimales: number }[] = [
   { id: 'sueldo_mensual', decimales: 0 },
   { id: 'sueldo_joven_22_29', decimales: 0 },
   { id: 'prima_prepa_pct', decimales: 2 },
@@ -1444,13 +1579,13 @@ export async function getLaboratorioDatasetCacheado(
   const sueldoPrepaRef =
     benchPrepaMap[regionActiva]?.sueldo_prepa[generoActivo] ?? benchPrepaMap.nacional.sueldo_prepa[0];
 
-  const mapaSat: Record<string, any> = {};
+  const mapaSat: Record<string, SateliteCulturaRow> = {};
   satelitesRaw.forEach(s => {
     const k = `${padCve(s.cve_carrera)}_${normalizarRegion(s.region)}_${Number(s.sexo ?? 0)}`;
     mapaSat[k] = s;
   });
 
-  const mapaSeries: Record<string, any[]> = {};
+  const mapaSeries: Record<string, PrediccionRoiRow[]> = {};
   seriesRaw.forEach(r => {
     const cve = padCve(r.cve_carrera);
     const regDest = normalizarRegion(r.cve_ent);
@@ -1478,7 +1613,7 @@ export async function getLaboratorioDatasetCacheado(
       if (!esCeldaSateliteValida(satC, regionActiva, generoActivo)) return null;
       return satC;
     })
-    .filter(Boolean);
+    .filter((s): s is SateliteCulturaRow => s !== null);
 
   const pesoSatCelda = satsValidosCelda.reduce((a, s) => a + Math.max(1, numSeguro(s.volumen_muestra_nacional, 1)), 0);
   const mediaEstratoCelda =
@@ -1566,7 +1701,7 @@ export async function getLaboratorioDatasetCacheado(
     };
   };
 
-  const listaProcesada: any[] = [];
+  const listaProcesada: LaboratorioFilaItem[] = [];
 
   carreras.forEach(c => {
     const cve = padCve(c.cve_carrera);

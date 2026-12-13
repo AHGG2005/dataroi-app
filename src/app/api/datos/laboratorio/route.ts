@@ -1,5 +1,5 @@
 import { connection, NextRequest, NextResponse } from 'next/server';
-import { normalizarRegion, type CodigoGenero } from '@/lib/dataroiEngine';
+import { normalizarRegion, obtenerMensajeError, type CodigoGenero } from '@/lib/dataroiEngine';
 import { getLaboratorioDatasetCacheado } from '@/lib/dataroiServerData';
 
 export async function GET(req: NextRequest) {
@@ -17,9 +17,9 @@ export async function GET(req: NextRequest) {
         'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600'
       }
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err?.message || 'Error cargando dataset del laboratorio.' },
+      { error: obtenerMensajeError(err, 'Error cargando dataset del laboratorio.') },
       { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }

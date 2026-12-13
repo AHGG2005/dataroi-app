@@ -6,7 +6,9 @@ import { useRouter } from 'next/navigation';
 import {
   EVENTO_DATOS_ACTUALIZADOS,
   COSTOS_ROI_DEFAULT,
-  CostosEscenarioROI
+  obtenerMensajeError,
+  type CostosEscenarioROI,
+  type MetaPipelineInfo
 } from '@/lib/dataroiEngine';
 import {
   UploadCloud,
@@ -127,12 +129,99 @@ const LOTE_POR_TABLA = {
   costos_ocultos_carrera: 50
 } as const;
 
+interface SnapshotResumenIngesta {
+  etiqueta_corte: string;
+  rango_anios: string;
+  ultimo_anio?: number;
+  total_carreras_certificadas: number;
+  media_salarial_nacional: number;
+  sueldo_prepa_nacional: number;
+  calidad_oit_prepa_nacional: number | null;
+  desempleo_prepa_nacional: number | null;
+  total_filas_predicciones: number;
+  total_filas_satelites: number;
+  total_filas_prepa?: number;
+  total_filas_satelites_prepa: number;
+  total_filas_perfil_edad?: number;
+  total_filas_costos_ocultos?: number;
+}
+
+interface EstadoActualIngesta {
+  ok: boolean;
+  meta?: MetaPipelineInfo | null;
+  snapshot?: SnapshotResumenIngesta | null;
+  serviceRoleConfigurado?: boolean;
+  adminTokenConfigurado?: boolean;
+  error?: string;
+}
+
+interface ConteosIngesta {
+  dim_carreras?: number;
+  predicciones_roi?: number;
+  benchmarks_prepa?: number;
+  satelites_cultura?: number;
+  satelites_prepa?: number;
+  perfil_edad_anuies?: number;
+  costos_ocultos_carrera?: number;
+  meta_pipeline?: number;
+}
+
+interface CarreraNuevaImpacto {
+  cve_carrera: string;
+  nombre: string;
+}
+
+interface VariacionCarreraImpacto {
+  cve_carrera: string;
+  nombre: string;
+  diff_mxn: number;
+  diff_pct: number;
+}
+
+interface ResultadoIngestaResponse {
+  ok: boolean;
+  dryRun: boolean;
+  mensaje: string;
+  snapshotAntes?: unknown;
+  procesadas?: number;
+  aniosDetectados?: number[];
+  resumenValidacion?: {
+    predicciones_validas: number;
+    satelites_validos: number;
+    benchmarks_prepa_validos: number;
+    satelites_prepa_validos: number;
+    dim_carreras_validas: number;
+    perfil_edad_anuies_validos?: number;
+    costos_ocultos_validos?: number;
+    actualiza_meta: boolean;
+  };
+  conteos?: ConteosIngesta;
+  impacto?: {
+    antes: SnapshotResumenIngesta;
+    despues: SnapshotResumenIngesta;
+    carreras_nuevas: CarreraNuevaImpacto[];
+    topAlzas: VariacionCarreraImpacto[];
+    topBajas: VariacionCarreraImpacto[];
+  };
+}
+
+const ETIQUETAS_TABLAS_INGESTA: { key: keyof ConteosIngesta; label: string }[] = [
+  { key: 'dim_carreras', label: 'Catálogo de carreras' },
+  { key: 'predicciones_roi', label: 'Salarios y mercado' },
+  { key: 'benchmarks_prepa', label: 'Benchmarks Prepa' },
+  { key: 'satelites_cultura', label: 'Satélites Licenciatura' },
+  { key: 'satelites_prepa', label: 'Satélites Prepa' },
+  { key: 'perfil_edad_anuies', label: 'Edad, cuartiles y ANUIES' },
+  { key: 'costos_ocultos_carrera', label: 'Costos ocultos e IA' },
+  { key: 'meta_pipeline', label: 'Metadatos del corte' }
+];
+
 type TablaLote = keyof typeof LOTE_POR_TABLA;
 
 export default function ActualizarDatosPage() {
   const router = useRouter();
 
-  const [estadoActual, setEstadoActual] = useState<any>(null);
+  const [estadoActual, setEstadoActual] = useState<EstadoActualIngesta | null>(null);
   const [cargandoEstado, setCargandoEstado] = useState(false);
   const [errorEstado, setErrorEstado] = useState<string | null>(null);
 
@@ -165,7 +254,7 @@ export default function ActualizarDatosPage() {
   const [enviando, setEnviando] = useState(false);
   const [progreso, setProgreso] = useState<ProgresoIngesta | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
-  const [resultadoIngesta, setResultadoIngesta] = useState<any>(null);
+  const [resultadoIngesta, setResultadoIngesta] = useState<ResultadoIngestaResponse | null>(null);
 
   const cargarEstadoBD = useCallback(async (tokenOverride?: unknown) => {
     let tokenHeader = typeof tokenOverride === 'string' ? tokenOverride.trim() : '';
@@ -350,7 +439,7 @@ export default function ActualizarDatosPage() {
     archivoCostosOcultos?.error
   );
 
-  const postIngesta = async (body: Record<string, any>) => {
+  const postIngesta = async (body: Record<string, unknown>): Promise<ResultadoIngestaResponse> => {
     const res = await fetch('/api/ingesta', {
       method: 'POST',
       headers: {
@@ -512,8 +601,8 @@ export default function ActualizarDatosPage() {
         router.refresh();
         await cargarEstadoBD();
       }
-    } catch (err: any) {
-      setErrorEnvio(err?.message || 'Ocurrió un error inesperado durante la carga.');
+    } catch (err: unknown) {
+      setErrorEnvio(obtenerMensajeError(err, 'Ocurrió un error inesperado durante la carga.'));
     } finally {
       setEnviando(false);
       setProgreso(null);
@@ -1265,7 +1354,7 @@ export default function ActualizarDatosPage() {
             )}
           </div>
 
-          {resultadoIngesta.dryRun ? (
+          {resultadoIngesta.dryRun && resultadoIngesta.resumenValidacion ? (
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                 <span className="text-slate-500 font-bold block">predicciones_roi</span>
@@ -1381,6 +1470,39 @@ export default function ActualizarDatosPage() {
                   </div>
                 </div>
 
+                {resultadoIngesta.conteos && (() => {
+                  const actualizadas = ETIQUETAS_TABLAS_INGESTA.filter(
+                    t => Number(resultadoIngesta.conteos?.[t.key] ?? 0) > 0
+                  );
+                  if (actualizadas.length === 0) return null;
+                  return (
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/90">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 block mb-2">
+                        Tablas actualizadas en esta publicación
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {actualizadas.map(t => {
+                          const total = Number(resultadoIngesta.conteos?.[t.key] ?? 0);
+                          return (
+                            <span
+                              key={t.key}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 shadow-2xs"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              <span>{t.label}:</span>
+                              <strong className="font-black text-slate-950">
+                                {t.key === 'meta_pipeline'
+                                  ? 'Actualizado'
+                                  : `${total.toLocaleString('es-MX')} filas`}
+                              </strong>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {resultadoIngesta.impacto.carreras_nuevas.length > 0 && (
                   <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs">
                     <span className="font-black text-emerald-900 flex items-center gap-1.5 mb-1.5">
@@ -1388,7 +1510,7 @@ export default function ActualizarDatosPage() {
                       Nuevas licenciaturas incorporadas automáticamente al Catálogo:
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {resultadoIngesta.impacto.carreras_nuevas.map((c: any) => (
+                      {resultadoIngesta.impacto.carreras_nuevas.map(c => (
                         <span key={c.cve_carrera} className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 font-bold text-slate-800">
                           {c.nombre} ({c.cve_carrera})
                         </span>
@@ -1404,7 +1526,7 @@ export default function ActualizarDatosPage() {
                         <TrendingUp className="w-4 h-4 text-emerald-600" /> Mayores Alzas Salariales (Nacional)
                       </h3>
                       <div className="space-y-1.5">
-                        {resultadoIngesta.impacto.topAlzas.map((v: any) => (
+                        {resultadoIngesta.impacto.topAlzas.map(v => (
                           <div key={v.cve_carrera} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-slate-200/70">
                             <span className="font-bold text-slate-800 truncate pr-2">{v.nombre}</span>
                             <span className="font-black text-emerald-700 whitespace-nowrap">
@@ -1420,7 +1542,7 @@ export default function ActualizarDatosPage() {
                         <TrendingDown className="w-4 h-4 text-amber-600" /> Mayores Ajustes Salariales (Nacional)
                       </h3>
                       <div className="space-y-1.5">
-                        {resultadoIngesta.impacto.topBajas.map((v: any) => (
+                        {resultadoIngesta.impacto.topBajas.map(v => (
                           <div key={v.cve_carrera} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-slate-200/70">
                             <span className="font-bold text-slate-800 truncate pr-2">{v.nombre}</span>
                             <span className="font-black text-rose-700 whitespace-nowrap">

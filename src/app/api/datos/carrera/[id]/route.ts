@@ -1,5 +1,5 @@
 import { connection, NextRequest, NextResponse } from 'next/server';
-import { padCve } from '@/lib/dataroiEngine';
+import { padCve, obtenerMensajeError } from '@/lib/dataroiEngine';
 import { getCarreraDetalleCacheado } from '@/lib/dataroiServerData';
 
 export async function GET(
@@ -31,9 +31,9 @@ export async function GET(
         'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600'
       }
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err?.message || 'Error cargando perfil de carrera.' },
+      { error: obtenerMensajeError(err, 'Error cargando perfil de carrera.') },
       { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }

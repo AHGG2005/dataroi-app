@@ -26,6 +26,7 @@ import {
   calcularPercentil,
   coincideBusquedaCiudadana
 } from '@/lib/dataroiEngine';
+import type { LaboratorioFilaItem, LaboratorioPayload } from '@/lib/dataroiServerData';
 import MicroAyuda from '@/components/MicroAyuda';
 import {
   ScatterChart, Scatter, XAxis, YAxis, ZAxis, CartesianGrid,
@@ -236,7 +237,7 @@ function LaboratorioContenido() {
   const [ejeXId, setEjeXId] = useState<string>('indice_privilegio');
   const [ejeYId, setEjeYId] = useState<string>('sueldo_mensual');
 
-  const [filasActivas, setFilasActivas] = useState<any[]>([]);
+  const [filasActivas, setFilasActivas] = useState<LaboratorioFilaItem[]>([]);
   const [mediaVariables, setMediaVariables] = useState<Record<string, number>>({});
   const [ventanas, setVentanas] = useState<VentanasTemporales>(() =>
     calcularVentanasTemporales([], META_PIPELINE_FALLBACK)
@@ -252,7 +253,7 @@ function LaboratorioContenido() {
   const [loading, setLoading] = useState<boolean>(true);
   const [reloadTick, setReloadTick] = useState<number>(0);
   const [cvesVersus, setCvesVersus] = useState<string[]>([]);
-  const cacheCeldasRef = useRef<Record<string, any>>({});
+  const cacheCeldasRef = useRef<Record<string, LaboratorioPayload>>({});
 
   useEffect(() => {
     const sync = () => {
@@ -281,7 +282,7 @@ function LaboratorioContenido() {
     let cancelado = false;
     const keyCelda = `${regionActiva}_${generoActivo}`;
 
-    const aplicarPayload = (payload: any) => {
+    const aplicarPayload = (payload: LaboratorioPayload) => {
       setMetaPipeline(payload.metaPipeline || META_PIPELINE_FALLBACK);
       setVentanas(payload.ventanas || calcularVentanasTemporales([], META_PIPELINE_FALLBACK));
       setFilasActivas(payload.filasActivas || []);
@@ -485,9 +486,9 @@ function LaboratorioContenido() {
     const porY = [...filasPlanoVisibles].sort((a, b) => Number(b[ejeYId] || 0) - Number(a[ejeYId] || 0));
     const porX = [...filasPlanoVisibles].sort((a, b) => Number(b[ejeXId] || 0) - Number(a[ejeXId] || 0));
 
-    const candidatosOrdenados: any[] = [];
+    const candidatosOrdenados: LaboratorioFilaItem[] = [];
     const seen = new Set<string>();
-    const agregar = (item: any) => {
+    const agregar = (item: LaboratorioFilaItem | undefined) => {
       if (item && !seen.has(item.cve_carrera)) {
         seen.add(item.cve_carrera);
         candidatosOrdenados.push(item);
@@ -1217,9 +1218,14 @@ function LaboratorioContenido() {
                     <Scatter
                       name="Licenciaturas"
                       data={filasPlanoVisibles}
-                      shape={(props: any) => {
-                        const { cx, cy, payload, size } = props;
-                        if (!Number.isFinite(cx) || !Number.isFinite(cy) || !payload) return <g />;
+                      shape={(rawProps: unknown) => {
+                        const { cx, cy, payload, size } = (rawProps || {}) as {
+                          cx?: number;
+                          cy?: number;
+                          payload?: LaboratorioFilaItem;
+                          size?: number;
+                        };
+                        if (!Number.isFinite(cx) || !Number.isFinite(cy) || !payload || cx === undefined || cy === undefined) return <g />;
                         const sem = obtenerSemaforoScoreDataROI(payload.score_dataroi);
                         const etiq = mapaEtiquetasPlano.get(payload.cve_carrera);
                         const claveFoco = carreraTocadaCve || carreraDestacadaCve;
@@ -1290,11 +1296,11 @@ function LaboratorioContenido() {
                   </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-700">
                     <span>
-                      {metaEjeX.corto}: <strong className="text-slate-950">{formatearValorVariable(filaTocadaObj[ejeXId], metaEjeX.unidad)}</strong>{' '}
+                      {metaEjeX.corto}: <strong className="text-slate-950">{formatearValorVariable(typeof filaTocadaObj[ejeXId] === 'number' ? filaTocadaObj[ejeXId] : null, metaEjeX.unidad)}</strong>{' '}
                       <span className="text-slate-600">({formatearDiferencialMedia(Number(filaTocadaObj[ejeXId] || 0) - mediaXActual, metaEjeX.unidad)} vs. media)</span>
                     </span>
                     <span>
-                      {metaEjeY.corto}: <strong className="text-slate-950">{formatearValorVariable(filaTocadaObj[ejeYId], metaEjeY.unidad)}</strong>{' '}
+                      {metaEjeY.corto}: <strong className="text-slate-950">{formatearValorVariable(typeof filaTocadaObj[ejeYId] === 'number' ? filaTocadaObj[ejeYId] : null, metaEjeY.unidad)}</strong>{' '}
                       <span className="text-slate-600">({formatearDiferencialMedia(Number(filaTocadaObj[ejeYId] || 0) - mediaYActual, metaEjeY.unidad)} vs. media)</span>
                     </span>
                   </div>
