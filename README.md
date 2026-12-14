@@ -6,14 +6,14 @@ El sistema opera bajo una arquitectura **100% dinámica y sin valores congelados
 
 ---
 
-## Arquitectura y Módulos (`v1.1`)
+## Arquitectura y Módulos (`v1.1.4`)
 
 | Ruta | Módulo | Descripción |
 | :--- | :--- | :--- |
-| `/` | **Catálogo Nacional** | Directorio interactivo SSR de las licenciaturas certificadas, con búsqueda ciudadana sin acentos ni sinónimos cotidianos, filtros STEM / Blindaje IA (`riesgo <= 40%`), alertas visuales para Carga Oculta (`Alta` / `Crítica`), Formalidad Oficial INEGI (`emp_ppal == 2`) y Score DataROI (0–100). |
+| `/` | **Catálogo Nacional** | Directorio interactivo SSR de las licenciaturas certificadas, con búsqueda ciudadana sin acentos y con sinónimos cotidianos, filtros STEM / Blindaje IA (`riesgo <= 40%`) / Gastos bajos (`indice_carga_oculta <= 40`), alertas visuales para Carga Oculta (`Alta` / `Crítica`), Formalidad Oficial INEGI (`emp_ppal == 2`) y Score DataROI (0–100). |
 | `/descubrir` | **Descubridor y Ranking Regional** | Mapa cartográfico de las 5 macro-regiones económicas de México, selector de perspectiva de género (`Total`, `Mujeres`, `Hombres`), guía inicial persistente (`dataroi_wizard_visto_v1`) y dos modos: **Calificación Integral DataROI (0–100)** y **Afinidad Personal (% Match)** con hasta 5 prioridades jerarquizadas. |
-| `/carrera/[id]` | **Auditoría Ejecutiva Individual (SSR + PPR)** | Renderizado SSR con metadatos OpenGraph/Canonical dinámicos y `HTTP 404` real para claves inválidas. Incluye traductor de **Canastas Básicas Urbanas (INEGI)**, índice pegajoso de 4 secciones / pestañas móviles, **Simulador ROI v1.1** (switch `Estándar ↔ Modo Supervivencia` con candado para carreras paraguas, Mincer y VPN/TIR a 30 años vs. CETES con curva salarial por edad), **Radiografía de Costos Ocultos en México (2026)**, contexto **Riesgo IA (Modelo IRIAM México)**, **Curva Salarial por Edad (`22–29` → `30–40` → `41+`)**, **Embudo Universitario ANUIES** (Admisión, Titulación, Oferta Pública vs. Privada), Lollipop de 6 Pilares, Termómetros Regionales y **Formalidad Oficial INEGI (`emp_ppal == 2`)** con desglose secundario de **Cobertura Contractual Subordinada (`45/30/25`)**. |
-| `/comparar` | **Comparador Ejecutivo Cara a Cara (*Versus*)** | Ruta dedicada (sincronizada con `?cves=`, `?region=`, `?genero=` y `localStorage`) para contrastar 2 o 3 carreras lado a lado mediante gráfica Lollipop lineal con paleta accesible para daltonismo (`#2563EB` círculo, `#BE185D` cuadrado, `#C2410C` diamante), comparativa salarial en 5 macro-regiones, matriz ejecutiva extendida (incluyendo Canastas Básicas, Salario Joven `22–29`, Formalidad Oficial INEGI, Admisión/Titulación ANUIES, Costos Ocultos Estándar/Supervivencia y Tipo de Exposición IA IRIAM) y exportación a **PDF vectorial nativo**, **Excel (`.xlsx`)** y **CSV**. |
+| `/carrera/[id]` | **Auditoría Ejecutiva Individual (SSR + PPR)** | Renderizado SSR con metadatos OpenGraph/Canonical dinámicos y `HTTP 404` real para claves inválidas. Incluye traductor de **Canastas Básicas Urbanas (INEGI)**, índice pegajoso de 4 secciones / pestañas móviles, **Simulador ROI v1.1** (switch `Estándar ↔ Modo Supervivencia` con candado para carreras paraguas, Mincer y VPN/TIR a 30 años vs. CETES con curva salarial por edad), **Radiografía de Costos Ocultos en México (2026)**, análisis de **Riesgo frente a IA en México**, **Curva Salarial por Edad (`22–29` → `30–40` → `41+`)**, **Embudo Universitario ANUIES** (Admisión, Titulación, Oferta Pública vs. Privada), Lollipop de 6 Pilares, Termómetros Regionales y **Formalidad Oficial INEGI (`emp_ppal == 2`)** con desglose secundario de **Cobertura Contractual Subordinada (`45/30/25`)**; arquitectura modular en `src/components/carrera/` y `src/components/charts/`. |
+| `/comparar` | **Comparador Ejecutivo Cara a Cara (*Versus*)** | Ruta dedicada (sincronizada con `?cves=`, `?region=`, `?genero=` y `localStorage`) para contrastar 2 o 3 carreras lado a lado mediante gráfica Lollipop lineal con paleta accesible para daltonismo (`#2563EB` círculo, `#BE185D` cuadrado, `#C2410C` diamante), comparativa salarial en 5 macro-regiones, matriz ejecutiva extendida (incluyendo Canastas Básicas, Salario Joven `22–29`, Formalidad Oficial INEGI, Admisión/Titulación ANUIES, Costos Ocultos Estándar/Supervivencia y Tipo de Exposición IA en México) y exportación a **PDF vectorial nativo**, **Excel (`.xlsx`)** y **CSV**. |
 | `/laboratorio` | **Laboratorio de Datos Crudos** | Estación bivariada de cruce libre sobre **29 variables puras** agrupadas en 3 categorías (incorporando Salario Joven `22–29`, Admisión ANUIES, Titulación ANUIES, Matrícula Pública ANUIES e Índice de Carga Oculta 2026) con regresión OLS (Pearson $r$, $R^2$ y pendiente), filtrado estricto de pares sin ceros sintéticos por `null`, Radar de Correlaciones sin pares tautológicos, aviso de falacia ecológica, Censo Demográfico reactivo y tabla univariada con percentiles (`P10`, `P50`, `P90`). |
 | `/metodologia` | **Metodología y Fuentes Oficiales** | Página pública en periodismo de datos (`es-MX`) que documenta universo ENOE, mediana `P50` y rango `P25–P75`, comparación abierta frente a IMCO y STPS, tamaño efectivo Kish y Bühlmann, Formalidad INEGI vs. prestaciones sobre asalariados (`pos_ocu == 1`), simulador ROI a 30 años y límites conocidos. |
 | `/actualizar` + `/api/ingesta` | **Ingesta en Tiempo Real por Lotes** | Módulo privado (`noindex`, oculto en la navegación de producción salvo `NEXT_PUBLIC_MOSTRAR_NAV_ADMIN=true`), protegido por `INGESTA_ADMIN_TOKEN`. Divide los 7 datasets (CSVs/JSON) en lotes `<350 KB`, ejecuta *Dry-Run*, realiza `UPSERT` en Supabase (`dim_carreras`, `meta_pipeline`, `benchmarks_prepa`, `satelites_prepa`, `satelites_cultura`, `predicciones_roi`, `perfil_edad_anuies` y `costos_ocultos_carrera`) e invalida `'dataroi-datos'` (`revalidateTag(..., { expire: 0 })`). |
@@ -21,15 +21,15 @@ El sistema opera bajo una arquitectura **100% dinámica y sin valores congelados
 
 ---
 
-## Fuentes Oficiales y Metodología Estadística (`v1.1`)
+## Fuentes Oficiales y Metodología Estadística (`v1.1.4`)
 
 ### 1. Fuentes de Datos
 * **ENOE — Sociodemográfico (`SDEM`, trimestral):** ingresos laborales, población económicamente activa (PEA, `clase1 = 1`), ocupación (`clase2 = 1`), desempleo abierto (`clase2 = 2`), **Formalidad Oficial INEGI** (`emp_ppal == 2`, equivalente a `100 - TIL1`), corte por edad (`22–29`, `30–40`, `41+`) y horas trabajadas (`hrsocup >= 24`, edad `>= 20`).
 * **ENOE — Cuestionario Ampliado (`COE1` + `COE2`, anual T1):** prestaciones patronales en subordinados (contrato escrito, aguinaldo, AFORE, Seguro Médico Privado SGMM, sindicato, protección parental), ecosistema empleador (`ambito2`), nepotismo, desarraigo, pluriempleo, **Trabajo desde casa 100% ENOE puro**, estrato socioeconómico (`est`) y doble jornada doméstica.
 * **INPC y Líneas de Pobreza por Ingresos (INEGI):** deflación de todas las series históricas a **pesos constantes del último corte cargado** y traducción de poder adquisitivo mediante **Canastas Básicas Urbanas Completas** vigentes en el corte.
 * **Anuarios Estadísticos ANUIES (anual):** solicitudes, lugares ofertados, primer ingreso, egresados, titulados y sostenimiento público/privado mapeados a CMPE para **Saturación ANUIES** y **Embudo Universitario (Admisión, Titulación y Oferta Pública)**.
-* **Exposición a Automatización IA (Modelo IRIAM México):** puntaje y justificación mexicana por carrera calibrada sobre 6 vectores locales (Reserva de Ley/Cédula y NOM-241, informalidad vs. sindicalismo, infraestructura regional, SAT CFDI 4.0 vs. efectivo, costo de tokens vs. salario junior y tejido MIPYME), clasificada en `resiliente`, `aumentacion` o `automatizacion`.
-* **Radiografía de Costos Ocultos en México (Estudio Empírico 2026):** reconstrucción empírica para **118 carreras** de inversión inicial, gasto semestral, total **Estándar** vs. **Modo Supervivencia**, requerimientos de equipo/software/EPP/prácticas, gastos trampa y estrategias de ahorro realistas en México.
+* **Exposición a Automatización IA (Riesgo frente a IA en México):** puntaje y justificación mexicana por carrera calibrada sobre **7 factores locales** (cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía), clasificada en `resiliente`, `aumentacion` o `automatizacion`.
+* **Radiografía de Costos Ocultos en México (Estudio Empírico 2026):** reconstrucción empírica para **120 carreras** (incluyendo fichas propias para `012601` y `012702`) de inversión inicial, gasto semestral, total **Estándar** vs. **Modo Supervivencia**, requerimientos de equipo/software/EPP/prácticas, gastos trampa y estrategias de ahorro realistas en México.
 
 ### 2. Rigor Muestral y Estabilización Actuarial
 * **Certificación de celdas:** una licenciatura entra al catálogo nacional únicamente si alcanza `n_encuestados_reales >= 180` y tamaño efectivo nacional **Kish $\ge 80.0$**; las celdas regionales y por género exigen `n >= 30` (Total) o `n >= 25` (Hombres/Mujeres) con **Kish $\ge 18.0$**.
@@ -37,15 +37,15 @@ El sistema opera bajo una arquitectura **100% dinámica y sin valores congelados
 * **Credibilidad de Bühlmann (pasada única):** aplicada exclusivamente en el ETL de Python utilizando paridad regional calculada dinámicamente sobre los últimos 2 años observados. El motor frontend (`src/lib/dataroiEngine.ts`) consume los montos consolidados sin aplicar doble encogimiento.
 * **Formalidad Oficial INEGI (`emp_ppal == 2`) vs. Prestaciones en Asalariados (`pos_ocu == 1`):** la métrica titular de formalidad (`Formalidad Oficial INEGI`, `100 - TIL1`) captura tanto empleo subordinado formal como profesionistas independientes registrados; la **Cobertura Contractual Subordinada (`0.45 Contrato + 0.30 Aguinaldo + 0.25 AFORE`)** y **Empleo Estable con Prestaciones** (`(0.70 · min(Contrato, AFORE) + 0.30 · Contrato) · (1 - Pluriempleo / 200)`) se miden exclusivamente entre trabajadores asalariados (`pos_ocu == 1`), aplicadas con paridad exacta a **Solo Preparatoria**.
 * **Índice de Saturación ANUIES (`3.0%`):** relación estructural entre egresados anuales promedio de ANUIES y vacantes anuales estimadas en ENOE (reemplazo generacional calibrado del **3.0%** + expansión observada de la PEA), acotado a `[22%, 400%]`.
-* **Score DataROI Universal (0–100):** índice unificado de 6 pilares (`PILARES_DATAROI_DEF`) — Retorno Salarial (25%), Empleabilidad (20%), Empleo Estable con Prestaciones (20%, normalizado sobre escala `85`), Meritocracia (15%), Blindaje IA y Futuro (10%) y Estabilidad de Vida con Formalidad Oficial INEGI (10%) — clasificado en **Grado A (70–100)**, **Grado B (56–69)** y **Grado C (<56)**.
+* **Score DataROI Universal (0–100):** índice unificado de 6 pilares (`PILARES_DATAROI_DEF`) — Retorno Salarial (25%), Empleabilidad (20%), Empleo Estable con Prestaciones (20%, normalizado sobre escala `85`), Meritocracia (15%), Blindaje IA y Tendencia (10%) y Estabilidad de Vida con Formalidad Oficial INEGI (10%) — clasificado en **Grado A (70–100)**, **Grado B (56–69)** y **Grado C (<56)**.
 * **Mediana (`P50`) y Rango Medio (`P25–P75`):** cuantiles salariales ponderados en pesos constantes del corte dentro de `perfil_edad_anuies` (mínimo `25` observaciones en cierre con respaldo sobre serie histórica deflactada).
 
 ---
 
 ## Stack Tecnológico
 
-* **Frontend & API:** Next.js `16.4.6` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`), React `19.3.0`, TypeScript `5`, Tailwind CSS `v4`.
-* **Visualización y Exportación:** Recharts `3.10.1`, gráficos lineales Lollipop y barras proporcionales accesibles, Lucide React, generador **PDF 1.4 vectorial nativo** (`src/lib/pdfReportGenerator.ts`) y generador **Excel `.xlsx` / CSV** nativo (`src/lib/excelReportGenerator.ts`).
+* **Frontend & API:** Next.js `16.4.6` (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`, partición regional de caché `< 2 MB` mediante `getPrediccionesRealesPorRegionCacheado`), React `19.3.0`, TypeScript `5`, Tailwind CSS `v4`, ficha técnica modularizada en `src/components/carrera/` y `src/components/charts/`.
+* **Visualización, Exportación y Pruebas:** Recharts `3.10.1`, gráficos lineales Lollipop y barras proporcionales accesibles, Lucide React, generador **PDF 1.4 vectorial nativo** (`src/lib/pdfReportGenerator.ts`), generador **Excel `.xlsx` / CSV** nativo (`src/lib/excelReportGenerator.ts`) y suite de pruebas unitarias con **Vitest** (`npm test`, `src/lib/__tests__/`).
 * **Base de Datos:** Supabase (PostgreSQL con Row Level Security de lectura pública mediante `NEXT_PUBLIC_SUPABASE_ANON_KEY` y escritura restringida al servidor; incluye tablas `perfil_edad_anuies` y `costos_ocultos_carrera`).
 * **Pipeline ETL:** Python 3 (`pandas`, `numpy`, `openpyxl`) en scripts desacoplados (`DataROI_ML_Pipeline/`):
   * `etl_fase6_satelites.py` → genera `DataROI_Satelites_Regional_Final.csv`, `DataROI_Satelites_Prepa.csv` y `DataROI_Costos_Ocultos_y_IA.csv`.
@@ -73,6 +73,8 @@ El sistema opera bajo una arquitectura **100% dinámica y sin valores congelados
 3. **Verificación y arranque en producción:**
    ```bash
    npx tsc --noEmit
+   npm test
+   npm run lint
    npm run build
    npm run start
    ```
@@ -82,5 +84,5 @@ El sistema opera bajo una arquitectura **100% dinámica y sin valores congelados
 ## Despliegue y SEO en Vercel
 
 1. Configura las 4 variables anteriores en **Project Settings → Environment Variables**.
-2. La compilación genera `robots.txt`, `sitemap.xml` dinámico, imagen OpenGraph (`/opengraph-image`) y metadatos dinámicos por ruta (`/carrera/[id]`, `/comparar`, `/descubrir`, `/laboratorio`).
+2. La compilación genera `robots.txt`, `sitemap.xml` dinámico, imagen OpenGraph (`/opengraph-image`) y metadatos dinámicos por ruta (`/carrera/[id]`, `/comparar`, `/descubrir`, `/laboratorio`, `/metodologia`).
 3. Para publicar nuevos cortes ENOE/ANUIES tras entrenar con Python, accede directamente a `/actualizar` y publica los CSVs/JSON sin redesplegar.

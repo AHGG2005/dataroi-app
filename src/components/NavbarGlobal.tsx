@@ -622,6 +622,7 @@ function NavbarGlobalFallback() {
           <span className="px-2 sm:px-3 py-1.5 text-center">Descubridor</span>
           <span className="px-2 sm:px-3 py-1.5 text-center">Comparar</span>
           <span className="px-2 sm:px-3 py-1.5 text-center">Laboratorio</span>
+          <span className="hidden xl:inline-flex px-3 py-1.5 text-center">Metodología</span>
           {MOSTRAR_NAV_ADMIN && <span className="px-2 sm:px-3 py-1.5 text-center">Subir Corte</span>}
         </div>
       </div>

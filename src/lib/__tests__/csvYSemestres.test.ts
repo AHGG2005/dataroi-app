@@ -32,6 +32,8 @@ describe('obtenerSemestresDefault', () => {
   it('respeta semestresDesdeDB cuando viene dentro de rango válido', () => {
     expect(obtenerSemestresDefault('061300', 8)).toBe(8);
     expect(obtenerSemestresDefault('091100', 0)).toBe(12);
+    expect(obtenerSemestresDefault('091100', 9)).toBe(12);
+    expect(obtenerSemestresDefault('093100', 9)).toBe(10);
     expect(obtenerSemestresDefault('061300', null)).toBe(9);
   });
 });

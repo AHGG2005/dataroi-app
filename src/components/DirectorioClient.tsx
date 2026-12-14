@@ -266,7 +266,7 @@ export default function DirectorioClient({
       'ROI_Univ_Publica_Anios',
       'ROI_Univ_Privada_Anios',
       'Sector_Empleador_Lider',
-      'PEA_Activa_Nacional',
+      'Poblacion_Mercado_Laboral',
       'Muestra_Encuestados_INEGI'
     ];
 

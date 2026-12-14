@@ -933,6 +933,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
           </div>
 
           <SimuladorRoiSection
+            key={cve_carrera}
             ctx={ctx}
             tipoUniROI={tipoUniROI}
             gavetaROIAbierta={gavetaROIAbierta}
@@ -970,6 +971,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         </div>
 
         <CostosOcultosIaSection
+          key={cve_carrera}
           ctx={ctx}
           costoOculto={costoOculto}
           modoGastoOculto={modoGastoOculto}
@@ -1096,11 +1098,12 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <TermometrosRegionalesCard
+            key={cve_carrera}
             ctx={ctx}
             regionActiva={regionActiva}
             onSelectRegion={setRegionActiva}
           />
-          <CalidadEmpleadoresCard ctx={ctx} />
+          <CalidadEmpleadoresCard key={cve_carrera} ctx={ctx} />
         </div>
       </section>
 
@@ -1112,6 +1115,7 @@ export default function CarreraPerfilClient({ initialData }: { initialData: Carr
         }`}
       >
         <PrestacionesBarrerasSection
+          key={cve_carrera}
           ctx={ctx}
           benchContextual={benchContextual}
           benchNacionalFijo={benchNacionalFijo}

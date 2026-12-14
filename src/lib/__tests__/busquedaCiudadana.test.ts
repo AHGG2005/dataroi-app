@@ -31,7 +31,7 @@ describe('coincideBusquedaCiudadana y normalizarTextoBusqueda', () => {
   it('maneja el alias profe sin activar falsos positivos en Ingeniería Mecánica', () => {
     expect(coincideBusquedaCiudadana('profe', ['Formación Docente para Educación Primaria'])).toBe(true);
     expect(coincideBusquedaCiudadana('profe', ['Pedagogía'])).toBe(true);
-    expect(coincideBusquedaCiudadana('profe', ['Ingeniería Mecánica y Eléctrica', '071100'])).toBe(false);
+    expect(coincideBusquedaCiudadana('profe', ['Ingeniería mecánica y profesiones afines al trabajo metálico', '071100'])).toBe(false);
   });
 
   it('acepta consultas vacías y búsquedas multi-token', () => {

@@ -1654,7 +1654,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                         mayorMejor: true
                       },
                       {
-                        label: 'Empleo Estable con Prestaciones',
+                        label: 'Empleo Estable (entre asalariados)',
                         vals: perfilesComparados.map(p => p.calidadEstablePct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.calidadEstablePct.toFixed(1)}%`,
                         mayorMejor: true

@@ -816,7 +816,7 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
     null;
 
   const calidadEstablePrepa = satPrepaActivo?.calidad_oit_pct ?? prepaActivaReg.calidad_oit_prepa_pct?.[codigoSexo] ?? null;
-  const formalidadPrepaExacta = prepaActivaReg.formalidad_prepa_pct[codigoSexo] ?? satPrepaActivo?.formalidad_total_pct ?? 46.6;
+  const formalidadPrepaExacta = prepaActivaReg.formalidad_prepa_pct[codigoSexo] ?? satPrepaActivo?.formalidad_total_pct ?? PREPA_FALLBACK_EMERGENCIA.formalidad_prepa_pct;
   const formalidadContractualPrepa = prepaActivaReg.formalidad_contractual_prepa_pct?.[codigoSexo] ?? satPrepaActivo?.formalidad_contractual_pct ?? null;
   const informalidadPrepaExacta = Number(Math.max(0, 100 - formalidadPrepaExacta).toFixed(1));
   const desempleoPrepa = prepaActivaReg.desempleo_prepa_pct?.[codigoSexo] ?? prepaActivaReg.desempleo_prepa_pct?.[0] ?? null;

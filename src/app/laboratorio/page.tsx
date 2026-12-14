@@ -563,9 +563,9 @@ function LaboratorioContenido() {
       if ((idX === 'sueldo_mensual' && idY === 'sueldo_joven_22_29') || (idX === 'sueldo_joven_22_29' && idY === 'sueldo_mensual')) return true;
       if ((idX === 'prima_prepa_pct' && idY === 'sueldo_joven_22_29') || (idX === 'sueldo_joven_22_29' && idY === 'prima_prepa_pct')) return true;
       if ((idX === 'blindaje_ia_pct' && idY === 'riesgo_ia_score') || (idX === 'riesgo_ia_score' && idY === 'blindaje_ia_pct')) return true;
-      const compsFormalidad = new Set(['pct_contrato', 'pct_aguinaldo', 'pct_afore']);
-      if (idY === 'formalidad_pct' && compsFormalidad.has(idX)) return true;
-      if (idX === 'formalidad_pct' && compsFormalidad.has(idY)) return true;
+      const compsCalidadOit = new Set(['pct_contrato', 'pct_aguinaldo', 'pct_afore', 'pct_pluriempleo']);
+      if (idY === 'calidad_oit_pct' && compsCalidadOit.has(idX)) return true;
+      if (idX === 'calidad_oit_pct' && compsCalidadOit.has(idY)) return true;
       return false;
     };
 
@@ -670,7 +670,7 @@ function LaboratorioContenido() {
       'Nombre_Ejecutivo',
       'Es_STEM',
       'Muestra_Fisica_INEGI',
-      'PEA_Activa',
+      'Poblacion_Mercado_Laboral',
       'Score_DataROI_0_100',
       ...CATALOGO_VARIABLES_CRUDAS.map(v => v.corto.replace(/\s+/g, '_'))
     ];
@@ -719,7 +719,7 @@ function LaboratorioContenido() {
       'Nombre_Ejecutivo',
       'Es_STEM',
       'Muestra_Fisica_INEGI',
-      'PEA_Activa',
+      'Poblacion_Mercado_Laboral',
       'Score_DataROI_0_100',
       ...CATALOGO_VARIABLES_CRUDAS.map(v => v.id)
     ];
@@ -1193,7 +1193,7 @@ function LaboratorioContenido() {
                                   <strong className="font-black text-emerald-300">{formatearValorVariable(d[ejeYId], metaEjeY.unidad)}</strong>
                                 </div>
                                 <div className="flex justify-between gap-3 pt-1 border-t border-slate-800 text-[11px]">
-                                  <span className="text-slate-400">Muestra física / PEA:</span>
+                                  <span className="text-slate-400">Muestra / Mercado laboral:</span>
                                   <strong className="text-slate-200">{d.n_encuestados.toLocaleString('es-MX')} enc. · {(d.pea_activa / 1000).toFixed(0)}k</strong>
                                 </div>
                               </div>
@@ -1628,7 +1628,7 @@ function LaboratorioContenido() {
                         </Link>
                       </div>
                       <span className="text-[11px] text-slate-600 block mt-0.5">
-                        Muestra: {f.n_encuestados.toLocaleString('es-MX')} enc. · PEA: {f.pea_activa.toLocaleString('es-MX')}
+                        Muestra: {f.n_encuestados.toLocaleString('es-MX')} enc. · En mercado: {f.pea_activa.toLocaleString('es-MX')}
                       </span>
                     </td>
                     <td className="py-3 px-4">

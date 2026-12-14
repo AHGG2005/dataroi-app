@@ -282,7 +282,7 @@ export function construirHojasFichaCarrera(params: ParamsExportacionFicha) {
         `Corte Anual ENOE ${pt.anio}`,
         sLic > 0 ? { v: `${formatoMoneda(sLic)} / mes`, s: 'bold' as const } : 'Sin dato',
         sPre > 0 ? `${formatoMoneda(sPre)} / mes` : 'Sin dato',
-        `+${formatoMoneda(sLic - sPre)}/mes (${prima >= 0 ? `+${prima}%` : `${prima}%`} vs. Prepa) · PEA: ${(pt.pea || ctx.peaTotal).toLocaleString('es-MX')}`
+        `+${formatoMoneda(sLic - sPre)}/mes (${prima >= 0 ? `+${prima}%` : `${prima}%`} vs. Prepa) · En mercado: ${(pt.pea || ctx.peaTotal).toLocaleString('es-MX')}`
       ];
     }),
     ...ctx.diagnosticoEjecutivo.topPros.map((pro, idx) => [
