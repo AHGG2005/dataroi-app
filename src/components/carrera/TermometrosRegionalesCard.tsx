@@ -175,8 +175,8 @@ export default function TermometrosRegionalesCard({
 
       <div className="mt-5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
         <span className="flex items-center gap-1.5 font-semibold text-slate-600">
-          <span className="inline-block w-3.5 h-1 bg-slate-950 rounded-full" aria-hidden="true" />
-          Marca negra = Solo preparatoria en esa región ({metricaRegionalVista === 'sueldo' ? 'Salario' : 'Formalidad'})
+          <span className="inline-block w-1 h-3.5 bg-slate-950 rounded-full" aria-hidden="true" />
+          Marca negra = Solo preparatoria en esa región ({metricaRegionalVista === 'sueldo' ? 'salario' : 'formalidad'})
         </span>
         {regionActiva !== 'nacional' && (
           <button

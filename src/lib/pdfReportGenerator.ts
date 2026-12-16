@@ -2,6 +2,7 @@
 // Motor Vectorial Nativo PDF 1.4 de Alta Fidelidad (100% Dinámico · Score DataROI Entero 0-100, Curvas de Bézier, Opacidad /ExtGState, Mosaico Bento y Rieles Divergentes)
 
 import { PILARES_DATAROI_DEF, type ClavePilarDataROI } from '@/lib/excelReportGenerator';
+import { ANIO_ESTUDIO_COSTOS, FECHA_REVISION_IA } from '@/lib/dataroiEngine';
 
 const CP1252_EXTRA_MAP: Record<number, number> = {
   0x20ac: 0x80, 0x201a: 0x82, 0x0192: 0x83, 0x201e: 0x84, 0x2026: 0x85,
@@ -1089,14 +1090,14 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     p3.rect(0, 0, p3.W, p3.H, C_BG);
 
     p3.roundedRect(24, 16, 794, 40, 9, C_DARK);
-    p3.text(`${d.nombre_carrera} · Gastos reales en México (2026) y riesgo frente a IA`, 36, 25, 10.6, true, C_WHITE);
+    p3.text(`${d.nombre_carrera} · Gastos reales en México (${ANIO_ESTUDIO_COSTOS}) y riesgo frente a IA`, 36, 25, 10.6, true, C_WHITE);
     p3.text(`Región activa: ${d.regionNombre} (${d.perfilEtiqueta})`, 36, 40, 8, false, [0.75, 0.82, 0.92]);
 
     const Y_MAX_P3 = 546;
 
     // Columna Izquierda (Costos Ocultos)
     p3.roundedRect(24, 64, 486, 492, 10, C_WHITE, C_BORDER);
-    p3.text('GASTOS REALES DURANTE LA CARRERA EN MÉXICO (2026)', 36, 74, 8.9, true, C_DARK);
+    p3.text(`GASTOS REALES DURANTE LA CARRERA EN MÉXICO (${ANIO_ESTUDIO_COSTOS})`, 36, 74, 8.9, true, C_DARK);
     p3.text('Equipo, software, materiales, uniformes y prácticas fuera de la colegiatura.', 36, 86, 6.9, false, C_SLATE);
 
     const badgeCargaCol: RGB = det.indiceCarga >= 75 ? C_ROSE : det.indiceCarga >= 45 ? C_AMBER : C_EMERALD;
@@ -1283,7 +1284,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     const yFootIA = Math.min(maxYIA + 3, yIA + 1);
     p3.line(532, yFootIA, 806, yFootIA, C_BORDER, 0.5);
     const footLinesIA = wrapTextByChars(
-      '7 factores evaluados en México: cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía. Evaluación normativa y tecnológica actualizada a diciembre de 2026 (independiente del corte numérico ENOE).',
+      `7 factores evaluados en México: cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía. Evaluación normativa y tecnológica actualizada a ${FECHA_REVISION_IA} (independiente del corte numérico ENOE).`,
       78
     );
     footLinesIA.forEach((ln, li) => {
@@ -1291,7 +1292,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     });
 
     const notaTransparenciaLines = wrapTextByChars(
-      'Nota de transparencia: Estimación de precios y tarifas vigentes en México (2026) aparte de los microdatos oficiales ENOE (INEGI) y ANUIES. Excluye colegiatura, renta, transporte diario y útiles escolares comunes (libretas o plumas), y el equipamiento exacto cambia según cada universidad y sede de prácticas.',
+      `Nota de transparencia: Estimación de precios y tarifas vigentes en México (${ANIO_ESTUDIO_COSTOS}) aparte de los microdatos oficiales ENOE (INEGI) y ANUIES. Excluye colegiatura, renta, transporte diario y útiles escolares comunes (libretas o plumas), y el equipamiento exacto cambia según cada universidad y sede de prácticas.`,
       215
     );
     notaTransparenciaLines.slice(0, 2).forEach((ln, li) => {

@@ -6,7 +6,7 @@ El sistema opera bajo una arquitectura **100% dinámica y sin valores congelados
 
 ---
 
-## Arquitectura y módulos (`v1.1.5`)
+## Arquitectura y módulos (`v1.1.6`)
 
 | Ruta | Módulo | Descripción |
 | :--- | :--- | :--- |
@@ -21,7 +21,7 @@ El sistema opera bajo una arquitectura **100% dinámica y sin valores congelados
 
 ---
 
-## Fuentes oficiales y metodología estadística (`v1.1.5`)
+## Fuentes oficiales y metodología estadística (`v1.1.6`)
 
 ### 1. Fuentes de Datos
 * **ENOE — Sociodemográfico (`SDEM`, trimestral):** ingresos laborales, población económicamente activa (PEA, `clase1 = 1`), ocupación (`clase2 = 1`), desempleo abierto (`clase2 = 2`), **Formalidad Oficial INEGI** (`emp_ppal == 2`, equivalente a `100 - TIL1`), corte por edad (`22–29`, `30–40`, `41+`) y horas trabajadas (`hrsocup >= 24`, edad `>= 20`).

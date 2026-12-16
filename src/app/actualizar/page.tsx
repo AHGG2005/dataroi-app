@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   EVENTO_DATOS_ACTUALIZADOS,
   COSTOS_ROI_DEFAULT,
+  META_PIPELINE_FALLBACK,
   obtenerMensajeError,
   type CostosEscenarioROI,
   type MetaPipelineInfo
@@ -266,9 +267,9 @@ export default function ActualizarDatosPage() {
   const [nombreJsonMeta, setNombreJsonMeta] = useState<string | null>(null);
 
   const [editarMetaActivo, setEditarMetaActivo] = useState(false);
-  const [metaAnioInicio, setMetaAnioInicio] = useState(2021);
-  const [metaUltimoAnio, setMetaUltimoAnio] = useState(2026);
-  const [metaUltimoTrim, setMetaUltimoTrim] = useState(2);
+  const [metaAnioInicio, setMetaAnioInicio] = useState(META_PIPELINE_FALLBACK.anio_inicio);
+  const [metaUltimoAnio, setMetaUltimoAnio] = useState(META_PIPELINE_FALLBACK.ultimo_anio);
+  const [metaUltimoTrim, setMetaUltimoTrim] = useState(META_PIPELINE_FALLBACK.ultimo_trimestre);
   const [metaInpcBase, setMetaInpcBase] = useState<string>('');
   const [costosRoi, setCostosRoi] = useState<CostosEscenarioROI>(COSTOS_ROI_DEFAULT);
   const [metaCanasta, setMetaCanasta] = useState<{
@@ -287,9 +288,9 @@ export default function ActualizarDatosPage() {
   const aplicarSnapshotMeta = useCallback((data: EstadoActualIngesta) => {
     setEstadoActual(data);
     if (data.meta) {
-      setMetaAnioInicio(data.meta.anio_inicio ?? 2021);
-      setMetaUltimoAnio(data.meta.ultimo_anio ?? 2026);
-      setMetaUltimoTrim(data.meta.ultimo_trimestre ?? 2);
+      setMetaAnioInicio(data.meta.anio_inicio ?? META_PIPELINE_FALLBACK.anio_inicio);
+      setMetaUltimoAnio(data.meta.ultimo_anio ?? META_PIPELINE_FALLBACK.ultimo_anio);
+      setMetaUltimoTrim(data.meta.ultimo_trimestre ?? META_PIPELINE_FALLBACK.ultimo_trimestre);
       setMetaInpcBase(data.meta.inpc_base != null ? String(data.meta.inpc_base) : '');
       if (data.meta.costos_roi) setCostosRoi(data.meta.costos_roi);
       setMetaCanasta({
@@ -557,7 +558,7 @@ export default function ActualizarDatosPage() {
       let paso = 1;
 
       // FASE 1: INICIAR (valida clave y toma foto "Antes")
-      setProgreso({ pasoActual: paso, totalPasos, texto: 'Autenticando y capturando estado actual de Supabase...' });
+      setProgreso({ pasoActual: paso, totalPasos, texto: 'Autenticando y capturando estado actual de Supabase…' });
       const resInicio = await postIngesta({ accion: 'iniciar', dryRun: modoDryRun });
       const snapshotAntes = resInicio.snapshotAntes;
 
@@ -583,7 +584,7 @@ export default function ActualizarDatosPage() {
           setProgreso({
             pasoActual: paso,
             totalPasos,
-            texto: `${modoDryRun ? 'Validando' : 'Subiendo'} ${job.etiqueta}: lote ${idxLote} de ${numLotesJob}...`
+            texto: `${modoDryRun ? 'Validando' : 'Subiendo'} ${job.etiqueta}: lote ${idxLote} de ${numLotesJob}…`
           });
 
           const slice = job.filas.slice(i, i + tam);
@@ -607,7 +608,7 @@ export default function ActualizarDatosPage() {
       setProgreso({
         pasoActual: paso,
         totalPasos,
-        texto: modoDryRun ? 'Compilando resumen de simulación...' : 'Actualizando corte, revalidando rutas y calculando impacto...'
+        texto: modoDryRun ? 'Compilando resumen de simulación…' : 'Actualizando corte, revalidando rutas y calculando impacto…'
       });
 
       const etiquetaCorte = `${metaUltimoAnio} Q${metaUltimoTrim}`;
@@ -831,7 +832,7 @@ export default function ActualizarDatosPage() {
                   }}
                 />
                 <div className="mt-2 px-3 py-2 rounded-xl bg-white border border-slate-200 text-center text-xs font-bold text-slate-700 hover:border-blue-500 hover:text-blue-600 transition-colors">
-                  {archivoPred ? archivoPred.nombre : 'Elegir DataROI_Mercado_...csv'}
+                  {archivoPred ? archivoPred.nombre : 'Elegir DataROI_Mercado_…csv'}
                 </div>
               </label>
 
@@ -923,7 +924,7 @@ export default function ActualizarDatosPage() {
                   }}
                 />
                 <div className="mt-2 px-3 py-2 rounded-xl bg-white border border-slate-200 text-center text-xs font-bold text-slate-700 hover:border-purple-500 hover:text-purple-700 transition-colors">
-                  {archivoSat ? archivoSat.nombre : 'Elegir DataROI_Satelites_Regional_...csv'}
+                  {archivoSat ? archivoSat.nombre : 'Elegir DataROI_Satelites_Regional_…csv'}
                 </div>
               </label>
 
@@ -1137,7 +1138,7 @@ export default function ActualizarDatosPage() {
               <div className="mt-3 p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-4 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Año Inicio Serie</label>
+                    <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Año de inicio de la serie</label>
                     <input
                       type="number"
                       value={metaAnioInicio}
@@ -1343,7 +1344,7 @@ export default function ActualizarDatosPage() {
               {enviando ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Procesando lote ({pctProgreso}%)...
+                  Procesando lote ({pctProgreso}%)…
                 </>
               ) : modoDryRun ? (
                 <>

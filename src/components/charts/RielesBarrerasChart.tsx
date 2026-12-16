@@ -101,7 +101,7 @@ export default function RielesBarrerasChart({
             style={{ left: `${posMedia}%`, width: `${100 - posMedia}%` }}
           />
           <div
-            className={`absolute top-0 bottom-0 rounded-full transition-all duration-500 ${colorTallo}`}
+            className={`absolute top-0 bottom-0 rounded-full transition-[left,width] duration-500 ${colorTallo}`}
             style={{ left: `${leftTallo}%`, width: `${Math.max(1.5, widthTallo)}%` }}
           />
         </div>
@@ -118,7 +118,7 @@ export default function RielesBarrerasChart({
 
         <div
           aria-hidden="true"
-          className={`absolute w-4 h-4 rounded-full border-2 border-white ring-4 shadow-sm z-20 -translate-x-1/2 transition-all duration-500 ${colorNodo}`}
+          className={`absolute w-4 h-4 rounded-full border-2 border-white ring-4 shadow-sm z-20 -translate-x-1/2 transition-[left] duration-500 ${colorNodo}`}
           style={{ left: `${posNodo}%` }}
         />
       </div>

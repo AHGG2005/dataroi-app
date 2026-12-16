@@ -7,7 +7,10 @@ import {
 } from '@/lib/dataroiServerData';
 import {
   DATAROI_VERSION_ACTUAL,
-  PREPA_FALLBACK_EMERGENCIA
+  PREPA_FALLBACK_EMERGENCIA,
+  ANIO_ESTUDIO_COSTOS,
+  FECHA_REVISION_IA,
+  META_PIPELINE_FALLBACK
 } from '@/lib/dataroiEngine';
 import { PILARES_DATAROI_DEF } from '@/lib/excelReportGenerator';
 import {
@@ -22,14 +25,14 @@ import {
 } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Metodología y Fuentes Oficiales',
+  title: 'Metodología y fuentes oficiales',
   description:
     'Cómo calculamos sueldos reales, mediana P50, formalidad INEGI, prestaciones en asalariados, saturación ANUIES, retorno a 30 años, costos ocultos y riesgo frente a la IA en México.',
   alternates: {
     canonical: '/metodologia'
   },
   openGraph: {
-    title: 'Metodología y Fuentes Oficiales | DataROI México',
+    title: 'Metodología y fuentes oficiales | DataROI México',
     description:
       'Reglas de muestra, ajuste por inflación, comparación abierta con IMCO y STPS, formalidad INEGI frente a prestaciones patronales y límites de los datos.',
     url: '/metodologia',
@@ -40,7 +43,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Metodología y Fuentes Oficiales | DataROI México',
+    title: 'Metodología y fuentes oficiales | DataROI México',
     description:
       'Explicación abierta de fuentes INEGI y ANUIES, cálculo de salarios, retorno de inversión a 30 años y límites conocidos en DataROI México.',
     images: ['/opengraph-image']
@@ -51,7 +54,7 @@ const SECCIONES_INDICE = [
   { id: 'fuentes-universo', label: '1. Fuentes y universo' },
   { id: 'salarios-imco', label: '2. Salarios, P50 e IMCO' },
   { id: 'estabilidad-muestra', label: '3. Estabilidad regional' },
-  { id: 'formalidad-score', label: '4. Formalidad y Calificación' },
+  { id: 'formalidad-score', label: '4. Formalidad y calificación' },
   { id: 'roi-costos', label: '5. ROI a 30 años y gastos' },
   { id: 'riesgo-ia', label: '6. Riesgo frente a la IA' },
   { id: 'limites', label: '7. Límites conocidos' }
@@ -72,11 +75,11 @@ async function MetodologiaContenido() {
   ]);
 
   const { metaPipeline } = catMeta;
-  const etiquetaCorte = metaPipeline.etiqueta_corte || dirData.etiquetaCorte || '2026 Q3';
+  const etiquetaCorte = metaPipeline.etiqueta_corte || dirData.etiquetaCorte || META_PIPELINE_FALLBACK.etiqueta_corte;
   const versionActual = metaPipeline.version || dirData.versionMetodologica || DATAROI_VERSION_ACTUAL;
   const totalCarreras = dirData.directorio.length;
-  const inpcBase = metaPipeline.inpc_base != null ? metaPipeline.inpc_base.toFixed(4) : '145.5687';
-  const canastaUrbana = metaPipeline.canasta_completa_urbana ?? 4913.69;
+  const inpcBase = metaPipeline.inpc_base != null ? metaPipeline.inpc_base.toFixed(4) : String((META_PIPELINE_FALLBACK.inpc_base ?? 145.5687).toFixed(4));
+  const canastaUrbana = metaPipeline.canasta_completa_urbana ?? META_PIPELINE_FALLBACK.canasta_completa_urbana ?? 4913.69;
   const sueldoPrepa = dirData.sueldoPrepaNacional || PREPA_FALLBACK_EMERGENCIA.sueldo_prepa[0];
 
   return (
@@ -158,7 +161,7 @@ async function MetodologiaContenido() {
           En los promedios salariales filtramos jornadas regulares de al menos 24 horas por semana e ingresos laborales declarados desde $2,500 pesos constantes al mes, para evitar que trabajos esporádicos de fin de semana o capturas inválidas distorsionen el sueldo de una carrera. Cada peso de años pasados se actualiza con el Índice Nacional de Precios al Consumidor (INPC = {inpcBase}) y se traduce a poder de compra real con la Línea de Pobreza por Ingresos urbana vigente del INEGI ({formatoMoneda(canastaUrbana, 2)} al mes en {etiquetaCorte}).
         </p>
         <p className="text-sm text-slate-700 leading-relaxed">
-          Para medir la competencia universitaria cruzamos la ENOE con seis Anuarios Estadísticos de Educación Superior de la ANUIES, agrupados con la Clasificación Mexicana de Planes de Estudio (CMPE). De ahí salen las solicitudes, lugares ofertados, nuevo ingreso, egresados, titulados y proporción de matrícula en escuelas públicas por región y sexo (con el filtro de estabilidad muestral en carreras con 3,000 o más personas activas y al menos tres años en la serie, y recordando que los lugares ofertados de ANUIES corresponden al total mixto de cada carrera y región, sin desglose por sexo).
+          Para medir la competencia universitaria cruzamos la ENOE con los Anuarios Estadísticos recientes de Educación Superior de la ANUIES, agrupados con la Clasificación Mexicana de Planes de Estudio (CMPE). De ahí salen las solicitudes, lugares ofertados, nuevo ingreso, egresados, titulados y proporción de matrícula en escuelas públicas por región y sexo (con el filtro de estabilidad muestral en carreras con 3,000 o más personas activas y al menos tres años en la serie, y recordando que los lugares ofertados de ANUIES corresponden al total mixto de cada carrera y región, sin desglose por sexo).
         </p>
       </section>
 
@@ -230,13 +233,13 @@ async function MetodologiaContenido() {
       <section id="formalidad-score" className="scroll-mt-24 bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs space-y-4">
         <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
           <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
-          <span>4. Formalidad oficial, prestaciones y Calificación DataROI</span>
+          <span>4. Formalidad oficial, prestaciones y calificación DataROI</span>
         </h2>
         <p className="text-sm text-slate-700 leading-relaxed">
-          En las encuestas del INEGI conviene separar dos mediciones que muchas veces se confunden. La Formalidad Oficial INEGI evalúa a todas las personas ocupadas e incluye tanto a quienes trabajan por nómina con seguridad social como a médicos, odontólogos, arquitectos o abogados que ejercen por su cuenta con registro fiscal formal.
+          En las encuestas del INEGI conviene separar dos mediciones que muchas veces se confunden. La Formalidad oficial INEGI evalúa a todas las personas ocupadas e incluye tanto a quienes trabajan por nómina con seguridad social como a médicos, odontólogos, arquitectos o abogados que ejercen por su cuenta con registro fiscal formal.
         </p>
         <p className="text-sm text-slate-700 leading-relaxed">
-          En cambio, las seis prestaciones patronales (contrato escrito, aguinaldo, AFORE, licencia parental, sindicato y seguro de gastos médicos mayores) y el indicador de empleo estable solo aplican para trabajadores asalariados (subordinados). Medirlas únicamente sobre asalariados evita castigar artificialmente a carreras con mucha práctica independiente, manteniendo una comparación exacta frente a quienes tienen solo preparatoria bajo el mismo criterio. Además, en 266 de 1,098 celdas regionales donde el contrato y el AFORE entre asalariados rebasan el techo general de formalidad INEGI, acotamos el empleo estable a esa formalidad oficial (mínimo entre ambos valores) para no sobrestimar la estabilidad en carreras con alta informalidad independiente.
+          En cambio, las seis prestaciones patronales (contrato escrito, aguinaldo, AFORE, licencia parental, sindicato y seguro de gastos médicos mayores) y el indicador de empleo estable solo aplican para trabajadores asalariados (subordinados). Medirlas únicamente sobre asalariados evita castigar artificialmente a carreras con mucha práctica independiente, manteniendo una comparación exacta frente a quienes tienen solo preparatoria bajo el mismo criterio. Además, en las celdas regionales donde el contrato y el AFORE entre asalariados rebasan el techo general de formalidad INEGI, acotamos el empleo estable a esa formalidad oficial (mínimo entre ambos valores) para no sobrestimar la estabilidad en carreras con alta informalidad independiente.
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -277,7 +280,7 @@ async function MetodologiaContenido() {
           Para proyectar los 30 años posteriores al egreso usamos los salarios reales por etapa de cada carrera en la ENOE: años 1 a 5 con el ingreso de recién egresados (22 a 29 años) frente a preparatoria joven, años 6 a 15 con el sueldo consolidado (30 a 40 años) y años 16 a 30 con el sueldo senior (41 años o más) frente a preparatoria de 30 años o más, descontando el riesgo de desempleo y el costo del dinero en el tiempo frente a una referencia real (CETES).
         </p>
         <p className="text-sm text-slate-700 leading-relaxed">
-          Además incorporamos una estimación empírica de precios vigentes en México en 2026 para equipo, software, instrumental, uniformes y prácticas obligatorias bajo dos rutas: Estándar (equipo nuevo y compras regulares) y Modo Supervivencia (equipo reacondicionado, software libre, préstamos escolares y compras en grupo). En carreras que agrupan varias especialidades con gastos muy dispares, el simulador usa el gasto de la ruta más común sin ocultar el rango completo, y en campos clínicos o aeronáuticos el techo máximo contempla pagos fuertes en bloque hacia el cierre de la carrera.
+          Además incorporamos una estimación empírica de precios vigentes en México en {ANIO_ESTUDIO_COSTOS} para equipo, software, instrumental, uniformes y prácticas obligatorias bajo dos rutas: Estándar (equipo nuevo y compras regulares) y Modo supervivencia (equipo reacondicionado, software libre, préstamos escolares y compras en grupo). En carreras que agrupan varias especialidades con gastos muy dispares, el simulador usa el gasto de la ruta más común sin ocultar el rango completo, y en campos clínicos o aeronáuticos el techo máximo contempla pagos fuertes en bloque hacia el cierre de la carrera.
         </p>
       </section>
 
@@ -287,10 +290,10 @@ async function MetodologiaContenido() {
           <span>6. Riesgo frente a la IA en México</span>
         </h2>
         <p className="text-sm text-slate-700 leading-relaxed">
-          El índice de exposición frente a la inteligencia artificial va de 0 a 100 (a mayor puntaje, mayor riesgo de desplazamiento en tareas repetitivas o de entrada). En lugar de copiar calificaciones pensadas para Estados Unidos, evaluamos de manera conjunta siete factores concretos del mercado mexicano —requisito legal de cédula o firma profesional, sindicalización e informalidad, brecha de infraestructura regional, fiscalización digital del SAT, costo de licencias frente a salarios junior, peso de pequeñas empresas y estructura demográfica—, ponderando cómo cada fricción frena o acelera la adopción real en talleres, despachos, hospitales y oficinas del país.
+          El índice de exposición frente a la inteligencia artificial va de 0 a 100 (a mayor puntaje, mayor riesgo de desplazamiento en tareas repetitivas o de entrada). En lugar de copiar calificaciones pensadas para Estados Unidos, evaluamos de manera conjunta siete factores concretos del mercado mexicano (requisito legal de cédula o firma profesional, sindicalización e informalidad, brecha de infraestructura regional, fiscalización digital del SAT, costo de licencias frente a salarios junior, peso de pequeñas empresas y estructura demográfica), ponderando cómo cada fricción frena o acelera la adopción real en talleres, despachos, hospitales y oficinas del país.
         </p>
         <p className="text-sm text-slate-700 leading-relaxed">
-          Esta revisión tecnológica y normativa se actualiza de manera independiente al calendario trimestral de la ENOE. La evaluación vigente incorpora cambios regulatorios y de adopción tecnológica documentados hasta diciembre de 2026, por lo que algunas justificaciones citan disposiciones publicadas en fechas posteriores al cierre estadístico {etiquetaCorte}.
+          Esta revisión tecnológica y normativa se actualiza de manera independiente al calendario trimestral de la ENOE. La evaluación vigente incorpora cambios regulatorios y de adopción tecnológica documentados hasta {FECHA_REVISION_IA}, por lo que algunas justificaciones citan disposiciones publicadas en fechas posteriores al cierre estadístico {etiquetaCorte}.
         </p>
       </section>
 

@@ -40,17 +40,17 @@ export default function CuadranteMeritocraciaSvg({
   const yMin = Math.min(10, minNepotismo, nepotismo - 3, mediaNepotismo - tolNep - 3);
   const yMax = Math.max(70, maxNepotismo, nepotismo + 3, mediaNepotismo + tolNep + 3);
 
-  const W = 236;
-  const H = 148;
-  const padL = 22;
+  const W = 340;
+  const H = 180;
+  const padL = 12;
   const padR = 12;
-  const padT = 14;
+  const padT = 18;
   const padB = 22;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
   const toX = (val: number) =>
-    padL + (Math.max(0, Math.min(1, (val - xMin) / Math.max(0.4, xMax - xMin))) * plotW);
+    padL + Math.max(0, Math.min(1, (val - xMin) / Math.max(0.4, xMax - xMin))) * plotW;
   const toY = (val: number) =>
     padT + (1 - Math.max(0, Math.min(1, (val - yMin) / Math.max(10, yMax - yMin)))) * plotH;
 
@@ -65,68 +65,64 @@ export default function CuadranteMeritocraciaSvg({
   const pyCarrera = toY(nepotismo);
 
   return (
-    <div className="mb-3 rounded-xl bg-slate-50/90 border border-slate-200/80 p-3 flex flex-col sm:flex-row items-center gap-3">
-      <div className="w-full max-w-[236px] shrink-0">
+    <div className="mb-3 rounded-xl bg-slate-50/90 border border-slate-200/80 p-3.5 flex flex-col gap-3">
+      <div className="w-full max-w-full">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           role="img"
           aria-label={`Plano de movilidad social: ${cuadranteNombre}, estrato ${estrato.toFixed(2)} y ${nepotismo.toFixed(1)}% por contactos`}
-          className="w-full h-auto bg-white rounded-lg border border-slate-200/80"
+          className="w-full max-w-full h-auto bg-white rounded-lg border border-slate-200/80"
         >
-          {/* Cuadrante inferior izquierdo: Ascensor meritocrático */}
+          {/* Cuadrante inferior izquierdo: Mayor movilidad */}
           <rect x={padL} y={cyMed} width={Math.max(0, cxMed - padL)} height={Math.max(0, padT + plotH - cyMed)} fill="#ECFDF5" />
           {/* Cuadrante inferior derecho: Acceso competitivo */}
           <rect x={cxMed} y={cyMed} width={Math.max(0, padL + plotW - cxMed)} height={Math.max(0, padT + plotH - cyMed)} fill="#EFF6FF" />
-          {/* Cuadrante superior izquierdo: Red gremial */}
+          {/* Cuadrante superior izquierdo: Red o gremio */}
           <rect x={padL} y={padT} width={Math.max(0, cxMed - padL)} height={Math.max(0, cyMed - padT)} fill="#FFFBEB" />
-          {/* Cuadrante superior derecho: Cúpula */}
+          {/* Cuadrante superior derecho: Entrada concentrada en contactos */}
           <rect x={cxMed} y={padT} width={Math.max(0, padL + plotW - cxMed)} height={Math.max(0, cyMed - padT)} fill="#FFF1F2" />
 
-          {/* Cruz de margen de empate estadístico */}
-          <rect x={bxLeft} y={padT} width={Math.max(4, bxRight - bxLeft)} height={plotH} fill="#94A3B8" fillOpacity={0.18} />
-          <rect x={padL} y={byTop} width={plotW} height={Math.max(4, byBottom - byTop)} fill="#94A3B8" fillOpacity={0.18} />
+          {/* Cruz de zona gris dentro del promedio regional */}
+          <rect x={bxLeft} y={padT} width={Math.max(4, bxRight - bxLeft)} height={plotH} fill="#94A3B8" fillOpacity={0.20} />
+          <rect x={padL} y={byTop} width={plotW} height={Math.max(4, byBottom - byTop)} fill="#94A3B8" fillOpacity={0.20} />
 
           {/* Ejes centrales (media regional) */}
           <line x1={cxMed} y1={padT} x2={cxMed} y2={padT + plotH} stroke="#334155" strokeWidth={1.1} strokeDasharray="3 2" />
           <line x1={padL} y1={cyMed} x2={padL + plotW} y2={cyMed} stroke="#334155" strokeWidth={1.1} strokeDasharray="3 2" />
 
-          {/* Rótulos discretos en esquinas */}
-          <text x={padL + 4} y={padT + 9} fontSize="7.3" fontWeight="700" fill="#92400E">
-            Red o gremio
-          </text>
-          <text x={padL + plotW - 4} y={padT + 9} fontSize="7.3" fontWeight="700" fill="#9F1239" textAnchor="end">
-            Más contactos
-          </text>
-          <text x={padL + 4} y={padT + plotH - 4} fontSize="7.3" fontWeight="700" fill="#065F46">
-            Mayor movilidad
-          </text>
-          <text x={padL + plotW - 4} y={padT + plotH - 4} fontSize="7.3" fontWeight="700" fill="#1E40AF" textAnchor="end">
-            Acceso competitivo
+          {/* Rótulos horizontales legibles (>= 9.5 px) */}
+          <text x={padL} y={12} fontSize="9.5" fontWeight="700" fill="#475569">
+            ↑ Más contactos
           </text>
 
-          {/* Etiquetas de ejes */}
-          <text x={padL + plotW / 2} y={H - 5} fontSize="7.5" fontWeight="700" fill="#475569" textAnchor="middle">
-            Origen más diverso ← Estrato → Más acomodado
+          <text x={padL + 6} y={padT + 14} fontSize="9.5" fontWeight="700" fill="#92400E">
+            Red o gremio
           </text>
-          <text
-            x={9}
-            y={padT + plotH / 2}
-            fontSize="7.5"
-            fontWeight="700"
-            fill="#475569"
-            textAnchor="middle"
-            transform={`rotate(-90 9 ${padT + plotH / 2})`}
-          >
-            Más contactos ↑
+          <text x={padL + plotW - 6} y={padT + 14} fontSize="9.5" fontWeight="700" fill="#9F1239" textAnchor="end">
+            Red y estrato alto
+          </text>
+          <text x={padL + plotW - 6} y={padT + plotH - 6} fontSize="9.5" fontWeight="700" fill="#1E40AF" textAnchor="end">
+            Acceso competitivo
+          </text>
+          <text x={padL + 6} y={padT + plotH - 6} fontSize="9.5" fontWeight="700" fill="#065F46">
+            ↓ Menos contactos · Mayor movilidad
+          </text>
+
+          {/* Etiquetas horizontales inferiores de estrato */}
+          <text x={padL} y={H - 6} fontSize="9.5" fontWeight="700" fill="#475569">
+            ← Origen más diverso
+          </text>
+          <text x={padL + plotW} y={H - 6} fontSize="9.5" fontWeight="700" fill="#475569" textAnchor="end">
+            Más acomodado →
           </text>
 
           {/* Punto de la carrera */}
-          <circle cx={pxCarrera} cy={pyCarrera} r={8} fill="#2563EB" fillOpacity={0.2} />
-          <circle cx={pxCarrera} cy={pyCarrera} r={4.5} fill="#1D4ED8" stroke="#FFFFFF" strokeWidth={1.8} />
+          <circle cx={pxCarrera} cy={pyCarrera} r={8.5} fill="#2563EB" fillOpacity={0.2} />
+          <circle cx={pxCarrera} cy={pyCarrera} r={5} fill="#1D4ED8" stroke="#FFFFFF" strokeWidth={1.8} />
         </svg>
       </div>
 
-      <div className="flex-1 min-w-0 space-y-1.5 text-left">
+      <div className="space-y-1.5 text-left">
         <div className="flex flex-wrap items-center gap-2">
           <span className={`text-xs font-extrabold px-2.5 py-0.5 rounded-lg border ${cuadranteBadgeClass}`}>
             {cuadranteNombre} ({Math.round(scoreMovilidad)}% mérito)
@@ -137,7 +133,7 @@ export default function CuadranteMeritocraciaSvg({
         </p>
         <p className="text-[11px] text-slate-600 leading-snug">
           <span className="inline-block w-2.5 h-2.5 rounded-xs bg-slate-300 align-middle mr-1" aria-hidden="true" />
-          Franja sombreada = Margen de empate estadístico · Punto azul = Esta carrera
+          Zona gris = dentro del promedio regional · Punto azul = esta carrera
         </p>
       </div>
     </div>

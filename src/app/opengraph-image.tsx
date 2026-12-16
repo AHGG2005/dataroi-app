@@ -1,10 +1,22 @@
 import { ImageResponse } from 'next/og';
+import { getDirectorioNacionalCacheado } from '@/lib/dataroiServerData';
 
 export const alt = 'DataROI México | Retorno de inversión y empleabilidad universitaria';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
 export default async function Image() {
+  let textoCarreras = 'Las licenciaturas certificadas evaluadas en 6 pilares con microdatos ENOE del INEGI y Anuario ANUIES.';
+  try {
+    const dir = await getDirectorioNacionalCacheado();
+    const total = dir?.directorio?.length ?? 0;
+    if (total > 0) {
+      textoCarreras = `${total} licenciaturas certificadas evaluadas en 6 pilares con microdatos ENOE del INEGI y Anuario ANUIES.`;
+    }
+  } catch {
+    // Respaldo atemporal si no hay red durante el build
+  }
+
   return new ImageResponse(
     (
       <div
@@ -46,7 +58,7 @@ export default async function Image() {
             Salarios reales y retorno universitario en México
           </div>
           <div style={{ fontSize: '26px', color: '#cbd5e1', maxWidth: '980px', lineHeight: 1.35 }}>
-            66 carreras evaluadas en 6 pilares con microdatos ENOE del INEGI y Anuario ANUIES.
+            {textoCarreras}
           </div>
         </div>
 

@@ -1,14 +1,14 @@
 import type { MetadataRoute } from 'next';
 import { getDirectorioNacionalCacheado } from '@/lib/dataroiServerData';
-import { padCve } from '@/lib/dataroiEngine';
+import { META_PIPELINE_FALLBACK, padCve } from '@/lib/dataroiEngine';
 
 const BASE_URL = 'https://dataroi-app.vercel.app';
 
 function fechaCorteDeterministica(etiquetaCorte?: string): string {
   const m = String(etiquetaCorte || '').match(/(\d{4})/);
-  const anio = m ? m[1] : '2026';
+  const anio = m ? m[1] : String(META_PIPELINE_FALLBACK.ultimo_anio);
   const qMatch = String(etiquetaCorte || '').match(/Q([1-4])/i);
-  const q = qMatch ? Number(qMatch[1]) : 3;
+  const q = qMatch ? Number(qMatch[1]) : META_PIPELINE_FALLBACK.ultimo_trimestre;
   const finTrimestre: Record<number, string> = {
     1: '03-31',
     2: '06-30',

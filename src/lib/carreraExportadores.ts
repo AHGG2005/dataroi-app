@@ -1,5 +1,6 @@
 import {
   REGIONES_META,
+  ANIO_ESTUDIO_COSTOS,
   type CodigoGenero,
   type RegionClave,
   type DimCarreraRow,
@@ -110,7 +111,7 @@ export function construirHojasFichaCarrera(params: ParamsExportacionFicha) {
       `Oferta Pública: ${ctx.embudoAnuiesRegion.pctMatriculaPublica != null ? `${ctx.embudoAnuiesRegion.pctMatriculaPublica}%` : 'Sin registro'} (Anuario Estadístico ANUIES)`
     ] as ValorCeldaExcel[]] : []),
     ...(costoOculto && ctx.costoOcultoCalc ? [[
-      'Gastos reales durante la carrera en México (2026)',
+      `Gastos reales durante la carrera en México (${ANIO_ESTUDIO_COSTOS})`,
       { v: `Índice ${costoOculto.indice_carga_oculta}/100 (${costoOculto.categoria_carga}) · Estándar: ${formatoMoneda(ctx.costoOcultoCalc.estMin)}–${formatoMoneda(ctx.costoOcultoCalc.estMax)}`, s: (costoOculto.indice_carga_oculta >= 70 ? 'warning' : 'bold') as EstiloCeldaExcel },
       `Modo Supervivencia: ${formatoMoneda(ctx.costoOcultoCalc.supMin)}–${formatoMoneda(ctx.costoOcultoCalc.supMax)} (-${ctx.costoOcultoCalc.ahorroPct}%)`
     ] as ValorCeldaExcel[]] : []),

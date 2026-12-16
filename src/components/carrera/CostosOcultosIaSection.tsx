@@ -2,7 +2,11 @@
 
 import React, { useRef, useState } from 'react';
 import { Wallet, Cpu, Info } from 'lucide-react';
-import type { CostoOcultoCarreraRow } from '@/lib/dataroiEngine';
+import {
+  ANIO_ESTUDIO_COSTOS,
+  FECHA_REVISION_IA,
+  type CostoOcultoCarreraRow
+} from '@/lib/dataroiEngine';
 import MicroAyuda from '@/components/MicroAyuda';
 import {
   formatoMonedaCorta,
@@ -38,9 +42,12 @@ export default function CostosOcultosIaSection({
       : riesgoIA <= 60
         ? 'bg-amber-50 text-amber-800 border-amber-200'
         : 'bg-rose-50 text-rose-800 border-rose-200';
-  const etiquetaIA =
+  const rawEtiquetaIA =
     costoOculto?.categoria_riesgo_ia ||
     (riesgoIA <= 20 ? 'Bajo riesgo' : riesgoIA <= 45 ? 'Riesgo moderado' : riesgoIA <= 60 ? 'Riesgo elevado' : 'Alto riesgo');
+  const etiquetaIA = rawEtiquetaIA.trim().length > 0
+    ? rawEtiquetaIA.trim().charAt(0).toUpperCase() + rawEtiquetaIA.trim().slice(1).toLowerCase()
+    : 'Riesgo moderado';
   const parrafosIA = splitParrafos(
     costoOculto?.justificacion_ia_mx ||
       'Evaluación de exposición tecnológica calibrada para el mercado laboral mexicano.'
@@ -56,7 +63,7 @@ export default function CostosOcultosIaSection({
                 <div className="flex items-center gap-2">
                   <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
                     <Wallet className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
-                    <span>Gastos reales durante la carrera en México (2026)</span>
+                    <span>Gastos reales durante la carrera en México ({ANIO_ESTUDIO_COSTOS})</span>
                   </h2>
                   <MicroAyuda termino="costos_ocultos" />
                 </div>
@@ -106,41 +113,26 @@ export default function CostosOcultosIaSection({
               </div>
               <div className={`p-3 rounded-xl border shadow-2xs ${modoGastoOculto === 'supervivencia' ? 'bg-emerald-800 text-white border-emerald-800' : 'bg-emerald-50/70 text-emerald-950 border-emerald-200'}`}>
                 <span className={`text-[11px] font-bold block ${modoGastoOculto === 'supervivencia' ? 'text-emerald-200' : 'text-emerald-800'}`}>
-                  Modo Supervivencia (-{costoOcultoCalc.ahorroPct}%)
+                  Modo supervivencia (-{costoOcultoCalc.ahorroPct}%)
                 </span>
                 <strong className="text-sm font-black mt-0.5 block">
                   {formatoMonedaCorta(costoOcultoCalc.supMin)}–{formatoMonedaCorta(costoOcultoCalc.supMax)}
                 </strong>
                 <span className={`text-[10.5px] ${modoGastoOculto === 'supervivencia' ? 'text-emerald-100' : 'text-emerald-700'}`}>
-                  Con ahorro MX
+                  Con estrategias de ahorro
                 </span>
               </div>
             </div>
 
-            <div className="bg-white p-3 rounded-xl border border-slate-200/80 space-y-1.5 text-[11px]">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
-                <span className="font-bold">Comparativa rápida del gasto acumulado (Estándar vs. Supervivencia)</span>
-                <span className="font-black text-emerald-700">Ahorro estimado: {costoOcultoCalc.ahorroPct}%</span>
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="w-24 text-[10.5px] font-bold text-slate-600 shrink-0">Estándar</span>
-                  <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-slate-800 rounded-full" style={{ width: '100%' }} />
-                  </div>
-                  <span className="font-bold text-slate-800 shrink-0">{formatoMonedaCorta(Math.round((costoOcultoCalc.estMin + costoOcultoCalc.estMax) / 2))} prom.</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-24 text-[10.5px] font-bold text-emerald-700 shrink-0">Supervivencia</span>
-                  <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-600 rounded-full"
-                      style={{ width: `${Math.max(12, Math.min(100, 100 - costoOcultoCalc.ahorroPct))}%` }}
-                    />
-                  </div>
-                  <span className="font-bold text-emerald-700 shrink-0">{formatoMonedaCorta(Math.round((costoOcultoCalc.supMin + costoOcultoCalc.supMax) / 2))} prom.</span>
-                </div>
-              </div>
+            <div className="bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-slate-700 font-medium tabular-nums">
+                Promedio estándar: <strong className="font-black text-slate-900">{formatoMonedaCorta(Math.round((costoOcultoCalc.estMin + costoOcultoCalc.estMax) / 2))}</strong>
+                {' · '}
+                Supervivencia: <strong className="font-black text-emerald-700">{formatoMonedaCorta(Math.round((costoOcultoCalc.supMin + costoOcultoCalc.supMax) / 2))}</strong>
+              </span>
+              <span className="font-black text-emerald-700 tabular-nums">
+                Ahorro estimado: {costoOcultoCalc.ahorroPct}%
+              </span>
             </div>
 
             <div className="no-print grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 w-full sm:w-fit" role="tablist" aria-label="Desglose de costos ocultos">
@@ -202,7 +194,7 @@ export default function CostosOcultosIaSection({
                     const esNoAplica = bloque.items.length === 1 && /^No requiere\b/i.test(bloque.items[0]);
                     return (
                       <div key={bloque.titulo} className="bg-white p-3 rounded-xl border border-slate-200/80">
-                        <span className={`text-[11px] font-black uppercase tracking-wider block mb-1.5 ${bloque.colorTitulo}`}>
+                        <span className={`text-xs font-black block mb-1.5 ${bloque.colorTitulo}`}>
                           {bloque.titulo}
                         </span>
                         {bloque.items.length === 0 ? (
@@ -229,7 +221,7 @@ export default function CostosOcultosIaSection({
                 className={tabCostosOcultos === 'reparto' ? 'block' : 'hidden print-show-all'}
               >
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
+                  <h3 className="text-xs font-black text-slate-700 mb-2">
                     Cómo se reparte el gasto
                   </h3>
                   <div className="space-y-2.5 text-xs text-slate-700 leading-relaxed">
@@ -244,7 +236,7 @@ export default function CostosOcultosIaSection({
             <div className="pt-2.5 border-t border-slate-100 flex items-start gap-1.5 text-[11px] text-slate-600 leading-snug">
               <Info className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
               <span>
-                <strong className="text-slate-700">Nota de transparencia:</strong> Estimación de precios y tarifas vigentes en México (2026) aparte de los microdatos oficiales ENOE (INEGI) y ANUIES. Excluye colegiatura, renta, transporte diario y útiles escolares comunes (libretas o plumas), y el equipamiento exacto cambia según cada universidad y sede de prácticas.
+                <strong className="text-slate-700">Nota de transparencia:</strong> Estimación de precios y tarifas vigentes en México ({ANIO_ESTUDIO_COSTOS}) aparte de los microdatos oficiales ENOE (INEGI) y ANUIES. Excluye colegiatura, renta, transporte diario y útiles escolares comunes (libretas o plumas), y el equipamiento exacto cambia según cada universidad y sede de prácticas.
                 {(costoOcultoCalc.esParaguas || costoOculto.total_estandar_max_mxn > costoOculto.inversion_inicial_max_mxn + costoOculto.gasto_semestral_max_mxn * (semestresDefaultCarrera + 2)) && (
                   <> El rango máximo incluye pagos fuertes realizados en bloque hacia el cierre (como horas de vuelo, internado o exámenes de ingreso a especialidad).</>
                 )}
@@ -275,32 +267,34 @@ export default function CostosOcultosIaSection({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-          <div>
-            <span className="text-[11px] font-bold text-slate-600 block">Nivel de exposición</span>
-            <strong className="text-2xl font-black text-slate-950">{riesgoIA}/100</strong>
-            <span className="text-[10.5px] font-semibold text-slate-600 block">A mayor puntaje, mayor riesgo</span>
+        <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-bold text-slate-600 block">Nivel de exposición</span>
+              <strong className="text-2xl font-black text-slate-950 tabular-nums">{riesgoIA}/100</strong>
+              <span className="text-[11px] font-semibold text-slate-600 block">A mayor puntaje, mayor riesgo</span>
+            </div>
+            <span className={`inline-block text-[11px] font-black px-2.5 py-1 rounded-lg border ${clsBadgeIA}`}>
+              {etiquetaIA}
+            </span>
           </div>
-          <span className={`inline-block text-[11px] font-black px-2.5 py-1 rounded-lg border ${clsBadgeIA}`}>
-            {etiquetaIA}
-          </span>
-        </div>
 
-        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
-          <div
-            className={`h-full rounded-full transition-[width] duration-500 ${
-              riesgoIA <= 40
-                ? 'bg-emerald-600'
-                : riesgoIA <= 60
-                  ? 'bg-amber-600'
-                  : 'bg-rose-600'
-            }`}
-            style={{ width: `${Math.max(6, Math.min(100, riesgoIA))}%` }}
-          />
+          <div className="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-[width] duration-500 ${
+                riesgoIA <= 40
+                  ? 'bg-emerald-600'
+                  : riesgoIA <= 60
+                    ? 'bg-amber-600'
+                    : 'bg-rose-600'
+              }`}
+              style={{ width: `${Math.max(6, Math.min(100, riesgoIA))}%` }}
+            />
+          </div>
         </div>
 
         <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 text-xs text-slate-700 leading-relaxed space-y-2.5">
-          <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 block">
+          <span className="text-xs font-black text-slate-700 block">
             Por qué tiene esta calificación en México
           </span>
           {parrafosIA.map((parrafo, idx) => (
@@ -309,7 +303,7 @@ export default function CostosOcultosIaSection({
         </div>
 
         <p className="text-[11px] text-slate-600 pt-2.5 border-t border-slate-100 leading-snug">
-          <strong>7 factores evaluados en México:</strong> cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía. Evaluación normativa y tecnológica actualizada a diciembre de 2026 (independiente del corte numérico ENOE).
+          <strong>7 factores evaluados en México:</strong> cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía. Evaluación normativa y tecnológica actualizada a {FECHA_REVISION_IA} (independiente del corte numérico ENOE).
         </p>
       </div>
     </div>

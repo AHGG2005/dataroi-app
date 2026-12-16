@@ -226,7 +226,9 @@ export interface CostosEscenarioROI {
   privada_elite: { colegiatura_mensual: number; titulacion: number };
 }
 
-export const DATAROI_VERSION_ACTUAL = 'v1.1.5';
+export const DATAROI_VERSION_ACTUAL = 'v1.1.6';
+export const ANIO_ESTUDIO_COSTOS = 2026;
+export const FECHA_REVISION_IA = 'diciembre de 2026';
 
 export interface MetaPipelineInfo {
   anio_inicio: number;
@@ -418,13 +420,16 @@ export async function cargarMetaPipeline(
     }
 
     const cRoi = data.costos_roi || {};
+    const anioInicioRes = numSeguro(data.anio_inicio, META_PIPELINE_FALLBACK.anio_inicio);
+    const ultimoAnioRes = numSeguro(data.ultimo_anio, META_PIPELINE_FALLBACK.ultimo_anio);
+    const ultimoTrimRes = numSeguro(data.ultimo_trimestre, META_PIPELINE_FALLBACK.ultimo_trimestre);
     return {
-      anio_inicio: numSeguro(data.anio_inicio, 2021),
-      ultimo_anio: numSeguro(data.ultimo_anio, 2026),
-      ultimo_trimestre: numSeguro(data.ultimo_trimestre, 2),
-      etiqueta_corte: String(data.etiqueta_corte || `${data.ultimo_anio || 2026} Q${data.ultimo_trimestre || 2}`),
+      anio_inicio: anioInicioRes,
+      ultimo_anio: ultimoAnioRes,
+      ultimo_trimestre: ultimoTrimRes,
+      etiqueta_corte: String(data.etiqueta_corte || `${ultimoAnioRes} Q${ultimoTrimRes}`),
       etiqueta_pesos_base: String(
-        data.etiqueta_pesos_base || `Pesos constantes ${data.ultimo_anio || 2026} Q${data.ultimo_trimestre || 2}`
+        data.etiqueta_pesos_base || `Pesos constantes ${ultimoAnioRes} Q${ultimoTrimRes}`
       ),
       inpc_base: data.inpc_base != null ? Number(data.inpc_base) : null,
       costos_roi: {
@@ -581,8 +586,8 @@ export function calcularVentanasTemporales(
 ): VentanasTemporales {
   const unicos = Array.from(new Set(aniosPresentes.filter(a => Number.isFinite(a) && a >= 2000))).sort((a, b) => a - b);
 
-  const anioMin = unicos.length > 0 ? unicos[0] : (meta?.anio_inicio ?? 2021);
-  const anioMax = unicos.length > 0 ? unicos[unicos.length - 1] : (meta?.ultimo_anio ?? 2026);
+  const anioMin = unicos.length > 0 ? unicos[0] : (meta?.anio_inicio ?? META_PIPELINE_FALLBACK.anio_inicio);
+  const anioMax = unicos.length > 0 ? unicos[unicos.length - 1] : (meta?.ultimo_anio ?? META_PIPELINE_FALLBACK.ultimo_anio);
   const aniosOrdenados = unicos.length > 0
     ? unicos
     : Array.from({ length: Math.max(1, anioMax - anioMin + 1) }, (_, i) => anioMin + i);

@@ -15,6 +15,7 @@ import {
   EVENTO_DATOS_ACTUALIZADOS,
   PREPA_FALLBACK_EMERGENCIA,
   DATAROI_VERSION_ACTUAL,
+  ANIO_ESTUDIO_COSTOS,
   coincideBusquedaCiudadana
 } from '@/lib/dataroiEngine';
 import MicroAyuda from '@/components/MicroAyuda';
@@ -426,20 +427,21 @@ export default function DirectorioClient({
                 <button
                   onClick={exportarCatalogoExcel}
                   title="Descargar libro de Excel (.xlsx) con 2 hojas"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-bold text-[11px] transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-bold text-[11px] transition-colors cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" /> Excel
                 </button>
                 <button
                   onClick={exportarCatalogoCSV}
                   title="Descargar archivo CSV"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 active:scale-95 text-white font-bold text-[11px] transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 active:scale-95 text-white font-bold text-[11px] transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" aria-hidden="true" /> CSV
                 </button>
                 <button
                   onClick={compartirDirectorio}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 active:scale-95 text-white font-bold text-[11px] transition-all cursor-pointer"
+                  aria-label="Compartir catálogo"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 active:scale-95 text-white font-bold text-[11px] transition-colors cursor-pointer"
                 >
                   {copiado ? <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" /> : <Share2 className="w-3.5 h-3.5" aria-hidden="true" />}
                 </button>
@@ -746,7 +748,7 @@ export default function DirectorioClient({
       <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <strong className="text-slate-700 font-extrabold">Nota metodológica {versionMetodologica} ({etiquetaCorte}):</strong>{' '}
-          Muestra ENOE del INEGI para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({etiquetaPesosBase}). El salario consolidado pondera los años de cierre ({cierreTexto}, corte {etiquetaCorte}). <strong>Formalidad oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo estable</strong> mide ocupación asalariada con contrato escrito y fondo AFORE sin pluriempleo. El indicador de <strong>riesgo frente a IA en México</strong> y la alerta de <strong>carga de gastos (2026)</strong> están calibrados para el mercado mexicano.
+          Muestra ENOE del INEGI para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({etiquetaPesosBase}). El salario consolidado pondera los años de cierre ({cierreTexto}, corte {etiquetaCorte}). <strong>Formalidad oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo estable</strong> mide ocupación asalariada con contrato escrito y fondo AFORE sin pluriempleo. El indicador de <strong>riesgo frente a IA en México</strong> y la alerta de <strong>carga de gastos ({ANIO_ESTUDIO_COSTOS})</strong> están calibrados para el mercado mexicano.
         </div>
         <Link href="/metodologia" className="shrink-0 font-black text-blue-700 hover:text-blue-900 hover:underline whitespace-nowrap">
           Leer metodología completa

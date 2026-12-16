@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     template: '%s | DataROI México'
   },
   description:
-    'Compara sueldos reales, formalidad, empleo, gastos ocultos y retorno de inversión de 66 licenciaturas en México con datos INEGI y ANUIES.',
+    'Compara sueldos reales, formalidad, empleo, gastos ocultos y retorno de inversión de las licenciaturas certificadas de México con datos INEGI y ANUIES.',
   alternates: {
     canonical: '/'
   },
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     siteName: 'DataROI México',
     title: 'DataROI México | Salarios y retorno de carreras',
     description:
-      'Evalúa sueldos reales, retorno de inversión, formalidad INEGI, costos ocultos y riesgo frente a IA en 66 carreras de México.'
+      'Evalúa sueldos reales, retorno de inversión, formalidad INEGI, costos ocultos y riesgo frente a IA en las licenciaturas certificadas de México.'
   },
   twitter: {
     card: 'summary_large_image',

@@ -300,6 +300,8 @@ export default function GraficaPredictiva({
     indiceUltimoValido,
     ultimoPuntoGrafica,
     ultimoValorGrafica,
+    ultimoValorPrepaGrafica,
+    premioUltimoPuntoPct,
     penultimoAnioParcial
   } = useMemo(() => {
     const targetSexo: CodigoGenero = modoGenero === 'hombres' ? 1 : modoGenero === 'mujeres' ? 2 : 0;
@@ -403,7 +405,7 @@ export default function GraficaPredictiva({
     }
 
     const prepaActivaObj = obtenerPrepaZona(regNorm, targetSexo);
-    const etiquetaLinea = 'Salario Licenciatura';
+    const etiquetaLinea = 'Salario licenciatura';
 
     const porAnio: Record<number, {
       anio: number;
@@ -575,6 +577,14 @@ export default function GraficaPredictiva({
       ultimoPuntoGrafica && ultimoPuntoGrafica[etiquetaLinea] != null
         ? Number(ultimoPuntoGrafica[etiquetaLinea])
         : null;
+    const ultimoValorPrepaGrafica =
+      ultimoPuntoGrafica && ultimoPuntoGrafica['Base Preparatoria'] != null
+        ? Number(ultimoPuntoGrafica['Base Preparatoria'])
+        : null;
+    const premioUltimoPuntoPct =
+      ultimoValorGrafica != null && ultimoValorPrepaGrafica != null && ultimoValorPrepaGrafica > 0
+        ? Math.round(((ultimoValorGrafica - ultimoValorPrepaGrafica) / ultimoValorPrepaGrafica) * 100)
+        : Math.round(statsObj.premioVsPrepaPct);
     const penultimoAnioParcial =
       esCorteParcial && dataArrayConSegmentos.length >= 2 ? dataArrayConSegmentos[dataArrayConSegmentos.length - 2].anio : null;
 
@@ -593,6 +603,8 @@ export default function GraficaPredictiva({
       indiceUltimoValido,
       ultimoPuntoGrafica,
       ultimoValorGrafica,
+      ultimoValorPrepaGrafica,
+      premioUltimoPuntoPct,
       penultimoAnioParcial
     };
   }, [rawData, regionActiva, modoGenero, benchPrepaMapActivo, metaActiva]);
@@ -624,7 +636,7 @@ export default function GraficaPredictiva({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base md:text-lg font-black text-slate-900 tracking-tight">
-                Evolución Salarial Real vs. Solo preparatoria ({ventanas.rangoTexto})
+                Evolución salarial real vs. solo preparatoria ({ventanas.rangoTexto})
               </h2>
               {isStem && (
                 <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] px-2 py-0.5 rounded-md font-bold flex items-center gap-1">
@@ -640,22 +652,22 @@ export default function GraficaPredictiva({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {resumen.tendenciaCodigo === 'crecimiento' && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
-                <TrendingUp className="w-3.5 h-3.5" /> Tendencia Real: En crecimiento
+                <TrendingUp className="w-3.5 h-3.5" /> Tendencia real: En crecimiento
               </span>
             )}
             {resumen.tendenciaCodigo === 'estable' && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                <Minus className="w-3.5 h-3.5" /> Tendencia Real: Estable
+                <Minus className="w-3.5 h-3.5" /> Tendencia real: Estable
               </span>
             )}
             {resumen.tendenciaCodigo === 'ajuste' && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                <TrendingDown className="w-3.5 h-3.5" /> Tendencia Real: En ajuste
+                <TrendingDown className="w-3.5 h-3.5" /> Tendencia real: En ajuste
               </span>
             )}
             {resumen.tendenciaCodigo === 'volatil' && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                <Activity className="w-3.5 h-3.5" /> Tendencia Real: Volátil
+                <Activity className="w-3.5 h-3.5" /> Tendencia real: Volátil
               </span>
             )}
           </div>
@@ -663,19 +675,32 @@ export default function GraficaPredictiva({
 
         {!loading && ultimoPuntoGrafica && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50/80 border border-blue-200/80 text-slate-900">
+            <div
+              data-ultimo-dato="true"
+              data-ultimo-salario={ultimoValorGrafica ?? resumen.sueldoActivo}
+              data-ultimo-prepa={ultimoValorPrepaGrafica ?? ''}
+              data-ultimo-premio={premioUltimoPuntoPct}
+              className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50/80 border border-blue-200/80 text-slate-900"
+            >
               <span className="font-bold text-blue-800">
                 Último dato ({esCorteParcial && Number(ultimoPuntoGrafica.anio) === metaActiva.ultimo_anio ? `${ultimoPuntoGrafica.anio}*` : ultimoPuntoGrafica.anio}):
               </span>
-              <strong className="font-black text-slate-950">
+              <strong className="font-black text-slate-950 tabular-nums">
                 {formatoMoneda(ultimoValorGrafica ?? resumen.sueldoActivo)}/mes
               </strong>
-              <span className={`font-black px-2 py-0.5 rounded-md text-[11px] ${
-                resumen.premioVsPrepaPct >= 0
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : 'bg-rose-100 text-rose-800'
-              }`}>
-                {resumen.premioVsPrepaPct >= 0 ? `+${resumen.premioVsPrepaPct}%` : `${resumen.premioVsPrepaPct}%`} vs. Prepa
+              <span
+                title={
+                  ultimoValorPrepaGrafica != null
+                    ? `Comparado contra solo preparatoria de ${ultimoPuntoGrafica.anio}: ${formatoMoneda(ultimoValorPrepaGrafica)}/mes`
+                    : undefined
+                }
+                className={`font-black px-2 py-0.5 rounded-md text-[11px] tabular-nums ${
+                  premioUltimoPuntoPct >= 0
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-rose-100 text-rose-800'
+                }`}
+              >
+                {premioUltimoPuntoPct >= 0 ? `+${premioUltimoPuntoPct}%` : `${premioUltimoPuntoPct}%`} vs. Prepa
               </span>
             </div>
 

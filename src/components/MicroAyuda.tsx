@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { HelpCircle, X } from 'lucide-react';
+import { ANIO_ESTUDIO_COSTOS } from '@/lib/dataroiEngine';
 
 export const GLOSARIO_MICRO_AYUDA = {
   capex: {
@@ -17,8 +18,8 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'Compara cuántos nuevos egresados salen cada año (ANUIES) frente a los puestos disponibles. Arriba de 100% hay más egresados que vacantes.'
   },
   pearson: {
-    titulo: 'Relación entre dos variables (r)',
-    texto: 'Va de -1 a +1. Cerca de +1 indica que cuando sube una variable suele subir la otra; cerca de -1, que van en sentidos opuestos; cerca de 0, que no van juntas.'
+    titulo: 'Relación entre dos variables (r, R² y pendiente)',
+    texto: 'r va de -1 a +1 (+1 indica que suben juntas, -1 que van en sentidos opuestos y 0 que no tienen relación lineal). R² indica qué porcentaje de las diferencias entre carreras coincide con la línea de tendencia promedio.'
   },
   ols: {
     titulo: 'Tendencia promedio (regresión lineal)',
@@ -61,8 +62,8 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'Equivalente mensual de Líneas de Pobreza por Ingresos del INEGI (canasta alimentaria más no alimentaria urbana vigente en el corte): mide cuántas canastas cubre un salario.'
   },
   costos_ocultos: {
-    titulo: 'Gastos reales durante la carrera (2026)',
-    texto: 'Gastos reales fuera de colegiatura y titulación (equipo, software, instrumental, uniformes y prácticas). Estándar considera equipo nuevo y compras regulares. Modo Supervivencia reduce el gasto con equipo usado o reacondicionado, software libre, préstamos escolares y compras en grupo.'
+    titulo: `Gastos reales durante la carrera (${ANIO_ESTUDIO_COSTOS})`,
+    texto: 'Gastos reales fuera de colegiatura y titulación (equipo, software, instrumental, uniformes y prácticas). Estándar considera equipo nuevo y compras regulares. Modo supervivencia reduce el gasto con equipo usado o reacondicionado, software libre, préstamos escolares y compras en grupo.'
   },
   iriam: {
     titulo: 'Riesgo frente a IA en México',

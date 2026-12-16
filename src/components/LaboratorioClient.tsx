@@ -17,6 +17,7 @@ import {
   EVENTO_DATOS_ACTUALIZADOS,
   META_PIPELINE_FALLBACK,
   DATAROI_VERSION_ACTUAL,
+  ANIO_ESTUDIO_COSTOS,
   CodigoGenero,
   RegionClave,
   MetaPipelineInfo,
@@ -31,7 +32,7 @@ import {
   FlaskConical, Search, Microscope, ArrowUpDown, Download,
   FileSpreadsheet, MapPin, Users, ChevronRight,
   ChevronDown, ChevronUp, TrendingUp, TrendingDown, Filter,
-  Crosshair, X
+  Crosshair, X, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight
 } from 'lucide-react';
 
 const LaboratorioScatterChart = dynamic(
@@ -131,7 +132,7 @@ const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'pct_pluriempleo', grupo: 'barreras_sociedad', nombre: 'Tasa de pluriempleo / segundo trabajo (%)', corto: 'Pluriempleo', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que requiere tener dos o más empleos simultáneos.' },
   { id: 'pct_desarraigo', grupo: 'barreras_sociedad', nombre: 'Migración laboral fuera del estado (%)', corto: 'Migración laboral', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que tuvo que emigrar de su entidad federativa para poder ejercer.' },
   { id: 'hrs_hogar', grupo: 'barreras_sociedad', nombre: 'Trabajo doméstico no remunerado (hrs/sem)', corto: 'Hrs. hogar', unidad: 'hrs', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Horas semanales dedicadas a labores domésticas y de cuidado no remuneradas.' },
-  { id: 'indice_carga_oculta', grupo: 'barreras_sociedad', nombre: 'Índice de carga de gastos 2026 (0–100)', corto: 'Carga de gastos', unidad: 'pts', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Intensidad de gastos operativos fuera de colegiatura (equipo, instrumental, software y prácticas) en México 2026.' }
+  { id: 'indice_carga_oculta', grupo: 'barreras_sociedad', nombre: `Índice de carga de gastos ${ANIO_ESTUDIO_COSTOS} (0–100)`, corto: 'Carga de gastos', unidad: 'pts', mejorAlto: false, pasoInterpretacion: 10, descripcion: `Intensidad de gastos operativos fuera de colegiatura (equipo, instrumental, software y prácticas) en México (${ANIO_ESTUDIO_COSTOS}).` }
 ];
 
 const PRESETS_CORRELACION = [
@@ -146,6 +147,21 @@ const PRESETS_CORRELACION = [
 
 const formatoMoneda = (valor: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(valor || 0);
+
+function truncarPorPalabra(texto: string, maxLen = 22): string {
+  const limpio = String(texto || '').trim();
+  if (limpio.length <= maxLen) return limpio;
+  const palabras = limpio.split(/\s+/);
+  let acc = '';
+  for (const pal of palabras) {
+    const sig = acc ? `${acc} ${pal}` : pal;
+    if (sig.length > maxLen - 1) break;
+    acc = sig;
+  }
+  if (!acc) return `${palabras[0].slice(0, maxLen - 1)}…`;
+  acc = acc.replace(/\s+(?:y|e|o|u|de|del|la|las|el|los|en|con|para|por|a)$/i, '');
+  return `${acc}…`;
+}
 
 function formatearValorVariable(val: number | null | undefined, unidad: VariableCrudaMeta['unidad']): string {
   if (val === null || val === undefined || !Number.isFinite(Number(val))) return 'N/D';
@@ -608,9 +624,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
         dy = 17;
       }
 
-      const texto = item.nombre_carrera.length > 22
-        ? item.nombre_carrera.slice(0, 20) + '…'
-        : item.nombre_carrera;
+      const texto = truncarPorPalabra(item.nombre_carrera, 22);
 
       mapa.set(item.cve_carrera, { dx, dy, anchor, texto, destacada: esDestacada });
     });
@@ -715,7 +729,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
 
   const etiquetaFuerzaCorrelacion = useMemo(() => {
     const abs = Math.abs(regresionOLS.r);
-    const dir = regresionOLS.r >= 0 ? 'Positiva' : 'Inversa';
+    const dir = regresionOLS.r >= 0 ? 'positiva' : 'inversa';
     if (abs >= 0.55) return { texto: `Fuerte ${dir}`, clase: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' };
     if (abs >= 0.30) return { texto: `Moderada ${dir}`, clase: 'bg-blue-500/20 text-blue-300 border-blue-400/40' };
     if (abs >= 0.15) return { texto: `Débil ${dir}`, clase: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
@@ -1013,15 +1027,12 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
       {/* MÓDULO 1: ESTACIÓN BIVARIADA COMPACTA */}
       <div className="bg-gradient-to-b from-white via-white to-slate-50/70 rounded-3xl p-4 md:p-5 border border-slate-200/90 shadow-xs">
         
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 pb-3 mb-3 border-b border-slate-100">
-          <div className="flex items-baseline gap-2.5 flex-wrap">
+        <div className="flex flex-col gap-2.5 pb-3 mb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2">
             <h2 className="text-base md:text-lg font-black text-slate-900">
               Tendencia lineal y cuadrantes (eje X vs. eje Y)
             </h2>
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 inline-flex items-center gap-1">
-              · Relación lineal y cuadrantes
-              <MicroAyuda termino="ols" />
-            </span>
+            <MicroAyuda termino="ols" />
           </div>
 
           <div className="flex flex-wrap items-center gap-1">
@@ -1100,30 +1111,27 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                  <div className="flex flex-wrap items-baseline gap-1.5 min-w-0">
-                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-300 inline-flex items-center gap-1">
-                      Relación (r)
-                      <MicroAyuda termino="pearson" tone="dark" />
-                      :
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <span className="text-xs font-black text-slate-300">
+                      Relación (r):
                     </span>
-                    <strong className={`text-xl font-black leading-none ${
+                    <strong className={`text-xl font-black leading-none tabular-nums ${
                       regresionOLS.r >= 0.25 ? 'text-emerald-400' : regresionOLS.r <= -0.25 ? 'text-amber-300' : 'text-sky-300'
                     }`}>
                       {rFormateado}
                     </strong>
-                    <span className="text-[11px] font-bold text-slate-300 inline-flex items-center gap-1">
+                    <span className="text-[11px] font-bold text-slate-300">
                       (explica {regresionOLS.r2Pct}%)
-                      <MicroAyuda termino="r2" tone="dark" />
                     </span>
+                    <MicroAyuda termino="pearson" tone="dark" />
                   </div>
                   <span className={`px-2 py-0.5 rounded-md text-[11px] font-black border whitespace-nowrap ${etiquetaFuerzaCorrelacion.clase}`}>
                     {etiquetaFuerzaCorrelacion.texto}
                   </span>
                 </div>
 
-                <div className="text-[11px] text-slate-200 font-semibold pt-1.5 mt-1.5 border-t border-slate-800 leading-snug flex items-start gap-1.5">
-                  <span className="flex-1">{textoPendienteOLS}.</span>
-                  <MicroAyuda termino="ols" tone="dark" />
+                <div className="text-[11px] text-slate-200 font-semibold pt-1.5 mt-1.5 border-t border-slate-800 leading-snug">
+                  <span>{textoPendienteOLS}.</span>
                 </div>
               </>
             )}
@@ -1140,25 +1148,27 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
               <div className="flex flex-wrap items-center gap-1">
                 <Filter className="w-3.5 h-3.5 text-blue-600 mr-0.5" aria-hidden="true" />
                 {([
-                  { id: 'todos' as FiltroCuadrante, label: `Todos (${filasUniversoPlano.length})` },
-                  { id: 'q1_sup_izq' as FiltroCuadrante, label: `↖ X- Y+ (${conteoCuadrantes.q1})` },
-                  { id: 'q2_sup_der' as FiltroCuadrante, label: `↗ X+ Y+ (${conteoCuadrantes.q2})` },
-                  { id: 'q3_inf_izq' as FiltroCuadrante, label: `↙ X- Y- (${conteoCuadrantes.q3})` },
-                  { id: 'q4_inf_der' as FiltroCuadrante, label: `↘ X+ Y- (${conteoCuadrantes.q4})` }
+                  { id: 'todos' as FiltroCuadrante, icon: null, label: `Todos (${filasUniversoPlano.length})` },
+                  { id: 'q1_sup_izq' as FiltroCuadrante, icon: ArrowUpLeft, label: `X- Y+ (${conteoCuadrantes.q1})` },
+                  { id: 'q2_sup_der' as FiltroCuadrante, icon: ArrowUpRight, label: `X+ Y+ (${conteoCuadrantes.q2})` },
+                  { id: 'q3_inf_izq' as FiltroCuadrante, icon: ArrowDownLeft, label: `X- Y- (${conteoCuadrantes.q3})` },
+                  { id: 'q4_inf_der' as FiltroCuadrante, icon: ArrowDownRight, label: `X+ Y- (${conteoCuadrantes.q4})` }
                 ]).map(qItem => {
                   const act = filtroCuadrante === qItem.id;
+                  const Icono = qItem.icon;
                   return (
                     <button
                       key={qItem.id}
                       type="button"
                       onClick={() => setFiltroCuadrante(qItem.id)}
-                      className={`px-2 py-1 rounded-lg font-bold border transition-colors active:scale-95 cursor-pointer ${
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold border transition-colors active:scale-95 cursor-pointer ${
                         act
                           ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      {qItem.label}
+                      {Icono && <Icono className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                      <span>{qItem.label}</span>
                     </button>
                   );
                 })}
@@ -1303,7 +1313,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
               </h3>
 
               <div className="mb-2.5">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 flex items-center gap-1 mb-1">
+                <span className="text-[11px] font-extrabold text-emerald-700 flex items-center gap-1 mb-1">
                   <TrendingUp className="w-3 h-3" aria-hidden="true" /> Mayor asociación positiva (+r)
                 </span>
                 <div className="space-y-1">
@@ -1343,7 +1353,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
               </div>
 
               <div>
-                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-amber-800 flex items-center gap-1 mb-1">
+                <span className="text-[11px] font-extrabold text-amber-800 flex items-center gap-1 mb-1">
                   <TrendingDown className="w-3 h-3" aria-hidden="true" /> Mayor asociación inversa (-r)
                 </span>
                 <div className="space-y-1">
@@ -1665,7 +1675,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <strong className="text-slate-700 font-extrabold">Nota metodológica {metaPipeline.version || DATAROI_VERSION_ACTUAL} ({metaPipeline.etiqueta_corte}):</strong>{' '}
-          Muestra ENOE del INEGI para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: {ventanas.cierreTexto}. <strong>Formalidad oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Trabajo desde casa</strong> mide labor observada en domicilio. <strong>Admisión, titulación y matrícula pública</strong> provienen de ANUIES. El índice de <strong>Riesgo frente a IA en México</strong> y el <strong>Índice de carga de gastos (2026)</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
+          Muestra ENOE del INEGI para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}, corte {metaPipeline.etiqueta_corte}). Ventana analítica: {ventanas.cierreTexto}. <strong>Formalidad oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Trabajo desde casa</strong> mide labor observada en domicilio. <strong>Admisión, titulación y matrícula pública</strong> provienen de ANUIES. El índice de <strong>Riesgo frente a IA en México</strong> y el <strong>Índice de carga de gastos ({ANIO_ESTUDIO_COSTOS})</strong> están calibrados para el contexto mexicano. Las correlaciones omiten pares sin dato.
         </div>
         <Link href="/metodologia" className="shrink-0 font-black text-blue-700 hover:text-blue-900 hover:underline whitespace-nowrap">
           Leer metodología completa

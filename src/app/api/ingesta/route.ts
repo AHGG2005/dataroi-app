@@ -14,9 +14,13 @@ import {
   cargarBenchmarksPrepaRows,
   cargarSatelitesPrepaRows,
   obtenerMensajeError,
-  type FilaSueldoPonderable,
-  type CostosEscenarioROI
+  type FilaSueldoPonderable
 } from '@/lib/dataroiEngine';
+import {
+  actualizarMetaPipeline,
+  huboEscrituraEnConteos,
+  type MetaPipelinePayloadInput
+} from '@/lib/ingestaMeta';
 import {
   sanitizarPredicciones,
   sanitizarSatelites,
@@ -42,20 +46,6 @@ type DimNombreRow = {
   nombre_carrera: string;
   nombre_ejecutivo?: string | null;
 };
-interface MetaPipelinePayloadInput {
-  anio_inicio?: unknown;
-  ultimo_anio?: unknown;
-  ultimo_trimestre?: unknown;
-  etiqueta_corte?: unknown;
-  etiqueta_pesos_base?: unknown;
-  inpc_base?: unknown;
-  costos_roi?: CostosEscenarioROI | null;
-  canasta_alimentaria_urbana?: unknown;
-  canasta_completa_urbana?: unknown;
-  canasta_alimentaria_rural?: unknown;
-  canasta_completa_rural?: unknown;
-  etiqueta_canasta?: unknown;
-}
 interface IngestaRequestBody {
   accion?: unknown;
   dryRun?: unknown;
@@ -317,69 +307,6 @@ async function construirReporteImpacto(
   };
 }
 
-async function actualizarMetaPipeline(
-  admin: SupabaseClient,
-  metaPayload: MetaPipelinePayloadInput | null,
-  aniosNuevos: number[]
-): Promise<boolean> {
-  if (!metaPayload && aniosNuevos.length === 0) return false;
-  const metaActual = await cargarMetaPipeline(admin);
-
-  const anioInicioFinal = numSeguro(
-    metaPayload?.anio_inicio,
-    aniosNuevos.length > 0 ? Math.min(metaActual.anio_inicio, ...aniosNuevos) : metaActual.anio_inicio
-  );
-  const ultimoAnioFinal = numSeguro(
-    metaPayload?.ultimo_anio,
-    aniosNuevos.length > 0 ? Math.max(metaActual.ultimo_anio, ...aniosNuevos) : metaActual.ultimo_anio
-  );
-  const ultimoTrimFinal = Math.min(
-    4,
-    Math.max(1, Math.round(numSeguro(metaPayload?.ultimo_trimestre, metaActual.ultimo_trimestre)))
-  );
-  const etiquetaCorteFinal = String(metaPayload?.etiqueta_corte || `${ultimoAnioFinal} Q${ultimoTrimFinal}`).trim();
-  const etiquetaPesosFinal = String(metaPayload?.etiqueta_pesos_base || `Pesos constantes ${etiquetaCorteFinal}`).trim();
-  const inpcBaseFinal =
-    metaPayload?.inpc_base != null && metaPayload.inpc_base !== ''
-      ? Number(metaPayload.inpc_base)
-      : metaActual.inpc_base;
-  const costosRoiFinal = metaPayload?.costos_roi || metaActual.costos_roi;
-
-  const upsertMetaObj: Record<string, unknown> = {
-    id: 1,
-    anio_inicio: anioInicioFinal,
-    ultimo_anio: ultimoAnioFinal,
-    ultimo_trimestre: ultimoTrimFinal,
-    etiqueta_corte: etiquetaCorteFinal,
-    etiqueta_pesos_base: etiquetaPesosFinal,
-    inpc_base: inpcBaseFinal,
-    costos_roi: costosRoiFinal,
-    updated_at: new Date().toISOString()
-  };
-
-  if (metaPayload?.canasta_alimentaria_urbana != null) {
-    upsertMetaObj.canasta_alimentaria_urbana = Number(metaPayload.canasta_alimentaria_urbana);
-  }
-  if (metaPayload?.canasta_completa_urbana != null) {
-    upsertMetaObj.canasta_completa_urbana = Number(metaPayload.canasta_completa_urbana);
-  }
-  if (metaPayload?.canasta_alimentaria_rural != null) {
-    upsertMetaObj.canasta_alimentaria_rural = Number(metaPayload.canasta_alimentaria_rural);
-  }
-  if (metaPayload?.canasta_completa_rural != null) {
-    upsertMetaObj.canasta_completa_rural = Number(metaPayload.canasta_completa_rural);
-  }
-  if (metaPayload?.etiqueta_canasta != null && String(metaPayload.etiqueta_canasta).trim() !== '') {
-    upsertMetaObj.etiqueta_canasta = String(metaPayload.etiqueta_canasta).trim();
-  }
-
-  const { error: errMeta } = await admin.from('meta_pipeline').upsert(upsertMetaObj, { onConflict: 'id' });
-  if (errMeta) {
-    throw new Error(`Error actualizando meta_pipeline: ${errMeta.message}`);
-  }
-  return true;
-}
-
 // GET /api/ingesta -> Devuelve el estado actual vivo de la base de datos (protegido por token en header)
 export async function GET(req: NextRequest) {
   try {
@@ -603,7 +530,12 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const actualizoMeta = await actualizarMetaPipeline(admin, metaPayload, aniosNuevos);
+      const actualizoMeta = await actualizarMetaPipeline(
+        admin,
+        metaPayload,
+        aniosNuevos,
+        huboEscrituraEnConteos(conteos)
+      );
       const despues = await capturarSnapshotActual(admin);
       const antes: SnapshotMercado =
         body?.snapshotAntes && typeof body.snapshotAntes === 'object'
@@ -736,7 +668,12 @@ export async function POST(req: NextRequest) {
     }
 
     const aniosNuevos = predLimpias.map(r => Number(r.anio)).filter(Number.isFinite);
-    const actualizoMeta = await actualizarMetaPipeline(admin, metaPayload, aniosNuevos);
+    const actualizoMeta = await actualizarMetaPipeline(
+      admin,
+      metaPayload,
+      aniosNuevos,
+      huboEscrituraEnConteos(conteos)
+    );
     conteos.meta_pipeline = actualizoMeta ? 1 : 0;
 
     const despues = await capturarSnapshotActual(admin);

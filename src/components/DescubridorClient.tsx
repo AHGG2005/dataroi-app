@@ -365,11 +365,11 @@ function BadgeTendencia({ codigo, etiqueta }: { codigo?: string; etiqueta?: stri
 }
 
 const TINTES_NACIONALES_MAPA: Record<Exclude<RegionClave, 'nacional'>, string> = {
-  norte: '#DBEAFE',
-  noroeste: '#CCFBF1',
-  bajio: '#FEF3C7',
-  centro: '#E0E7FF',
-  sur: '#D1FAE5'
+  norte: '#93C5FD',
+  noroeste: '#5EEAD4',
+  bajio: '#FCD34D',
+  centro: '#A5B4FC',
+  sur: '#6EE7B7'
 };
 
 function MapaMexicoMacroRegiones({
@@ -392,33 +392,39 @@ function MapaMexicoMacroRegiones({
     const esHover = regionHover === idReg;
 
     if (esActiva) return { fill: info.colorHex, stroke: '#FFFFFF', strokeWidth: 2.3, opacity: 1 };
-    if (esHover) return { fill: info.colorHex, stroke: '#FFFFFF', strokeWidth: 2.1, opacity: 0.92 };
+    if (esHover) return { fill: info.colorHex, stroke: '#FFFFFF', strokeWidth: 2.1, opacity: 0.94 };
     if (esNacional) {
       return {
-        fill: TINTES_NACIONALES_MAPA[idReg] || '#DBEAFE',
+        fill: TINTES_NACIONALES_MAPA[idReg] || '#93C5FD',
         stroke: '#FFFFFF',
         strokeWidth: 1.8,
-        opacity: 0.95
+        opacity: 0.88
       };
     }
     return { fill: '#E2E8F0', stroke: '#FFFFFF', strokeWidth: 1.5, opacity: 0.78 };
   };
 
-  const regionFoco = regionHover || regionActiva;
-  const sueldoFoco = sueldosMediosRegion?.[regionFoco];
+  const mostrarPreviewHover = Boolean(regionHover && regionHover !== regionActiva);
+  const sueldoHover = mostrarPreviewHover && regionHover ? sueldosMediosRegion?.[regionHover] : undefined;
 
   return (
     <div className="relative w-full max-w-full overflow-hidden select-none space-y-1.5">
-      {sueldoFoco && sueldoFoco > 0 && (
-        <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-white/95 border border-slate-200/90 text-[11px] text-slate-700">
-          <span className="font-bold truncate">
-            {regionFoco === 'nacional' ? 'Promedio nacional' : `Región ${REGIONES_META[regionFoco]?.corto}`}
+      <div className="h-7 flex items-center justify-between gap-2 px-2.5 rounded-lg bg-white/95 border border-slate-200/90 text-[11px] text-slate-700">
+        {mostrarPreviewHover && regionHover && sueldoHover && sueldoHover > 0 ? (
+          <>
+            <span className="font-bold truncate">
+              {regionHover === 'nacional' ? 'Promedio nacional' : `Región ${REGIONES_META[regionHover]?.corto}`}
+            </span>
+            <strong className="font-black text-emerald-700 shrink-0 tabular-nums">
+              Salario medio: {formatoMoneda(sueldoHover)}/mes
+            </strong>
+          </>
+        ) : (
+          <span className="text-slate-600 font-medium truncate">
+            Pasa el cursor por una región para previsualizar su salario medio
           </span>
-          <strong className="font-black text-emerald-700 shrink-0">
-            Salario medio: {formatoMoneda(sueldoFoco)}/mes
-          </strong>
-        </div>
-      )}
+        )}
+      </div>
       <svg
         viewBox="15 10 560 368"
         role="group"
@@ -1576,7 +1582,7 @@ export default function DescubridorClient({
               onClick={irARankingDesdeWizard}
               className="text-xs font-bold text-slate-600 hover:text-slate-900 min-h-[36px] px-2 transition-colors cursor-pointer"
             >
-              Saltar guía e ir al Ranking {'→'}
+              Saltar guía e ir al ranking {'→'}
             </button>
           </div>
 
@@ -1682,7 +1688,7 @@ export default function DescubridorClient({
                     <span className="text-slate-600 text-[11px]">{infoRegionTarjeta.estados}</span>
                   </div>
                   <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg font-black">
-                    Media Licenciatura: {formatoMoneda(infoRegionTarjeta.sueldo_lic)}/mes
+                    Media licenciatura: {formatoMoneda(infoRegionTarjeta.sueldo_lic)}/mes
                   </span>
                 </div>
 
@@ -1692,7 +1698,7 @@ export default function DescubridorClient({
                     <strong className="text-slate-900 font-black">{formatoMoneda(infoRegionTarjeta.sueldo_prepa[generoActivo])} / mes</strong>
                   </div>
                   <div className="bg-white p-2.5 rounded-xl border border-slate-200/60">
-                    <span className="text-[11px] text-slate-600 block">Salto de Formalidad Laboral:</span>
+                    <span className="text-[11px] text-slate-600 block">Salto de formalidad laboral:</span>
                     <strong className="text-slate-900 font-black">{infoRegionTarjeta.formalidad_prepa}% Prepa {'→'} {infoRegionTarjeta.formalidad_lic}% Licenciatura</strong>
                   </div>
                 </div>
@@ -1869,7 +1875,7 @@ export default function DescubridorClient({
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                   <span className="text-xs font-black text-slate-800 flex items-center gap-1.5">
                     <Banknote className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-                    Piso Salarial Mensual Mínimo en {infoRegActiva.corto}:
+                    Piso salarial mensual mínimo en {infoRegActiva.corto}:
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="text-xl font-black text-emerald-700">{formatoMoneda(sueldoMinimo)}/mes</span>
@@ -1878,19 +1884,21 @@ export default function DescubridorClient({
                     </span>
                   </div>
                 </div>
-                <input
-                  type="range"
-                  aria-label="Piso salarial mensual mínimo esperado"
-                  min={minSueldoCatalogo}
-                  max={maxSueldoCatalogo}
-                  step="500"
-                  value={sueldoMinimo}
-                  onChange={(e) => setSueldoMinimo(Number(e.target.value))}
-                  style={{
-                    background: `linear-gradient(to right, #059669 0%, #059669 ${pctSliderSueldo}%, #E2E8F0 ${pctSliderSueldo}%, #E2E8F0 100%)`
-                  }}
-                  className="w-full h-2 rounded-lg appearance-none cursor-pointer accent-emerald-600"
-                />
+                <div className="min-h-[32px] flex items-center">
+                  <input
+                    type="range"
+                    aria-label="Piso salarial mensual mínimo esperado"
+                    min={minSueldoCatalogo}
+                    max={maxSueldoCatalogo}
+                    step="500"
+                    value={sueldoMinimo}
+                    onChange={(e) => setSueldoMinimo(Number(e.target.value))}
+                    style={{
+                      background: `linear-gradient(to right, #059669 0%, #059669 ${pctSliderSueldo}%, #E2E8F0 ${pctSliderSueldo}%, #E2E8F0 100%)`
+                    }}
+                    className="w-full h-2 rounded-full appearance-none cursor-pointer accent-emerald-600"
+                  />
+                </div>
                 <div className="flex justify-between text-[10px] text-slate-600 mt-1 font-mono">
                   <span>Mín: {formatoMoneda(minSueldoCatalogo)}</span>
                   <span>Prepa: {formatoMoneda(sueldoPrepaActual)} · Cumplen: {totalFiltradas}/{totalEnRegion} carreras</span>
@@ -2231,17 +2239,17 @@ export default function DescubridorClient({
                 <div className="flex items-center justify-between font-bold text-slate-900 mb-0.5">
                   <span>{infoRegionTarjeta.nombre}</span>
                   <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-black text-[11px]">
-                    Media Lic: {formatoMoneda(infoRegionTarjeta.sueldo_lic)}
+                    Media licenciatura: {formatoMoneda(infoRegionTarjeta.sueldo_lic)}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-snug mb-2">{infoRegionTarjeta.estados}</p>
                 <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2 rounded-lg border border-slate-200/60">
                   <div>
-                    <span className="text-slate-600 block">Base Prepa Regional:</span>
+                    <span className="text-slate-600 block">Base Prepa regional:</span>
                     <strong className="text-slate-800">{formatoMoneda(infoRegionTarjeta.sueldo_prepa[generoActivo])} / mes</strong>
                   </div>
                   <div>
-                    <span className="text-slate-600 block">Salto de Formalidad:</span>
+                    <span className="text-slate-600 block">Salto de formalidad laboral:</span>
                     <strong className="text-slate-800">{infoRegionTarjeta.formalidad_prepa}% Prepa {'→'} {infoRegionTarjeta.formalidad_lic}% Lic.</strong>
                   </div>
                 </div>
@@ -2282,7 +2290,7 @@ export default function DescubridorClient({
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-black text-sm text-slate-900 flex items-center gap-2">
                       <Banknote className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-                      3. Piso Salarial Mensual
+                      3. Piso salarial mensual
                     </span>
                     <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${
                       diferenciaSliderVsPrepaPct >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-700'
@@ -2298,19 +2306,21 @@ export default function DescubridorClient({
                     <span className="text-xs font-bold text-slate-600 ml-1">/ mes mínimo</span>
                   </div>
 
-                  <input
-                    type="range"
-                    aria-label="Piso salarial mensual mínimo"
-                    min={minSueldoCatalogo}
-                    max={maxSueldoCatalogo}
-                    step="500"
-                    value={sueldoMinimo}
-                    onChange={(e) => setSueldoMinimo(Number(e.target.value))}
-                    style={{
-                      background: `linear-gradient(to right, #047857 0%, #047857 ${pctSliderSueldo}%, #E2E8F0 ${pctSliderSueldo}%, #E2E8F0 100%)`
-                    }}
-                    className="w-full min-h-[28px] h-2 rounded-lg appearance-none cursor-pointer accent-emerald-700"
-                  />
+                  <div className="min-h-[32px] flex items-center">
+                    <input
+                      type="range"
+                      aria-label="Piso salarial mensual mínimo"
+                      min={minSueldoCatalogo}
+                      max={maxSueldoCatalogo}
+                      step="500"
+                      value={sueldoMinimo}
+                      onChange={(e) => setSueldoMinimo(Number(e.target.value))}
+                      style={{
+                        background: `linear-gradient(to right, #047857 0%, #047857 ${pctSliderSueldo}%, #E2E8F0 ${pctSliderSueldo}%, #E2E8F0 100%)`
+                      }}
+                      className="w-full h-2 rounded-full appearance-none cursor-pointer accent-emerald-700"
+                    />
+                  </div>
                   <div className="flex justify-between text-[11px] text-slate-600 mt-1.5 font-mono">
                     <span>{formatoMoneda(minSueldoCatalogo)}</span>
                     <span>Ref. Prepa: {formatoMoneda(sueldoPrepaActual)}</span>

@@ -96,7 +96,7 @@ export default function BarraAccionesReporte({
 
         <button
           onClick={onCompartir}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
         >
           {enlaceCopiado ? <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" /> : <Share2 className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />}
           {enlaceCopiado ? 'Enlace copiado' : 'Compartir vista'}
@@ -107,7 +107,7 @@ export default function BarraAccionesReporte({
             type="button"
             aria-expanded={menuExportarAbierto}
             onClick={() => setMenuExportarAbierto(prev => !prev)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-black shadow-2xs active:scale-95 transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-black shadow-2xs active:scale-95 transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             Exportar
@@ -146,7 +146,7 @@ export default function BarraAccionesReporte({
         <button
           onClick={onExportarExcel}
           title="Descargar libro de Excel (.xlsx) con 4 hojas"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-bold text-white shadow-2xs active:scale-95 transition-all cursor-pointer"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-bold text-white shadow-2xs active:scale-95 transition-colors cursor-pointer"
         >
           <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
           Excel (4 hojas)
@@ -155,7 +155,7 @@ export default function BarraAccionesReporte({
         <button
           onClick={onExportarCSV}
           title="Descargar tabla de benchmarking en formato CSV limpio (RFC 4180)"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
         >
           <Download className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
           CSV
@@ -163,7 +163,7 @@ export default function BarraAccionesReporte({
 
         <button
           onClick={onExportarPDF}
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
         >
           <Printer className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
           Descargar PDF

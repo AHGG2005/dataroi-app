@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useCallback, useRef, useSyncExternalStore } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
@@ -258,13 +257,14 @@ export default function CompararClient({
   datosVersusIniciales,
   pilaresMediosIniciales
 }: CompararClientProps) {
-  const router = useRouter();
   const [resumen, setResumen] = useState<NavbarResumenPayload>(resumenInicial);
   const storedCves = useSyncExternalStore(
     subscribeStoredCves,
     getSnapshotStoredCves,
     getServerSnapshotStoredCves
   );
+  const externalPropsSig = `${cvesIniciales.join(',')}|${regionInicial}|${generoInicial}|${tieneCvesEnUrl ? 'u' : 's'}`;
+  const [prevExternalPropsSig, setPrevExternalPropsSig] = useState(externalPropsSig);
   const [cvesManuales, setCvesManuales] = useState<string[] | null>(tieneCvesEnUrl ? cvesIniciales : null);
   const [regionActiva, setRegionActiva] = useState<RegionClave>(regionInicial);
   const [generoActivo, setGeneroActivo] = useState<CodigoGenero>(generoInicial);
@@ -272,6 +272,14 @@ export default function CompararClient({
   const [selectorOverride, setSelectorOverride] = useState<boolean | null>(
     tieneCvesEnUrl ? cvesIniciales.length < 2 : null
   );
+
+  if (prevExternalPropsSig !== externalPropsSig) {
+    setPrevExternalPropsSig(externalPropsSig);
+    setCvesManuales(tieneCvesEnUrl ? cvesIniciales : null);
+    setRegionActiva(regionInicial);
+    setGeneroActivo(generoInicial);
+    setSelectorOverride(tieneCvesEnUrl ? cvesIniciales.length < 2 : null);
+  }
 
   const initialLoadedKey =
     cvesIniciales.length >= 2 &&
@@ -335,14 +343,17 @@ export default function CompararClient({
       guardarCvesEnStorage(limpias);
       selfDispatchRef.current = false;
 
-      const qs = new URLSearchParams();
-      if (limpias.length > 0) qs.set('cves', limpias.join(','));
-      if (nextRegion !== 'nacional') qs.set('region', nextRegion);
-      if (nextGenero !== 0) qs.set('genero', String(nextGenero));
-      const queryStr = qs.toString();
-      router.replace(queryStr ? `/comparar?${queryStr}` : '/comparar', { scroll: false });
+      if (typeof window !== 'undefined') {
+        const qs = new URLSearchParams();
+        if (limpias.length > 0) qs.set('cves', limpias.join(','));
+        if (nextRegion !== 'nacional') qs.set('region', nextRegion);
+        if (nextGenero !== 0) qs.set('genero', String(nextGenero));
+        const queryStr = qs.toString();
+        const nextUrl = queryStr ? `/comparar?${queryStr}` : '/comparar';
+        window.history.replaceState(window.history.state, '', nextUrl);
+      }
     },
-    [router]
+    []
   );
 
   useEffect(() => {
@@ -1000,12 +1011,11 @@ export default function CompararClient({
                 <Scale className="w-6 h-6 text-blue-600 shrink-0" />
                 <span>Comparador de carreras frente a frente</span>
               </h1>
-              <p className="text-xs sm:text-sm text-slate-600 max-w-2xl inline-flex flex-wrap items-center gap-1.5">
-                <span>
-                  Evalúa hasta 3 licenciaturas lado a lado con los 6 pilares DataROI, salarios en {resumen.metaPipeline.etiqueta_pesos_base}
-                </span>
-                <MicroAyuda termino="inpc" />
-                <span>y disponibilidad de datos en cada región.</span>
+              <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
+                Evalúa hasta 3 licenciaturas lado a lado con los 6 pilares DataROI, salarios en{' '}
+                {resumen.metaPipeline.etiqueta_pesos_base.replace(/^Pesos constantes/i, 'pesos constantes')}{' '}
+                <MicroAyuda termino="inpc" className="align-middle" />{' '}
+                y disponibilidad de datos en cada región.
               </p>
             </div>
 
@@ -1270,7 +1280,7 @@ export default function CompararClient({
                         <MarkerSvg forma={p.paleta.forma} color={p.paleta.hex} size={12} />
                         Opción #{p.slotIdx + 1} · {p.cve}
                       </span>
-                      <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-slate-900 text-white">
+                      <span className={`px-2.5 py-1 rounded-lg text-xs font-black border tabular-nums ${p.semaforo.bgBadgeClass}`}>
                         {p.score}/100
                       </span>
                     </div>
@@ -1351,17 +1361,17 @@ export default function CompararClient({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-bold">
                   {perfilesComparados.map(p => (
-                    <span key={p.cve} className="inline-flex items-center gap-1.5 text-slate-800">
+                    <span key={p.cve} className="inline-flex items-center gap-1.5 text-slate-800 whitespace-nowrap">
                       <MarkerSvg forma={p.paleta.forma} color={p.paleta.hex} size={13} />
                       <span>{p.nombreCorto}</span>
                     </span>
                   ))}
                   {pilaresMediosActivos && (
-                    <span className="inline-flex items-center gap-1.5 text-slate-700 pl-2 border-l border-slate-200">
-                      <span className="w-0.5 h-3.5 bg-slate-800 inline-block" aria-hidden="true" />
-                      <span>Promedio {REGIONES_META[regionActiva].corto}</span>
+                    <span className="inline-flex items-center gap-1.5 text-slate-700 pl-2 border-l border-slate-200 whitespace-nowrap">
+                      <span className="w-0.5 h-3.5 bg-slate-800 inline-block shrink-0" aria-hidden="true" />
+                      <span>{regionActiva === 'nacional' ? 'Promedio nacional' : `Promedio ${REGIONES_META[regionActiva].corto}`}</span>
                     </span>
                   )}
                 </div>
@@ -1402,8 +1412,8 @@ export default function CompararClient({
                               Peso {pilar.pesoPct}%
                             </span>
                             {mediaPilar !== null && (
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-800">
-                                Promedio regional: {mediaPilar}/100
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-800 whitespace-nowrap">
+                                {regionActiva === 'nacional' ? `Promedio nacional: ${mediaPilar}/100` : `Promedio regional: ${mediaPilar}/100`}
                               </span>
                             )}
                           </div>
@@ -1448,7 +1458,7 @@ export default function CompararClient({
                                     ))}
                                     {mediaPilar !== null && (
                                       <div
-                                        title={`Promedio regional: ${mediaPilar}/100`}
+                                        title={regionActiva === 'nacional' ? `Promedio nacional: ${mediaPilar}/100` : `Promedio regional: ${mediaPilar}/100`}
                                         className="absolute -top-1.5 -bottom-1.5 w-[2px] bg-slate-800 z-10 pointer-events-none"
                                         style={{ left: `${mediaPilar}%` }}
                                       />
@@ -1600,11 +1610,12 @@ export default function CompararClient({
                         mayorMejor: true
                       },
                       {
-                        label: 'Admisión ANUIES (%)',
+                        label: 'Admisión ANUIES (% aceptados)',
                         vals: perfilesComparados.map(p => p.admisionAnuiesPct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) =>
                           p.admisionAnuiesPct !== null ? `${p.admisionAnuiesPct.toFixed(1)}%` : 'Sin registro ANUIES',
-                        mayorMejor: true
+                        mayorMejor: true,
+                        mostrarGanador: false
                       },
                       {
                         label: 'Titulación ANUIES (%)',
@@ -1648,9 +1659,20 @@ export default function CompararClient({
                           `${p.cambioRealPct >= 0 ? '+' : ''}${p.cambioRealPct.toFixed(1)}%`,
                         mayorMejor: true
                       }
-                    ].map(row => {
+                    ].map((row: {
+                      label: string;
+                      vals: (number | null)[];
+                      fmt: (p: (typeof perfilesComparados)[number]) => string;
+                      mayorMejor: boolean;
+                      mostrarGanador?: boolean;
+                    }) => {
                       const validos = row.vals.filter((v): v is number => v !== null && Number.isFinite(v));
-                      const mejorVal = validos.length > 0 ? (row.mayorMejor ? Math.max(...validos) : Math.min(...validos)) : null;
+                      const mejorVal =
+                        row.mostrarGanador === false
+                          ? null
+                          : validos.length > 0
+                            ? (row.mayorMejor ? Math.max(...validos) : Math.min(...validos))
+                            : null;
                       return (
                         <tr key={row.label} className="hover:bg-slate-50/70">
                           <td className="px-4 py-3 font-bold text-slate-700">{row.label}</td>

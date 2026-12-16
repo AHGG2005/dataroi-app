@@ -82,11 +82,9 @@ async function CompararCargador({ searchParams }: CompararPageProps) {
 
   const preloadVersus = cvesIniciales.length >= 2 ? await getVersusDatosIniciales(cvesIniciales) : null;
   const versionCorte = construirVersionCorte(resumen.metaPipeline);
-  const clientKey = `${cvesIniciales.join(',')}|${regionInicial}|${generoInicial}|${tieneCvesEnUrl ? 'u' : 's'}`;
 
   return (
     <CompararClient
-      key={clientKey}
       resumenInicial={resumen}
       versionCorte={versionCorte}
       cvesIniciales={cvesIniciales}

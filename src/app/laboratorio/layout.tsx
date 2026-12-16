@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   title: 'Laboratorio de variables y brechas',
   description:
-    'Explora tendencias, brechas salariales por género, STEM, costos ocultos y riesgo ante IA en 66 licenciaturas con datos INEGI y ANUIES.',
+    'Explora tendencias, brechas salariales por género, STEM, costos ocultos y riesgo ante IA en las licenciaturas certificadas de México con datos INEGI y ANUIES.',
   alternates: {
     canonical: '/laboratorio'
   },

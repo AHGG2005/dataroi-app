@@ -253,10 +253,10 @@ export function obtenerDetalleCapEx(cve: string, capexMxn?: number | null) {
 }
 
 export function diagnosticarSaturacion(sat: number) {
-  if (sat <= 85) return { texto: 'Alta Demanda (Baja saturación)', claseDark: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/45' };
-  if (sat <= 110) return { texto: 'Mercado Equilibrado', claseDark: 'bg-blue-500/25 text-blue-200 border-blue-400/45' };
-  if (sat <= 135) return { texto: 'Mercado Competido', claseDark: 'bg-amber-500/25 text-amber-200 border-amber-400/45' };
-  return { texto: 'Alta Saturación de Egresados', claseDark: 'bg-rose-500/25 text-rose-200 border-rose-400/45' };
+  if (sat <= 85) return { texto: 'Alta demanda (baja saturación)', claseDark: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/45' };
+  if (sat <= 110) return { texto: 'Mercado equilibrado', claseDark: 'bg-blue-500/25 text-blue-200 border-blue-400/45' };
+  if (sat <= 135) return { texto: 'Mercado competido', claseDark: 'bg-amber-500/25 text-amber-200 border-amber-400/45' };
+  return { texto: 'Alta saturación de egresados', claseDark: 'bg-rose-500/25 text-rose-200 border-rose-400/45' };
 }
 
 export function calcularMetricasSocialesContextual({
@@ -295,7 +295,7 @@ export function calcularMetricasSocialesContextual({
   if (enBandaEst || enBandaNep) {
     cuadrante = {
       nombre: 'Perfil intermedio',
-      desc: 'Se ubica dentro del margen de empate estadístico respecto al promedio de la región.',
+      desc: 'El punto cae cerca del promedio de la región; por eso se clasifica como perfil intermedio.',
       badge: 'bg-slate-100 text-slate-700 border-slate-300'
     };
   } else if (esBajoNepotismo && esAltoEstrato) {
@@ -590,16 +590,16 @@ export function resolverSemaforoROI(aniosRetornoBolsillo: number | null): Semafo
     return { etiqueta: 'Sin retorno positivo vs. Prepa', claseBadge: 'bg-rose-50 text-rose-700 border-rose-200', colorBarra: 'bg-rose-500' };
   }
   if (aniosRetornoBolsillo > 14) {
-    return { etiqueta: 'Riesgo Financiero (Sobrecosto)', claseBadge: 'bg-rose-50 text-rose-700 border-rose-200', colorBarra: 'bg-gradient-to-r from-rose-600 to-orange-500' };
+    return { etiqueta: 'Riesgo financiero (sobrecosto)', claseBadge: 'bg-rose-50 text-rose-700 border-rose-200', colorBarra: 'bg-gradient-to-r from-rose-600 to-orange-500' };
   }
   if (aniosRetornoBolsillo > 7.5) {
-    return { etiqueta: 'Retorno Lento (Exige beca alta)', claseBadge: 'bg-amber-50 text-amber-800 border-amber-200', colorBarra: 'bg-gradient-to-r from-amber-500 to-yellow-400' };
+    return { etiqueta: 'Retorno lento (exige beca alta)', claseBadge: 'bg-amber-50 text-amber-800 border-amber-200', colorBarra: 'bg-gradient-to-r from-amber-500 to-yellow-400' };
   }
   if (aniosRetornoBolsillo > 3.5) {
-    return { etiqueta: 'Retorno Moderado (Plazo medio)', claseBadge: 'bg-blue-50 text-blue-700 border-blue-200', colorBarra: 'bg-gradient-to-r from-blue-600 to-indigo-500' };
+    return { etiqueta: 'Retorno moderado (plazo medio)', claseBadge: 'bg-blue-50 text-blue-700 border-blue-200', colorBarra: 'bg-gradient-to-r from-blue-600 to-indigo-500' };
   }
   return {
-    etiqueta: 'Retorno Rápido (Alta viabilidad)',
+    etiqueta: 'Retorno rápido (alta viabilidad)',
     claseBadge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     colorBarra: 'bg-gradient-to-r from-emerald-600 to-teal-400'
   };
@@ -1089,10 +1089,11 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
     .map(p => {
       const valCar = Math.max(0, Math.min(100, Math.round(evalScoreActual.pilares[p.key])));
       const valMed = Math.max(0, Math.min(100, Math.round(pilaresMedios?.[p.key] ?? 55)));
+      const nombreCorto = p.key === 'blindajeFuturo' ? 'Protección IA' : p.corto;
       return {
         key: p.key,
         label: p.label,
-        nombreCorto: p.corto,
+        nombreCorto,
         pesoPct: p.pesoPct,
         Carrera: valCar,
         'Media Contextual': valMed,
@@ -1102,18 +1103,21 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
 
   const desglose6PilaresScore = [...PILARES_DATAROI_DEF]
     .sort((a, b) => b.pesoPct - a.pesoPct)
-    .map(p => ({
-      label: `${p.corto} (${p.pesoPct}%)`,
-      val: evalScoreActual.pilares[p.key]
-    }));
+    .map(p => {
+      const nombreCorto = p.key === 'blindajeFuturo' ? 'Protección IA' : p.corto;
+      return {
+        label: `${nombreCorto} (${p.pesoPct}%)`,
+        val: evalScoreActual.pilares[p.key]
+      };
+    });
 
   const pAcademiaOtros = Math.max(0, Number((100 - (pCorp + pPyme + pMicro + pGob)).toFixed(1)));
   const listaEmpleadores: EmpleadorItemUI[] = [
-    { id: 'pyme' as const, name: 'PYME (Empresas y Planteles 6–100 emp.)', value: pPyme },
-    { id: 'micro' as const, name: 'Microempresa y Práctica Independiente', value: pMicro },
-    { id: 'corp' as const, name: 'Gran Corporativo y Transnacional', value: pCorp },
-    { id: 'gob' as const, name: 'Administración Pública y Gobierno', value: pGob },
-    ...(pAcademiaOtros > 0.5 ? [{ id: 'acad' as const, name: 'Otros sectores / Tamaño no especificado', value: pAcademiaOtros }] : [])
+    { id: 'pyme' as const, name: 'Pyme (empresas y planteles de 6–100 emp.)', value: pPyme },
+    { id: 'micro' as const, name: 'Microempresa y práctica independiente', value: pMicro },
+    { id: 'corp' as const, name: 'Gran corporativo y transnacional', value: pCorp },
+    { id: 'gob' as const, name: 'Administración pública y gobierno', value: pGob },
+    ...(pAcademiaOtros > 0.5 ? [{ id: 'acad' as const, name: 'Otros sectores / tamaño no especificado', value: pAcademiaOtros }] : [])
   ]
     .sort((a, b) => b.value - a.value)
     .map((item, idx) => ({
@@ -1122,12 +1126,12 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
     }));
 
   const listaPrestaciones: PrestacionItemUI[] = [
-    { nombre: 'Contrato Escrito Estable', valor: pContrato, mediaCtx: benchContextual.pct_contrato, prepaVal: satPrepaActivo?.pct_contrato ?? null },
-    { nombre: 'Aguinaldo de Ley', valor: pAguinaldo, mediaCtx: benchContextual.pct_aguinaldo, prepaVal: satPrepaActivo?.pct_aguinaldo ?? null },
-    { nombre: 'Fondo de Retiro (AFORE)', valor: pAfore, mediaCtx: benchContextual.pct_afore, prepaVal: satPrepaActivo?.pct_afore ?? null },
-    { nombre: 'Protección Materna / Paterna', valor: numSeguro(sateliteActual?.pct_materno, 0), mediaCtx: benchContextual.pct_materno, prepaVal: satPrepaActivo?.pct_materno ?? null },
-    { nombre: 'Afiliación Sindical / Gremial', valor: pSindicato, mediaCtx: benchContextual.pct_sindicato, prepaVal: satPrepaActivo?.pct_sindicato ?? null },
-    { nombre: 'Seguro Médico Privado (SGMM)', valor: pSgmm, mediaCtx: benchContextual.pct_sgmm, prepaVal: satPrepaActivo?.pct_sgmm ?? null }
+    { nombre: 'Contrato escrito estable', valor: pContrato, mediaCtx: benchContextual.pct_contrato, prepaVal: satPrepaActivo?.pct_contrato ?? null },
+    { nombre: 'Aguinaldo de ley', valor: pAguinaldo, mediaCtx: benchContextual.pct_aguinaldo, prepaVal: satPrepaActivo?.pct_aguinaldo ?? null },
+    { nombre: 'Fondo de retiro (AFORE)', valor: pAfore, mediaCtx: benchContextual.pct_afore, prepaVal: satPrepaActivo?.pct_afore ?? null },
+    { nombre: 'Protección materna / paterna', valor: numSeguro(sateliteActual?.pct_materno, 0), mediaCtx: benchContextual.pct_materno, prepaVal: satPrepaActivo?.pct_materno ?? null },
+    { nombre: 'Afiliación sindical / gremial', valor: pSindicato, mediaCtx: benchContextual.pct_sindicato, prepaVal: satPrepaActivo?.pct_sindicato ?? null },
+    { nombre: 'Seguro médico privado (SGMM)', valor: pSgmm, mediaCtx: benchContextual.pct_sgmm, prepaVal: satPrepaActivo?.pct_sgmm ?? null }
   ];
 
   const hrsH = numSeguro(sateliteActual?.hrs_doble_jornada_hombres, 0);
@@ -1170,7 +1174,7 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
   const diffHomeOffice = Number((pHomeOffice - benchContextual.pct_home_office).toFixed(1));
   const diffMedioTiempo = Number((pMedioTiempo - benchContextual.pct_medio_tiempo).toFixed(1));
   const totalHallazgos = diagnosticoEjecutivo.topPros.length + diagnosticoEjecutivo.topContras.length;
-  const etiquetaGeneroActual = modoGenero === 'mujeres' ? 'Solo Mujeres' : modoGenero === 'hombres' ? 'Solo Hombres' : 'Total General';
+  const etiquetaGeneroActual = modoGenero === 'mujeres' ? 'Solo mujeres' : modoGenero === 'hombres' ? 'Solo hombres' : 'Total general';
 
   const serieReal = (() => {
     if (statsMercado?.serieAnualReal && statsMercado.serieAnualReal.length > 0) {

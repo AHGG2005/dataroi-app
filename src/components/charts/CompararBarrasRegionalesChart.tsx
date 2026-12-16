@@ -1,6 +1,6 @@
 "use client";
 
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -11,6 +11,18 @@ import {
   Tooltip as RechartsTooltip,
   Legend
 } from 'recharts';
+
+function subscribeMediaSm(cb: () => void) {
+  if (typeof window === 'undefined') return () => {};
+  const mq = window.matchMedia('(min-width: 640px)');
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+}
+
+function getSnapshotMediaSm(): boolean {
+  if (typeof window === 'undefined') return true;
+  return window.matchMedia('(min-width: 640px)').matches;
+}
 
 export interface PerfilBarraRegional {
   cve: string;
@@ -38,6 +50,8 @@ export default function CompararBarrasRegionalesChart({
   formatoMoneda,
   renderMarker
 }: CompararBarrasRegionalesChartProps) {
+  const esPantallaAncha = useSyncExternalStore(subscribeMediaSm, getSnapshotMediaSm, () => true);
+
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={datosBarrasRegionales} margin={{ top: 10, right: 12, left: 2, bottom: 8 }}>
@@ -45,9 +59,10 @@ export default function CompararBarrasRegionalesChart({
         <XAxis
           dataKey="region"
           interval={0}
-          tickFormatter={(val: string) =>
-            val === 'Bajío-Occ.' ? 'Bajío' : val === 'Sur-Sureste' ? 'Sur' : val
-          }
+          tickFormatter={(val: string) => {
+            if (esPantallaAncha) return val;
+            return val === 'Bajío-Occ.' ? 'Bajío' : val === 'Sur-Sureste' ? 'Sur' : val;
+          }}
           tick={{ fontSize: 10.5, fill: '#475569', fontWeight: 700 }}
         />
         <YAxis
@@ -101,6 +116,8 @@ export default function CompararBarrasRegionalesChart({
             dataKey={p.cve}
             name={p.cve}
             fill={p.paleta.hex}
+            maxBarSize={48}
+            isAnimationActive={false}
             shape={(barProps: unknown) => {
               const b = barProps as {
                 x?: number;
@@ -114,7 +131,7 @@ export default function CompararBarrasRegionalesChart({
               const by = Number(b.y ?? 0);
               const bw = Math.max(4, Number(b.width ?? 0));
               const bh = Math.max(0, Number(b.height ?? 0));
-              const sinDato = Boolean(b.payload?.[`sinDato_${p.cve}`]) || bh <= 0;
+              const sinDato = Boolean(b.payload?.[`sinDato_${p.cve}`]);
               if (sinDato) {
                 const baselineY = by + bh;
                 return (
