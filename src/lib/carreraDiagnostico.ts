@@ -287,32 +287,32 @@ export function calcularMetricasSocialesContextual({
   const esAltoEstrato = estrato > mediaEstratoContexto + tolEst;
 
   let cuadrante = {
-    nombre: 'Ascensor Meritocrático',
-    desc: 'Menos dependencia de contactos y mayor apertura socioeconómica que el promedio regional fuera del margen de empate estadístico.',
+    nombre: 'Mayor movilidad por mérito',
+    desc: 'Menos peso de contactos y origen socioeconómico más diverso que el promedio regional fuera del margen de empate estadístico.',
     badge: 'bg-emerald-50 text-emerald-700 border-emerald-200'
   };
 
   if (enBandaEst || enBandaNep) {
     cuadrante = {
-      nombre: 'Perfil Intermedio',
+      nombre: 'Perfil intermedio',
       desc: 'Se ubica dentro del margen de empate estadístico respecto al promedio de la región.',
       badge: 'bg-slate-100 text-slate-700 border-slate-300'
     };
   } else if (esBajoNepotismo && esAltoEstrato) {
     cuadrante = {
-      nombre: 'Acceso Competitivo',
+      nombre: 'Acceso competitivo',
       desc: 'El ingreso responde más a desempeño que a contactos familiares, con mayor presencia de estudiantes de estratos medios-altos.',
       badge: 'bg-blue-50 text-blue-700 border-blue-200'
     };
   } else if (!esBajoNepotismo && !esAltoEstrato) {
     cuadrante = {
-      nombre: 'Red Gremial / Familiar',
+      nombre: 'Acceso apoyado en contactos o gremio',
       desc: 'Abierta a estudiantes de distintos estratos en la región, pero buena parte del primer empleo pasa por contactos o sindicatos.',
       badge: 'bg-amber-50 text-amber-800 border-amber-200'
     };
   } else if (!esBajoNepotismo && esAltoEstrato) {
     cuadrante = {
-      nombre: 'Cúpula de Contactos',
+      nombre: 'Entrada concentrada en contactos',
       desc: 'Combina estudiantes de mayor estrato socioeconómico con alta contratación por redes familiares o conocidos.',
       badge: 'bg-rose-50 text-rose-700 border-rose-200'
     };
@@ -376,47 +376,48 @@ export function generarDiagnosticoEjecutivoV2(params: {
   const bonoMensual = sueldoActivo - sueldoPrepaActivo;
 
   if (diffSueldoLicPct >= 2.0) {
-    pros.push({ score: 25 + Math.abs(diffSueldoLicPct) * 1.5, texto: `Sueldo competitivo: supera en +${diffSueldoLicPct}% al promedio universitario regional (+${premioVsPrepaPct}% vs. Prepa).` });
+    pros.push({ score: 25 + Math.abs(diffSueldoLicPct) * 1.5, texto: `Sueldo arriba de la media: supera en +${diffSueldoLicPct}% el promedio de licenciaturas de la región (+${premioVsPrepaPct}% vs. Prepa).` });
   } else if (premioVsPrepaPct >= 12.0) {
-    pros.push({ score: 15 + premioVsPrepaPct * 0.5, texto: `Prima salarial positiva sobre bachillerato (+${premioVsPrepaPct}%, equivalente a +${formatoMoneda(bonoMensual)}/mes adicionales).` });
+    const matizMedia = diffSueldoLicPct < 0 ? ' (aunque queda debajo del promedio universitario regional)' : '';
+    pros.push({ score: 15 + premioVsPrepaPct * 0.5, texto: `Paga mejor que preparatoria: +${premioVsPrepaPct}%, unos +${formatoMoneda(bonoMensual)}/mes adicionales${matizMedia}.` });
   } else {
-    contras.push({ score: 35 + (20 - premioVsPrepaPct) * 1.8, texto: `Baja prima salarial frente a Preparatoria (${premioVsPrepaPct >= 0 ? `+${premioVsPrepaPct}%` : `${premioVsPrepaPct}%`}, diferencia de ${formatoMoneda(bonoMensual)}/mes).` });
+    contras.push({ score: 35 + (20 - premioVsPrepaPct) * 1.8, texto: `Poca diferencia salarial frente a preparatoria (${premioVsPrepaPct >= 0 ? `+${premioVsPrepaPct}%` : `${premioVsPrepaPct}%`}, ${formatoMoneda(bonoMensual)}/mes de margen).` });
   }
 
   if (diffSueldoLicPct < 0 && premioVsPrepaPct >= 12.0) {
-    contras.push({ score: 14 + Math.abs(diffSueldoLicPct) * 1.2, texto: `Remuneración por debajo del promedio de otras licenciaturas en la región (${diffSueldoLicPct}% vs. Media Lic.).` });
+    contras.push({ score: 14 + Math.abs(diffSueldoLicPct) * 1.2, texto: `Aunque supera a preparatoria, su sueldo queda ${diffSueldoLicPct}% debajo del promedio de licenciaturas de la región.` });
   }
 
   if (tasaDesempleo <= desempleoMediaReg) {
-    pros.push({ score: 20 + (desempleoMediaReg + 0.5 - tasaDesempleo) * 8, texto: `Buena colocación laboral: desempleo abierto bajo (${tasaDesempleo.toFixed(1)}% frente a ${desempleoMediaReg.toFixed(1)}% en otras licenciaturas).` });
+    pros.push({ score: 20 + (desempleoMediaReg + 0.5 - tasaDesempleo) * 8, texto: `Buena colocación laboral: desempleo abierto de ${tasaDesempleo.toFixed(1)}% frente a ${desempleoMediaReg.toFixed(1)}% en otras licenciaturas.` });
   } else {
-    contras.push({ score: 20 + (tasaDesempleo - desempleoMediaReg) * 9, texto: `Cuesta más encontrar el primer trabajo: ${tasaDesempleo.toFixed(1)}% de quienes buscan empleo en esta área no tienen puesto (frente a ${desempleoMediaReg.toFixed(1)}% en otras carreras).` });
+    contras.push({ score: 20 + (tasaDesempleo - desempleoMediaReg) * 9, texto: `Cuesta más encontrar empleo: ${tasaDesempleo.toFixed(1)}% de quienes buscan trabajo en esta área no tienen puesto (vs. ${desempleoMediaReg.toFixed(1)}% en otras carreras).` });
   }
 
   if (saturacion <= 95) {
-    pros.push({ score: 18 + (100 - saturacion) * 0.6, texto: `Demanda favorable de egresados (${saturacion.toFixed(0)}% de índice de saturación ANUIES, sin sobreoferta).` });
+    pros.push({ score: 18 + (100 - saturacion) * 0.6, texto: `Poca saturación escolar: índice ANUIES de ${saturacion.toFixed(0)}%, con margen frente a las plazas del mercado.` });
   } else if (saturacion > 110) {
-    contras.push({ score: 18 + (saturacion - 100) * 0.45, texto: `Alta competencia de egresados: índice de saturación del ${saturacion.toFixed(0)}% frente a las plazas disponibles.` });
+    contras.push({ score: 18 + (saturacion - 100) * 0.45, texto: `Mucha competencia de recién egresados: la saturación ANUIES llega a ${saturacion.toFixed(0)}% frente a las vacantes disponibles.` });
   }
 
   const diffPriv = Number((estrato - benchContextual.indice_privilegio).toFixed(2));
   if (diffPriv < -0.15) {
-    pros.push({ score: 18 + Math.abs(diffPriv) * 65, texto: `Apertura socioeconómica: accesible a estudiantes de estratos medios y populares (estrato ${estrato.toFixed(2)}/4).` });
+    pros.push({ score: 18 + Math.abs(diffPriv) * 65, texto: `Origen socioeconómico diverso: llega a hogares de estratos medios y populares (estrato ${estrato.toFixed(2)}/4).` });
   } else if (diffPriv > 0.15) {
-    contras.push({ score: 16 + diffPriv * 65, texto: `Concentración socioeconómica: predominan egresados ocupados de estrato superior al promedio regional (${estrato.toFixed(2)}/4, +${diffPriv} vs. media).` });
+    contras.push({ score: 16 + diffPriv * 65, texto: `Predominan egresados de hogares acomodados: estrato ${estrato.toFixed(2)}/4 (+${diffPriv} arriba de la media regional).` });
   }
 
   const diffNep = Number((nepotismo - benchContextual.pct_nepotismo).toFixed(1));
   if (nepotismo <= 38.0 && nepotismo <= benchContextual.pct_nepotismo) {
-    pros.push({ score: 18 + Math.abs(diffNep) * 2.5, texto: `Ingreso meritocrático: baja dependencia de redes familiares (${nepotismo.toFixed(1)}% vs. ${benchContextual.pct_nepotismo}% regional).` });
+    pros.push({ score: 18 + Math.abs(diffNep) * 2.5, texto: `Menor peso de palancas al entrar: ${nepotismo.toFixed(1)}% llega por conocidos o familia frente al ${benchContextual.pct_nepotismo}% regional.` });
   } else if (nepotismo > 40.0 || nepotismo > benchContextual.pct_nepotismo + 1.0) {
-    contras.push({ score: 17 + Math.max(1, Math.max(diffNep, nepotismo - 38)) * 1.8, texto: `Barrera de contactos: el ${nepotismo.toFixed(1)}% del acceso laboral depende de redes familiares o conocidos.` });
+    contras.push({ score: 17 + Math.max(1, Math.max(diffNep, nepotismo - 38)) * 1.8, texto: `Pesan los contactos al conseguir puesto: ${nepotismo.toFixed(1)}% entra por medio de familiares o conocidos.` });
   }
 
   if (riesgoIA <= 40) {
-    pros.push({ score: 20 + (45 - riesgoIA) * 1.1, texto: `Bajo riesgo frente a la IA (${100 - riesgoIA}% protegido ante automatización): el trabajo diario sigue dependiendo de presencia o criterio humano.` });
+    pros.push({ score: 20 + (45 - riesgoIA) * 1.1, texto: `Exposición baja a la IA (${100 - riesgoIA}% de protección): el trabajo diario sigue exigiendo presencia o criterio en campo.` });
   } else {
-    contras.push({ score: 18 + (riesgoIA - 39) * 1.1, texto: `Exposición alta frente a la IA en México (${riesgoIA}/100 en el índice de riesgo, sobre todo en puestos de entrada o de oficina).` });
+    contras.push({ score: 18 + (riesgoIA - 39) * 1.1, texto: `Exposición alta a la IA en México (${riesgoIA}/100 en riesgo, sobre todo en tareas repetitivas o de oficina inicial).` });
   }
 
   const diffCalidad = Number((tasaEmpleoCalidadPct - mediaCalidadContexto).toFixed(1));
@@ -425,17 +426,17 @@ export function generarDiagnosticoEjecutivoV2(params: {
     : '';
   const formalidadMediaReg = benchContextual.pct_formalidad_inegi || 73.0;
   if (diffCalidad >= 1.5 && tasaInformalidadPct < 36.0) {
-    pros.push({ score: 20 + diffCalidad * 2.0, texto: `Sólida cobertura de Empleo Estable con Prestaciones (${tasaEmpleoCalidadPct}% con contrato y retiro pleno${notaPrepaCalidad}).` });
+    pros.push({ score: 20 + diffCalidad * 2.0, texto: `Buen empleo estable entre asalariados (${tasaEmpleoCalidadPct}% tiene contrato escrito y AFORE${notaPrepaCalidad}).` });
     if (tasaInformalidadPct >= 22.0) {
-      contras.push({ score: 9 + tasaInformalidadPct * 0.2, texto: `Informalidad residual INEGI: el ${tasaInformalidadPct}% aún ejerce fuera de la formalidad (${tasaFormalidadPct}% Formalidad Oficial INEGI).` });
+      contras.push({ score: 9 + tasaInformalidadPct * 0.2, texto: `Informalidad presente según INEGI: ${tasaInformalidadPct}% trabaja sin seguridad social ni registro fiscal (${tasaFormalidadPct}% formalidad oficial).` });
     }
   } else if (tasaFormalidadPct >= formalidadMediaReg - 6.0 && tasaInformalidadPct <= 35.0) {
-    pros.push({ score: 17 + (tasaFormalidadPct - 50) * 0.4, texto: `Alta Formalidad Oficial INEGI (${tasaFormalidadPct}%, ${tasaFormalidadPct >= formalidadMediaReg ? 'sobre' : 'cerca de'} la media regional, ${tasaFormalidadContractualPct}% con prestaciones patronales subordinadas).` });
+    pros.push({ score: 17 + (tasaFormalidadPct - 50) * 0.4, texto: `Buena formalidad oficial INEGI (${tasaFormalidadPct}%, ${tasaFormalidadPct >= formalidadMediaReg ? 'arriba de' : 'cerca de'} la media regional; ${tasaFormalidadContractualPct}% con prestaciones entre asalariados).` });
     if (diffCalidad < -4.0) {
-      contras.push({ score: 13 + Math.abs(diffCalidad) * 0.4, texto: `Menor empleo asalariado tradicional (${tasaEmpleoCalidadPct}% subordinado con contrato y AFORE, predomina práctica formal independiente).` });
+      contras.push({ score: 13 + Math.abs(diffCalidad) * 0.4, texto: `Menor empleo asalariado en nómina (${tasaEmpleoCalidadPct}% con contrato y AFORE; pesa más el ejercicio independiente formal).` });
     }
   } else {
-    contras.push({ score: 19 + tasaInformalidadPct * 0.5, texto: `Incidencia de informalidad laboral (${tasaInformalidadPct}% según registro oficial INEGI, ${tasaFormalidadPct}% de formalidad total y ${tasaFormalidadContractualPct}% de cobertura subordinada).` });
+    contras.push({ score: 19 + tasaInformalidadPct * 0.5, texto: `Alta informalidad laboral (${tasaInformalidadPct}% fuera de registro INEGI; ${tasaFormalidadPct}% de formalidad total y ${tasaFormalidadContractualPct}% en nómina).` });
   }
 
   const sectores = [
@@ -452,59 +453,59 @@ export function generarDiagnosticoEjecutivoV2(params: {
     const signo = diffLider >= 0 ? `+${diffLider}%` : `${diffLider}%`;
     const msgMicro =
       pref2 === '09' || cve_carrera.startsWith('082') || cve_carrera === '031100'
-        ? `Predomina el ejercicio independiente y consultorio propio (${pMicro.toFixed(1)}% en microunidad, ${signo} vs. media).`
+        ? `Peso del consultorio propio y práctica independiente (${pMicro.toFixed(1)}% en microempresa o cuenta propia, ${signo} vs. media).`
         : pref2 === '06'
-          ? `Alto peso del trabajo independiente y consultoría en tecnología (${pMicro.toFixed(1)}% trabaja por su cuenta o en microempresas).`
-          : `Predomina la práctica independiente y microempresa (${pMicro.toFixed(1)}% de ocupados, ${signo} vs. media).`;
+          ? `Fuerte peso de consultoría y trabajo independiente en tecnología (${pMicro.toFixed(1)}% trabaja por su cuenta o en microempresas).`
+          : `Peso del trabajo independiente y microempresa (${pMicro.toFixed(1)}% de quienes ejercen, ${signo} vs. media).`;
     pros.push({ score: 15 + pMicro * 0.35, texto: msgMicro });
   } else if (sectorLider.id === 'corp') {
-    pros.push({ score: 15 + pCorp * 0.55, texto: `Inserción predominante en grandes corporativos y empresas transnacionales (${pCorp.toFixed(1)}% de los ocupados).` });
+    pros.push({ score: 15 + pCorp * 0.55, texto: `Empleo concentrado en empresas grandes y corporativos (${pCorp.toFixed(1)}% trabaja en compañías de más de 100 empleados).` });
   } else if (sectorLider.id === 'gob') {
-    pros.push({ score: 15 + pGob * 0.45, texto: `Fuerte absorción en sector público, docencia estatal o instituciones gubernamentales (${pGob.toFixed(1)}% de ocupados).` });
+    pros.push({ score: 15 + pGob * 0.45, texto: `Peso importante del sector público y plazas estatales (${pGob.toFixed(1)}% trabaja en gobierno, escuelas u hospitales públicos).` });
   } else {
-    pros.push({ score: 14 + pPyme * 0.35, texto: `Principal absorción laboral en empresas pequeñas y medianas (${pPyme.toFixed(1)}% en sector PYME).` });
+    pros.push({ score: 14 + pPyme * 0.35, texto: `Mayor contratación en pequeñas y medianas empresas (${pPyme.toFixed(1)}% ejerce en pymes).` });
   }
 
   const diffSind = Number((pSindicato - benchContextual.pct_sindicato).toFixed(1));
   if (diffSind >= 0) {
-    pros.push({ score: 14 + diffSind * 1.4, texto: `Respaldo gremial y sindical activo (${pSindicato.toFixed(1)}% de afiliación frente a ${benchContextual.pct_sindicato}% regional).` });
+    pros.push({ score: 14 + diffSind * 1.4, texto: `Presencia sindical o colegiada por encima de la media (${pSindicato.toFixed(1)}% afiliado vs. ${benchContextual.pct_sindicato}% regional).` });
   } else {
-    contras.push({ score: 11 + Math.abs(diffSind), texto: `Menor cobertura sindical o gremial (${pSindicato.toFixed(1)}% vs. ${benchContextual.pct_sindicato}% del promedio regional).` });
+    contras.push({ score: 11 + Math.abs(diffSind), texto: `Poca afiliación sindical o gremial (${pSindicato.toFixed(1)}% frente al ${benchContextual.pct_sindicato}% regional).` });
   }
 
   const diffSgmm = Number((pSgmm - benchContextual.pct_sgmm).toFixed(1));
   if (diffSgmm >= 0) {
-    pros.push({ score: 13 + diffSgmm * 2.0, texto: `Cobertura superior de Seguro de Gastos Médicos Mayores (${pSgmm.toFixed(1)}% vs. ${benchContextual.pct_sgmm}% regional).` });
+    pros.push({ score: 13 + diffSgmm * 2.0, texto: `Mayor acceso a seguro médico privado SGMM (${pSgmm.toFixed(1)}% frente al ${benchContextual.pct_sgmm}% regional).` });
   } else {
-    contras.push({ score: 12 + Math.abs(diffSgmm) * 1.5, texto: `Limitada prestación de Seguro Médico Privado (SGMM) (${pSgmm.toFixed(1)}% vs. ${benchContextual.pct_sgmm}% de la media regional).` });
+    contras.push({ score: 12 + Math.abs(diffSgmm) * 1.5, texto: `Pocas empresas ofrecen seguro médico privado SGMM (${pSgmm.toFixed(1)}% vs. ${benchContextual.pct_sgmm}% regional).` });
   }
 
   const arraigoLocal = Number((100 - pDesarraigo).toFixed(1));
   if (pDesarraigo <= benchContextual.pct_desarraigo) {
-    pros.push({ score: 13, texto: `Alto arraigo regional (${arraigoLocal}% logra ejercer su profesión sin emigrar de su estado).` });
+    pros.push({ score: 13, texto: `Buen arraigo estatal: ${arraigoLocal}% consigue ejercer sin salir de su entidad.` });
   } else {
-    contras.push({ score: 14 + pDesarraigo * 2.5, texto: `Presión de migración laboral (${pDesarraigo.toFixed(1)}% tuvo que cambiar de entidad federativa para ejercer).` });
+    contras.push({ score: 14 + pDesarraigo * 2.5, texto: `Obliga a cambiar de ciudad o estado: ${pDesarraigo.toFixed(1)}% tuvo que migrar para ejercer.` });
   }
 
   const empleoUnico = Number((100 - pPluriempleo).toFixed(1));
   if (pPluriempleo <= benchContextual.pct_pluriempleo) {
     pros.push({ score: 12, texto: `${empleoUnico}% de quienes ejercen vive de un solo trabajo, sin necesidad de buscar un segundo ingreso.` });
   } else {
-    contras.push({ score: 14 + (pPluriempleo - benchContextual.pct_pluriempleo) * 3.0, texto: `Mayor necesidad de pluriempleo (${pPluriempleo.toFixed(1)}% requiere dos o más trabajos simultáneos).` });
+    contras.push({ score: 14 + (pPluriempleo - benchContextual.pct_pluriempleo) * 3.0, texto: `Más personas combinan dos empleos (${pPluriempleo.toFixed(1)}% tiene segundo trabajo para completar ingreso).` });
   }
 
   if (pHomeOffice >= benchContextual.pct_home_office && pHomeOffice >= 3.0) {
-    pros.push({ score: 12 + pHomeOffice, texto: `Mayor flexibilidad de ubicación (${pHomeOffice.toFixed(1)}% trabajando desde casa en ENOE vs. ${benchContextual.pct_home_office}% regional).` });
+    pros.push({ score: 12 + pHomeOffice, texto: `Permite más trabajo desde casa (${pHomeOffice.toFixed(1)}% en domicilio registrado en ENOE vs. ${benchContextual.pct_home_office}% regional).` });
   } else if (benchContextual.pct_home_office >= 5.0 && pHomeOffice < benchContextual.pct_home_office) {
-    contras.push({ score: 10 + Math.max(0, 8.0 - pHomeOffice), texto: `Alta exigencia de presencialidad física (${(100 - pHomeOffice).toFixed(1)}% presencial, solo ${pHomeOffice.toFixed(1)}% desde casa en ENOE).` });
+    contras.push({ score: 10 + Math.max(0, 8.0 - pHomeOffice), texto: `Exige presencialidad constante (${(100 - pHomeOffice).toFixed(1)}% presencial; solo ${pHomeOffice.toFixed(1)}% desde casa en ENOE).` });
   }
 
   if (nivelCapEx === 1) {
-    pros.push({ score: 10, texto: 'Bajo costo de entrada en equipamiento: se cursa con equipo estándar de cómputo y bibliografía.' });
+    pros.push({ score: 10, texto: 'Bajo gasto inicial en equipo: se cursa con computadora estándar y bibliografía básica.' });
   } else {
     contras.push({
       score: nivelCapEx === 3 ? 13 : 9.5,
-      texto: `Exige inversión ${nivelCapEx === 3 ? 'alta' : 'media'} en equipamiento (${formatoMoneda(costoCapEx)} MXN adicionales durante la formación).`
+      texto: `Exige gasto ${nivelCapEx === 3 ? 'alto' : 'moderado'} en equipo y materiales (${formatoMoneda(costoCapEx)} MXN adicionales durante la carrera).`
     });
   }
 

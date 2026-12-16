@@ -8,7 +8,6 @@ import {
   type CodigoGenero,
   type CodigoTendencia,
   type RegionClave,
-  type TipoExposicionIA,
   type DimCarreraRow,
   type BenchmarkPrepaRow,
   type SatelitePrepaRow,
@@ -43,6 +42,7 @@ import {
 import {
   calcularScoreDataROIUniversal,
   formatearNombreCarreraEjecutivo,
+  type ClavePilarDataROI,
   type ResultadoScoreDataROI
 } from '@/lib/excelReportGenerator';
 import type { CarreraDirectorioItem } from '@/components/DirectorioClient';
@@ -194,42 +194,39 @@ export type LugaresRankingCarreraCell = {
 };
 
 export interface DescubridorPerfilCelda {
-  celdaValida: boolean;
-  n_encuestados_reales: number;
-  n_efectivo_kish: number;
-  volumen_muestra_nacional: number;
-  sueldo_esperado: number;
-  tendencia_salarial: string;
-  tendencia_codigo: CodigoTendencia;
-  cambio_real_pct: number;
-  tasa_desempleo: number;
-  indice_saturacion_pct: number;
-  volumen_validado: number;
-  brecha_salarial_pct: number;
-  pct_micro: number;
-  pct_pyme: number;
-  pct_corp: number;
-  pct_gobierno: number;
-  pct_home_office: number;
-  pct_nepotismo: number;
-  pct_pluriempleo: number;
-  pct_medio_tiempo: number;
-  pct_desarraigo: number;
-  pct_contrato: number;
-  pct_sindicato: number;
-  pct_aguinaldo: number;
-  pct_afore: number;
-  pct_sgmm: number;
-  pct_materno: number;
-  pct_materno_estructural: number;
-  pct_formalidad_inegi: number | null;
-  indice_privilegio: number;
-  hrs_doble_jornada_hombres: number;
-  hrs_doble_jornada_mujeres: number;
-  brecha_genero_hogar_hrs: number;
-  riesgo_ia_score: number;
-  tipo_exposicion_ia: TipoExposicionIA | null;
+  sueldo: number;
+  tend: CodigoTendencia;
+  cambio: number;
+  desemp: number;
+  sat: number;
+  vol: number;
+  brecha: number;
+  micro: number;
+  pyme: number;
+  corp: number;
+  gob: number;
+  ho: number;
+  nep: number;
+  sind: number;
+  sgmm: number;
+  mat: number;
+  priv: number;
+  ia: number;
+  oit: number;
+  form: number;
+  merito: number;
+  unico: number;
+  arr: number;
 }
+
+export interface DescubridorMediaRegionalItem {
+  sueldo_lic: number;
+  formalidad_lic: number;
+  estrato_medio: number;
+  nepotismo_medio: number;
+}
+
+export type DescubridorMediasRegionales = Record<RegionClave, Record<CodigoGenero, DescubridorMediaRegionalItem>>;
 
 export interface DescubridorCarreraItem {
   cve_carrera: string;
@@ -238,12 +235,8 @@ export interface DescubridorCarreraItem {
   semestres_default: number;
   capex_mxn: number | null;
   costo_operativo_estandar_mxn: number | null;
-  tendencia_salarial: string;
   tendencia_codigo: CodigoTendencia;
   cambio_real_pct: number;
-  volumen_nacional_activo: number;
-  volumen_nacional_2026: number;
-  cumpleFiltroNacional: boolean;
   perfiles: Record<string, Record<number, DescubridorPerfilCelda>>;
 }
 
@@ -968,6 +961,7 @@ export async function getDirectorioNacionalCacheado(): Promise<{
 export async function getDescubridorDatosCacheado(): Promise<{
   datos: DescubridorCarreraItem[];
   benchmarksPrepa: BenchmarksPrepaMap;
+  mediasRegionales: DescubridorMediasRegionales;
   metaPipeline: MetaPipelineInfo;
   ventanas: VentanasTemporales;
 }> {
@@ -1022,156 +1016,292 @@ export async function getDescubridorDatosCacheado(): Promise<{
     return [];
   };
 
-  const datosCrudos = carreras.map(c => {
-    const cve = padCve(c.cve_carrera);
-    const satNacTotal = mapaSat[`${cve}_nacional_0`];
-    const cumpleSateliteNacional = esCeldaSateliteValida(satNacTotal, 'nacional', 0);
+  interface CeldaIntermedia {
+    sueldo_esperado: number;
+    tendencia_codigo: CodigoTendencia;
+    cambio_real_pct: number;
+    tasa_desempleo: number;
+    indice_saturacion_pct: number;
+    volumen_validado: number;
+    volumen_muestra_nacional: number;
+    brecha_salarial_pct: number;
+    pct_micro: number;
+    pct_pyme: number;
+    pct_corp: number;
+    pct_gobierno: number;
+    pct_home_office: number;
+    pct_nepotismo: number;
+    pct_pluriempleo: number;
+    pct_desarraigo: number;
+    pct_contrato: number;
+    pct_sindicato: number;
+    pct_aguinaldo: number;
+    pct_afore: number;
+    pct_sgmm: number;
+    pct_materno: number;
+    pct_formalidad_inegi: number | null;
+    indice_privilegio: number;
+    riesgo_ia_score: number;
+  }
 
-    const serieNac0 = obtenerSerieCelda(cve, 'nacional', 0);
-    const serieNac1 = obtenerSerieCelda(cve, 'nacional', 1);
-    const serieNac2 = obtenerSerieCelda(cve, 'nacional', 2);
+  const intermedios = carreras
+    .map(c => {
+      const cve = padCve(c.cve_carrera);
+      const satNacTotal = mapaSat[`${cve}_nacional_0`];
+      const cumpleSateliteNacional = esCeldaSateliteValida(satNacTotal, 'nacional', 0);
 
-    const cohorteValida =
-      auditarCohorteNacional(serieNac0, minAniosCohorte) ||
-      auditarCohorteNacional(serieNac1, minAniosCohorte) ||
-      auditarCohorteNacional(serieNac2, minAniosCohorte);
+      const serieNac0 = obtenerSerieCelda(cve, 'nacional', 0);
+      const serieNac1 = obtenerSerieCelda(cve, 'nacional', 1);
+      const serieNac2 = obtenerSerieCelda(cve, 'nacional', 2);
 
-    const tendenciaNac = clasificarTendenciaRealDinamica(serieNac0, ventanas);
+      const cohorteValida =
+        auditarCohorteNacional(serieNac0, minAniosCohorte) ||
+        auditarCohorteNacional(serieNac1, minAniosCohorte) ||
+        auditarCohorteNacional(serieNac2, minAniosCohorte);
 
-    const filasNacEmp = serieNac0.filter(r => ventanas.aniosEmpleo.includes(Number(r.anio)));
-    const loteVolNac = filasNacEmp.length > 0 ? filasNacEmp : serieNac0;
-    const volumenConsolidadoNac = loteVolNac.length > 0
-      ? Math.round(loteVolNac.reduce((s, curr) => s + numSeguro(curr.poblacion_activa_total, 0), 0) / loteVolNac.length)
-      : 0;
+      const tendenciaNac = clasificarTendenciaRealDinamica(serieNac0, ventanas);
 
-    const sueldoNacTotal = calcularSueldoConsolidadoCelda(serieNac0, ventanas);
-    const sueldoNacH = calcularSueldoConsolidadoCelda(serieNac1, ventanas, sueldoNacTotal);
-    const sueldoNacM = calcularSueldoConsolidadoCelda(serieNac2, ventanas, sueldoNacTotal);
+      const filasNacEmp = serieNac0.filter(r => ventanas.aniosEmpleo.includes(Number(r.anio)));
+      const loteVolNac = filasNacEmp.length > 0 ? filasNacEmp : serieNac0;
+      const volumenConsolidadoNac = loteVolNac.length > 0
+        ? Math.round(loteVolNac.reduce((s, curr) => s + numSeguro(curr.poblacion_activa_total, 0), 0) / loteVolNac.length)
+        : 0;
 
-    const brechaSalarialNacPct =
-      sueldoNacH > 0 && sueldoNacM > 0
-        ? Math.min(38, Math.abs(((sueldoNacH - sueldoNacM) / Math.max(sueldoNacH, sueldoNacM)) * 100))
-        : 10.0;
+      const sueldoNacTotal = calcularSueldoConsolidadoCelda(serieNac0, ventanas);
+      const sueldoNacH = calcularSueldoConsolidadoCelda(serieNac1, ventanas, sueldoNacTotal);
+      const sueldoNacM = calcularSueldoConsolidadoCelda(serieNac2, ventanas, sueldoNacTotal);
 
+      const brechaSalarialNacPct =
+        sueldoNacH > 0 && sueldoNacM > 0
+          ? Math.min(38, Math.abs(((sueldoNacH - sueldoNacM) / Math.max(sueldoNacH, sueldoNacM)) * 100))
+          : 10.0;
+
+      const celdas: Record<string, Record<number, CeldaIntermedia>> = {};
+
+      REGIONES_ORDEN.forEach(reg => {
+        celdas[reg] = {};
+
+        const serieRegH = obtenerSerieCelda(cve, reg, 1).filter(r => ventanas.aniosEmpleo.includes(Number(r.anio)));
+        const serieRegM = obtenerSerieCelda(cve, reg, 2).filter(r => ventanas.aniosEmpleo.includes(Number(r.anio)));
+
+        const pobRegH = serieRegH.length > 0
+          ? serieRegH.reduce((s, curr) => s + numSeguro(curr.poblacion_activa_total, 0), 0) / serieRegH.length
+          : 0;
+        const pobRegM = serieRegM.length > 0
+          ? serieRegM.reduce((s, curr) => s + numSeguro(curr.poblacion_activa_total, 0), 0) / serieRegM.length
+          : 0;
+
+        const sueldoRegH = calcularSueldoPonderado(serieRegH);
+        const sueldoRegM = calcularSueldoPonderado(serieRegM);
+
+        const brechaSalarialPct =
+          pobRegH >= 1500 && pobRegM >= 1500 && sueldoRegH > 0 && sueldoRegM > 0
+            ? Math.min(38, Math.abs(((sueldoRegH - sueldoRegM) / Math.max(sueldoRegH, sueldoRegM)) * 100))
+            : brechaSalarialNacPct;
+
+        const satEstructural: Partial<SateliteCulturaRow> = mapaSat[`${cve}_${reg}_0`] || satNacTotal || {};
+
+        ([0, 1, 2] as CodigoGenero[]).forEach(sx => {
+          const satExacto = mapaSat[`${cve}_${reg}_${sx}`];
+          const satEsSolido = esCeldaSateliteValida(satExacto, reg, sx);
+          if (!satEsSolido) return;
+
+          const serieCelda = obtenerSerieCelda(cve, reg, sx);
+          const tendenciaCelda = serieCelda.length >= 4 ? clasificarTendenciaRealDinamica(serieCelda, ventanas) : tendenciaNac;
+
+          const filasVentanaEmp = serieCelda.filter(r => ventanas.aniosEmpleo.includes(Number(r.anio)));
+          const loteEmpleo = filasVentanaEmp.length > 0 ? filasVentanaEmp : serieCelda;
+
+          const refNacSx = sx === 1 ? sueldoNacH || sueldoNacTotal : sx === 2 ? sueldoNacM || sueldoNacTotal : sueldoNacTotal;
+          const sueldoConsolidado = calcularSueldoConsolidadoCelda(serieCelda, ventanas, refNacSx);
+
+          const pobActivaConsolidada = loteEmpleo.length > 0
+            ? Math.round(loteEmpleo.reduce((acc, r) => acc + numSeguro(r.poblacion_activa_total, 0), 0) / loteEmpleo.length)
+            : 0;
+
+          if (sueldoConsolidado <= 0 || pobActivaConsolidada < 100) return;
+
+          const sumaPea = loteEmpleo.reduce((acc, r) => acc + numSeguro(r.poblacion_activa_total, 0), 0);
+          const sumaDes = loteEmpleo.reduce((acc, r) => acc + numSeguro(r.desempleados_reales, 0), 0);
+          const tasaDesempleo = sumaPea > 0 ? Math.max(0, (sumaDes / sumaPea) * 100) : 3.2;
+
+          const filaReciente = serieCelda.find(r => Number(r.anio) === ventanas.anioMax) || serieCelda[serieCelda.length - 1];
+          const saturacion = numSeguro(filaReciente?.indice_saturacion_pct, 92);
+
+          const satUsar: Partial<SateliteCulturaRow> = satExacto || {};
+
+          celdas[reg][sx] = {
+            sueldo_esperado: sueldoConsolidado,
+            tendencia_codigo: tendenciaCelda.codigo,
+            cambio_real_pct: tendenciaCelda.cambioRealPct,
+            tasa_desempleo: Number(tasaDesempleo.toFixed(1)),
+            indice_saturacion_pct: Number(saturacion.toFixed(0)),
+            volumen_validado: reg === 'nacional' ? volumenConsolidadoNac : pobActivaConsolidada,
+            volumen_muestra_nacional: numSeguro(satUsar.volumen_muestra_nacional, 0),
+            brecha_salarial_pct: Number(brechaSalarialPct.toFixed(1)),
+            pct_micro: numSeguro(satUsar.pct_micro, 0),
+            pct_pyme: numSeguro(satUsar.pct_pyme, 0),
+            pct_corp: numSeguro(satUsar.pct_corp, 0),
+            pct_gobierno: numSeguro(satUsar.pct_gobierno, 0),
+            pct_home_office: numSeguro(satUsar.pct_home_office, 0),
+            pct_nepotismo: numSeguro(satUsar.pct_nepotismo, 37),
+            pct_pluriempleo: numSeguro(satUsar.pct_pluriempleo, 5.6),
+            pct_desarraigo: numSeguro(satUsar.pct_desarraigo, 2.7),
+            pct_contrato: numSeguro(satUsar.pct_contrato, 65),
+            pct_sindicato: numSeguro(satUsar.pct_sindicato, 15),
+            pct_aguinaldo: numSeguro(satUsar.pct_aguinaldo, 63),
+            pct_afore: numSeguro(satUsar.pct_afore, 55),
+            pct_sgmm: numSeguro(satUsar.pct_sgmm, 8),
+            pct_materno: numSeguro(satUsar.pct_materno ?? satEstructural.pct_materno, 23),
+            pct_formalidad_inegi:
+              satUsar.pct_formalidad_inegi != null && Number.isFinite(Number(satUsar.pct_formalidad_inegi))
+                ? Number(Number(satUsar.pct_formalidad_inegi).toFixed(1))
+                : null,
+            indice_privilegio: numSeguro(satUsar.indice_privilegio, 2.80),
+            riesgo_ia_score: numSeguro(satUsar.riesgo_ia_score, 40)
+          };
+        });
+      });
+
+      const sueldoNac = celdas.nacional?.[0]?.sueldo_esperado || 0;
+      if (!cumpleSateliteNacional || !cohorteValida || sueldoNac <= 0) return null;
+
+      return {
+        cve_carrera: cve,
+        nombre_carrera: c.nombre_ejecutivo || formatearNombreCarreraEjecutivo(cve, c.nombre_carrera),
+        nombre_oficial_inegi: c.nombre_carrera,
+        semestres_default: obtenerSemestresDefault(cve, c.semestres_default),
+        capex_mxn: c.capex_mxn ?? null,
+        costo_operativo_estandar_mxn: mapaCostoOperativoEstandar.get(cve) ?? null,
+        tendencia_codigo: tendenciaNac.codigo,
+        cambio_real_pct: tendenciaNac.cambioRealPct,
+        celdas
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  const mediasRegionales = {} as DescubridorMediasRegionales;
+  REGIONES_ORDEN.forEach(reg => {
+    mediasRegionales[reg] = { 0: { sueldo_lic: 15500, formalidad_lic: 62.0, estrato_medio: 2.8, nepotismo_medio: 37.2 }, 1: { sueldo_lic: 15500, formalidad_lic: 62.0, estrato_medio: 2.8, nepotismo_medio: 37.2 }, 2: { sueldo_lic: 15500, formalidad_lic: 62.0, estrato_medio: 2.8, nepotismo_medio: 37.2 } };
+    ([0, 1, 2] as CodigoGenero[]).forEach(sx => {
+      const celdasValidas = intermedios
+        .map(d => d.celdas[reg]?.[sx])
+        .filter((p): p is CeldaIntermedia => Boolean(p && p.sueldo_esperado > 0));
+
+      if (celdasValidas.length === 0) return;
+      const sumaPesoSueldo = celdasValidas.reduce((acc, p) => acc + Math.max(1, Number(p.volumen_validado || 1)), 0);
+      const sumaPesoSat = celdasValidas.reduce(
+        (acc, p) => acc + Math.max(1, Number(p.volumen_muestra_nacional || p.volumen_validado || 1)),
+        0
+      );
+
+      const sueldo_lic = Math.round(
+        celdasValidas.reduce((acc, p) => acc + Number(p.sueldo_esperado) * Math.max(1, Number(p.volumen_validado || 1)), 0) /
+          sumaPesoSueldo
+      );
+      const formalidad_lic = Number(
+        (
+          celdasValidas.reduce((acc, p) => {
+            const fComp = Number(p.pct_contrato || 60) * 0.45 + Number(p.pct_aguinaldo || 60) * 0.30 + Number(p.pct_afore || 50) * 0.25;
+            const f =
+              p.pct_formalidad_inegi != null && Number.isFinite(Number(p.pct_formalidad_inegi))
+                ? Number(p.pct_formalidad_inegi)
+                : fComp;
+            return acc + f * Math.max(1, Number(p.volumen_muestra_nacional || p.volumen_validado || 1));
+          }, 0) / sumaPesoSat
+        ).toFixed(1)
+      );
+      const estrato_medio = Number(
+        (
+          celdasValidas.reduce(
+            (acc, p) => acc + Number(p.indice_privilegio || 2.8) * Math.max(1, Number(p.volumen_muestra_nacional || p.volumen_validado || 1)),
+            0
+          ) / sumaPesoSat
+        ).toFixed(2)
+      );
+      const nepotismo_medio = Number(
+        (
+          celdasValidas.reduce(
+            (acc, p) => acc + Number(p.pct_nepotismo || 37) * Math.max(1, Number(p.volumen_muestra_nacional || p.volumen_validado || 1)),
+            0
+          ) / sumaPesoSat
+        ).toFixed(1)
+      );
+
+      mediasRegionales[reg][sx] = {
+        sueldo_lic,
+        formalidad_lic,
+        estrato_medio,
+        nepotismo_medio
+      };
+    });
+  });
+
+  const datosDepurados: DescubridorCarreraItem[] = intermedios.map(item => {
     const perfiles: Record<string, Record<number, DescubridorPerfilCelda>> = {};
-
     REGIONES_ORDEN.forEach(reg => {
       perfiles[reg] = {};
-
-      const serieRegH = obtenerSerieCelda(cve, reg, 1).filter(r => ventanas.aniosEmpleo.includes(Number(r.anio)));
-      const serieRegM = obtenerSerieCelda(cve, reg, 2).filter(r => ventanas.aniosEmpleo.includes(Number(r.anio)));
-
-      const pobRegH = serieRegH.length > 0
-        ? serieRegH.reduce((s, curr) => s + numSeguro(curr.poblacion_activa_total, 0), 0) / serieRegH.length
-        : 0;
-      const pobRegM = serieRegM.length > 0
-        ? serieRegM.reduce((s, curr) => s + numSeguro(curr.poblacion_activa_total, 0), 0) / serieRegM.length
-        : 0;
-
-      const sueldoRegH = calcularSueldoPonderado(serieRegH);
-      const sueldoRegM = calcularSueldoPonderado(serieRegM);
-
-      const brechaSalarialPct =
-        pobRegH >= 1500 && pobRegM >= 1500 && sueldoRegH > 0 && sueldoRegM > 0
-          ? Math.min(38, Math.abs(((sueldoRegH - sueldoRegM) / Math.max(sueldoRegH, sueldoRegM)) * 100))
-          : brechaSalarialNacPct;
-
-      const satEstructural: Partial<SateliteCulturaRow> = mapaSat[`${cve}_${reg}_0`] || satNacTotal || {};
+      const prepaReg = benchmarksPrepa?.[reg];
+      const sueldoPrepaMap = prepaReg?.sueldo_prepa || PREPA_FALLBACK_EMERGENCIA.sueldo_prepa;
 
       ([0, 1, 2] as CodigoGenero[]).forEach(sx => {
-        const satExacto = mapaSat[`${cve}_${reg}_${sx}`];
-        const satEsSolido = esCeldaSateliteValida(satExacto, reg, sx);
-
-        const serieCelda = obtenerSerieCelda(cve, reg, sx);
-        const tendenciaCelda = serieCelda.length >= 4 ? clasificarTendenciaRealDinamica(serieCelda, ventanas) : tendenciaNac;
-
-        const filasVentanaEmp = serieCelda.filter(r => ventanas.aniosEmpleo.includes(Number(r.anio)));
-        const loteEmpleo = filasVentanaEmp.length > 0 ? filasVentanaEmp : serieCelda;
-
-        const refNacSx = sx === 1 ? sueldoNacH || sueldoNacTotal : sx === 2 ? sueldoNacM || sueldoNacTotal : sueldoNacTotal;
-        const sueldoConsolidado = calcularSueldoConsolidadoCelda(serieCelda, ventanas, refNacSx);
-
-        const pobActivaConsolidada = loteEmpleo.length > 0
-          ? Math.round(loteEmpleo.reduce((acc, r) => acc + numSeguro(r.poblacion_activa_total, 0), 0) / loteEmpleo.length)
-          : 0;
-        const sumaPea = loteEmpleo.reduce((acc, r) => acc + numSeguro(r.poblacion_activa_total, 0), 0);
-        const sumaDes = loteEmpleo.reduce((acc, r) => acc + numSeguro(r.desempleados_reales, 0), 0);
-        const tasaDesempleo = sumaPea > 0 ? Math.max(0, (sumaDes / sumaPea) * 100) : 3.2;
-
-        const filaReciente = serieCelda.find(r => Number(r.anio) === ventanas.anioMax) || serieCelda[serieCelda.length - 1];
-        const saturacion = numSeguro(filaReciente?.indice_saturacion_pct, 92);
-
-        const celdaValida = satEsSolido && sueldoConsolidado > 0 && pobActivaConsolidada >= 100;
-        const satUsar: Partial<SateliteCulturaRow> = satExacto || {};
+        const c = item.celdas[reg]?.[sx];
+        if (!c) return;
+        const sueldoPrepaBase = sueldoPrepaMap[sx] || sueldoPrepaMap[0];
+        const mediaReg = mediasRegionales[reg][sx];
+        const ind = calcularIndicadoresSatelite({
+          sat: c,
+          sueldoMensual: c.sueldo_esperado,
+          sueldoPrepa: sueldoPrepaBase,
+          mediaEstratoContexto: mediaReg.estrato_medio,
+          mediaNepotismoContexto: mediaReg.nepotismo_medio
+        });
 
         perfiles[reg][sx] = {
-          celdaValida,
-          n_encuestados_reales: numSeguro(satUsar.n_encuestados_reales, 0),
-          n_efectivo_kish: numSeguro(satUsar.n_efectivo_kish, 0),
-          volumen_muestra_nacional: numSeguro(satUsar.volumen_muestra_nacional, 0),
-          sueldo_esperado: sueldoConsolidado,
-          tendencia_salarial: tendenciaCelda.etiqueta,
-          tendencia_codigo: tendenciaCelda.codigo,
-          cambio_real_pct: tendenciaCelda.cambioRealPct,
-          tasa_desempleo: Number(tasaDesempleo.toFixed(1)),
-          indice_saturacion_pct: Number(saturacion.toFixed(0)),
-          volumen_validado: reg === 'nacional' ? volumenConsolidadoNac : pobActivaConsolidada,
-          brecha_salarial_pct: Number(brechaSalarialPct.toFixed(1)),
-          pct_micro: numSeguro(satUsar.pct_micro, 0),
-          pct_pyme: numSeguro(satUsar.pct_pyme, 0),
-          pct_corp: numSeguro(satUsar.pct_corp, 0),
-          pct_gobierno: numSeguro(satUsar.pct_gobierno, 0),
-          pct_home_office: numSeguro(satUsar.pct_home_office, 0),
-          pct_nepotismo: numSeguro(satUsar.pct_nepotismo, 37),
-          pct_pluriempleo: numSeguro(satUsar.pct_pluriempleo, 5.6),
-          pct_medio_tiempo: numSeguro(satUsar.pct_medio_tiempo, 14),
-          pct_desarraigo: numSeguro(satUsar.pct_desarraigo, 2.7),
-          pct_contrato: numSeguro(satUsar.pct_contrato, 65),
-          pct_sindicato: numSeguro(satUsar.pct_sindicato, 15),
-          pct_aguinaldo: numSeguro(satUsar.pct_aguinaldo, 63),
-          pct_afore: numSeguro(satUsar.pct_afore, 55),
-          pct_sgmm: numSeguro(satUsar.pct_sgmm, 8),
-          pct_materno: numSeguro(satUsar.pct_materno ?? satEstructural.pct_materno, 23),
-          pct_materno_estructural: numSeguro(satEstructural.pct_materno, 23),
-          pct_formalidad_inegi:
-            satUsar.pct_formalidad_inegi != null && Number.isFinite(Number(satUsar.pct_formalidad_inegi))
-              ? Number(Number(satUsar.pct_formalidad_inegi).toFixed(1))
-              : null,
-          indice_privilegio: numSeguro(satUsar.indice_privilegio, 2.80),
-          hrs_doble_jornada_hombres: numSeguro(satUsar.hrs_doble_jornada_hombres, 9.6),
-          hrs_doble_jornada_mujeres: numSeguro(satUsar.hrs_doble_jornada_mujeres, 21.1),
-          brecha_genero_hogar_hrs: numSeguro(satUsar.brecha_genero_hogar_hrs, 11.5),
-          riesgo_ia_score: numSeguro(satUsar.riesgo_ia_score, 40),
-          tipo_exposicion_ia: satUsar.tipo_exposicion_ia ?? null
+          sueldo: c.sueldo_esperado,
+          tend: c.tendencia_codigo,
+          cambio: c.cambio_real_pct,
+          desemp: c.tasa_desempleo,
+          sat: c.indice_saturacion_pct,
+          vol: c.volumen_validado,
+          brecha: c.brecha_salarial_pct,
+          micro: c.pct_micro,
+          pyme: c.pct_pyme,
+          corp: c.pct_corp,
+          gob: c.pct_gobierno,
+          ho: c.pct_home_office,
+          nep: c.pct_nepotismo,
+          sind: c.pct_sindicato,
+          sgmm: c.pct_sgmm,
+          mat: c.pct_materno,
+          priv: c.indice_privilegio,
+          ia: c.riesgo_ia_score,
+          oit: ind.calidadOitPct,
+          form: ind.formalidadTotalPct,
+          merito: ind.meritocraciaPct,
+          unico: ind.pctEmpleoUnico,
+          arr: ind.pctArraigoLocal
         };
       });
     });
 
     return {
-      cve_carrera: cve,
-      nombre_carrera: c.nombre_ejecutivo || formatearNombreCarreraEjecutivo(cve, c.nombre_carrera),
-      nombre_oficial_inegi: c.nombre_carrera,
-      semestres_default: obtenerSemestresDefault(cve, c.semestres_default),
-      capex_mxn: c.capex_mxn ?? null,
-      costo_operativo_estandar_mxn: mapaCostoOperativoEstandar.get(cve) ?? null,
-      tendencia_salarial: tendenciaNac.etiqueta,
-      tendencia_codigo: tendenciaNac.codigo,
-      cambio_real_pct: tendenciaNac.cambioRealPct,
-      volumen_nacional_activo: volumenConsolidadoNac,
-      volumen_nacional_2026: volumenConsolidadoNac,
-      cumpleFiltroNacional: cumpleSateliteNacional && cohorteValida,
+      cve_carrera: item.cve_carrera,
+      nombre_carrera: item.nombre_carrera,
+      nombre_oficial_inegi: item.nombre_oficial_inegi,
+      semestres_default: item.semestres_default,
+      capex_mxn: item.capex_mxn,
+      costo_operativo_estandar_mxn: item.costo_operativo_estandar_mxn,
+      tendencia_codigo: item.tendencia_codigo,
+      cambio_real_pct: item.cambio_real_pct,
       perfiles
     };
-  });
-
-  const datosDepurados = datosCrudos.filter(carrera => {
-    const sueldoNac = carrera.perfiles?.nacional?.[0]?.sueldo_esperado || 0;
-    return carrera.cumpleFiltroNacional && sueldoNac > 0;
   });
 
   return {
     datos: datosDepurados,
     benchmarksPrepa,
+    mediasRegionales,
     metaPipeline,
     ventanas
   };
@@ -1870,5 +2000,67 @@ export async function getLaboratorioDatasetCacheado(
       all: calcularCensoGenero(false),
       stem: calcularCensoGenero(true)
     }
+  };
+}
+
+export interface VersusCarreraInicialData {
+  satelites: SateliteCulturaRow[];
+  series: PrediccionRoiRow[];
+  perfilEdadAnuies: PerfilEdadAnuiesRow[];
+  costoOcultoResumen: {
+    indice_carga_oculta: number;
+    categoria_carga: string;
+    total_estandar_min_mxn: number;
+    total_estandar_max_mxn: number;
+    total_supervivencia_min_mxn: number;
+    total_supervivencia_max_mxn: number;
+    tipo_exposicion_ia: string;
+  } | null;
+}
+
+export async function getVersusDatosIniciales(listaCves: string[]): Promise<{
+  carreras: Record<string, VersusCarreraInicialData>;
+  pilaresMediosPorRegSexo: Record<number, Record<string, Record<ClavePilarDataROI, number>>>;
+}> {
+  const cvesValidas = Array.from(
+    new Set(
+      listaCves
+        .map(s => padCve(s))
+        .filter(c => /^\d{6}$/.test(c) && c !== '000000' && c !== '999999')
+    )
+  ).slice(0, 3);
+
+  const [todosSatelites, todasSeries, todosPerfilEdad, todosCostosOcultos, pilaresMediosPorRegSexo] = await Promise.all([
+    getSatelitesTodosCacheado(),
+    getPrediccionesRealesTodasCacheado(),
+    getPerfilEdadAnuiesTodosCacheado(),
+    getCostosOcultosTodosCacheado(),
+    getPilaresMediosPorRegSexoCacheado()
+  ]);
+
+  const carreras: Record<string, VersusCarreraInicialData> = {};
+  cvesValidas.forEach(cvePad => {
+    const co = todosCostosOcultos.find(c => c.cve_carrera === cvePad) || null;
+    carreras[cvePad] = {
+      satelites: todosSatelites.filter(r => r.cve_carrera === cvePad),
+      series: todasSeries.filter(r => r.cve_carrera === cvePad),
+      perfilEdadAnuies: todosPerfilEdad.filter(r => r.cve_carrera === cvePad),
+      costoOcultoResumen: co
+        ? {
+            indice_carga_oculta: co.indice_carga_oculta,
+            categoria_carga: co.categoria_carga,
+            total_estandar_min_mxn: co.total_estandar_min_mxn,
+            total_estandar_max_mxn: co.total_estandar_max_mxn,
+            total_supervivencia_min_mxn: co.total_supervivencia_min_mxn,
+            total_supervivencia_max_mxn: co.total_supervivencia_max_mxn,
+            tipo_exposicion_ia: co.tipo_exposicion_ia
+          }
+        : null
+    };
+  });
+
+  return {
+    carreras,
+    pilaresMediosPorRegSexo
   };
 }

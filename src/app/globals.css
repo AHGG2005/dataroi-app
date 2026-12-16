@@ -1,9 +1,25 @@
 @import "tailwindcss";
 
+.cv-card-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @media print {
   @page {
     size: A4 landscape;
-    margin: 10mm;
+    margin: 8mm;
   }
 
   html,
@@ -13,9 +29,15 @@
     color: #0f172a !important;
     overflow: visible !important;
     min-height: auto !important;
-    padding-bottom: 0 !important;
+    padding: 0 !important;
+    font-size: 11px !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  .cv-card-auto {
+    content-visibility: visible !important;
+    contain-intrinsic-size: auto !important;
   }
 
   .no-print {
@@ -33,5 +55,12 @@
   .print-avoid-break {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
+    padding: 12px !important;
+    margin-bottom: 8px !important;
+  }
+
+  .print-avoid-break > div:last-child {
+    break-before: avoid !important;
+    page-break-before: avoid !important;
   }
 }

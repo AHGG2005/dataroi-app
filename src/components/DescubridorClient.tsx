@@ -1,11 +1,9 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  descargarLibroExcelXLSX,
-  descargarCSVEstilizado,
   calcularScoreDataROIUniversal,
   obtenerSemaforoScoreDataROI,
   leerEstadoDescubridorGlobal,
@@ -31,10 +29,13 @@ import {
   obtenerSemestresDefault,
   calcularAniosRetornoDinamico,
   calcularPercentil,
-  calcularIndicadoresSatelite,
+  etiquetaTendenciaDesdeCodigo,
   numSeguro
 } from '@/lib/dataroiEngine';
-import type { DescubridorCarreraItem } from '@/lib/dataroiServerData';
+import type {
+  DescubridorCarreraItem,
+  DescubridorMediasRegionales
+} from '@/lib/dataroiServerData';
 import MicroAyuda from '@/components/MicroAyuda';
 import {
   Home, ShieldAlert, Scale, ChevronRight, ChevronLeft, Trophy,
@@ -43,8 +44,8 @@ import {
   TrendingUp, TrendingDown, Minus, Activity,
   ArrowUpDown, ChevronDown, ChevronUp, AlertTriangle,
   MapPin, Users, Landmark, RotateCcw, Info, Anchor,
-  SlidersHorizontal, Wand2, X, Check,
-  Share2, Download, FileSpreadsheet, Target, Lock, Search
+  SlidersHorizontal, Wand2, Check,
+  Share2, Download, FileSpreadsheet, Target, Search
 } from 'lucide-react';
 
 type ModoEvaluacionRanking = 'calificacion' | 'afinidad';
@@ -193,26 +194,87 @@ function obtenerEstiloJerarquiaPrioridad(orden?: number) {
 }
 
 const PREFERENCIAS = [
-  { id: 'empleabilidad', label: 'Alta Empleabilidad', corto: 'Empleabilidad', icon: <Briefcase className="w-4 h-4" />, desc: 'Bajo desempleo abierto y baja saturación de egresados ANUIES.' },
-  { id: 'formalidad', label: 'Empleo Estable y Prestaciones', corto: 'Empleo Estable', icon: <ShieldCheck className="w-4 h-4" />, desc: 'Contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
-  { id: 'corporativo', label: 'Mundo Corporativo', corto: 'Corporativo', icon: <Building className="w-4 h-4" />, desc: 'Alta inserción en grandes empresas y corporativos transnacionales.' },
+  { id: 'empleabilidad', label: 'Alta empleabilidad', corto: 'Empleabilidad', icon: <Briefcase className="w-4 h-4" />, desc: 'Bajo desempleo abierto y baja saturación de egresados ANUIES.' },
+  { id: 'formalidad', label: 'Empleo estable y prestaciones', corto: 'Empleo estable', icon: <ShieldCheck className="w-4 h-4" />, desc: 'Contrato escrito y fondo de retiro AFORE sin pluriempleo.' },
+  { id: 'corporativo', label: 'Empresas y corporativos', corto: 'Corporativo', icon: <Building className="w-4 h-4" />, desc: 'Alta inserción en grandes empresas y corporativos.' },
   { id: 'emprendimiento', label: 'Independencia y PYME', corto: 'Independiente', icon: <Compass className="w-4 h-4" />, desc: 'Ideal para consultorio propio, despacho, agencia o autoempleo.' },
   { id: 'remoto', label: 'Trabajo desde casa', corto: 'Desde casa', icon: <Home className="w-4 h-4" />, desc: 'Observado en domicilio en la ENOE. No incluye esquemas híbridos corporativos.' },
-  { id: 'movilidad', label: 'Movilidad Social', corto: 'Meritocracia', icon: <Scale className="w-4 h-4" />, desc: 'Contratación sin nepotismo, apertura socioeconómica y salto salarial.' },
-  { id: 'equidad', label: 'Equidad Laboral', corto: 'Equidad', icon: <CheckCircle2 className="w-4 h-4" />, desc: 'Paridad salarial de género y cobertura de licencia parental.' },
-  { id: 'ia', label: 'Blindaje ante IA', corto: 'Blindaje IA y Tendencia', icon: <ShieldAlert className="w-4 h-4" />, desc: 'Baja exposición al reemplazo por Inteligencia Artificial.' },
-  { id: 'balance', label: 'Estabilidad y Arraigo', corto: 'Estabilidad', icon: <Anchor className="w-4 h-4" />, desc: 'Ejercer en tu estado sin migrar y vivir de un solo empleo estable.' },
-  { id: 'publico', label: 'Sector Público y Gremial', corto: 'Sector Público', icon: <Landmark className="w-4 h-4" />, desc: 'Plazas en gobierno, educación/salud pública y respaldo sindical.' }
+  { id: 'movilidad', label: 'Movilidad social', corto: 'Meritocracia', icon: <Scale className="w-4 h-4" />, desc: 'Contratación sin nepotismo, apertura socioeconómica y salto salarial.' },
+  { id: 'equidad', label: 'Equidad laboral', corto: 'Equidad', icon: <CheckCircle2 className="w-4 h-4" />, desc: 'Paridad salarial por sexo y cobertura de licencia parental.' },
+  { id: 'ia', label: 'Protección frente a IA', corto: 'Protección IA y tendencia', icon: <ShieldAlert className="w-4 h-4" />, desc: 'Baja exposición a automatización por Inteligencia Artificial.' },
+  { id: 'balance', label: 'Estabilidad y arraigo', corto: 'Estabilidad', icon: <Anchor className="w-4 h-4" />, desc: 'Ejercer en tu estado sin migrar y vivir de un solo empleo estable.' },
+  { id: 'publico', label: 'Sector público y gremial', corto: 'Sector público', icon: <Landmark className="w-4 h-4" />, desc: 'Plazas en gobierno, educación/salud pública y respaldo sindical.' }
 ];
 
 const PILARES_CALIFICACION_UNIVERSAL = [
-  { id: 'pilar_retorno', label: 'Retorno Salarial (25%)', corto: 'Retorno Salarial' },
-  { id: 'pilar_empleo', label: 'Empleabilidad Real (20%)', corto: 'Empleabilidad' },
-  { id: 'pilar_calidad', label: 'Empleo Estable y Prestaciones (20%)', corto: 'Empleo Estable' },
-  { id: 'pilar_merito', label: 'Apertura y Mérito (15%)', corto: 'Meritocracia' },
-  { id: 'pilar_futuro', label: 'Blindaje IA y Tendencia (10%)', corto: 'Blindaje IA y Tendencia' },
-  { id: 'pilar_estabilidad', label: 'Estabilidad de Vida (10%)', corto: 'Estabilidad' }
+  { id: 'pilar_retorno', label: 'Retorno salarial (25%)', corto: 'Retorno salarial' },
+  { id: 'pilar_empleo', label: 'Empleabilidad real (20%)', corto: 'Empleabilidad' },
+  { id: 'pilar_calidad', label: 'Empleo estable y prestaciones (20%)', corto: 'Empleo estable' },
+  { id: 'pilar_merito', label: 'Apertura y mérito (15%)', corto: 'Meritocracia' },
+  { id: 'pilar_futuro', label: 'Protección IA y tendencia (10%)', corto: 'Protección IA y tendencia' },
+  { id: 'pilar_estabilidad', label: 'Estabilidad de vida (10%)', corto: 'Estabilidad' }
 ] as const;
+
+const STORAGE_KEY_WIZARD_VISTO_DESC = 'dataroi_wizard_visto_v1';
+
+interface BootstrapSnapshotDesc {
+  ready: boolean;
+  search: string;
+  sessionRaw: string;
+  wizardVisto: string;
+}
+
+const SERVER_BOOTSTRAP_DESC: BootstrapSnapshotDesc = {
+  ready: false,
+  search: '',
+  sessionRaw: '',
+  wizardVisto: ''
+};
+
+let cacheBootKey = '';
+let cacheBootObj: BootstrapSnapshotDesc | null = null;
+
+function subscribeBootstrapNoop() {
+  return () => {};
+}
+
+function getSnapshotBootstrapDesc(): BootstrapSnapshotDesc {
+  if (typeof window === 'undefined') return SERVER_BOOTSTRAP_DESC;
+  const search = window.location.search || '';
+  let sessionRaw = '';
+  let wizardVisto = '';
+  try {
+    sessionRaw = window.sessionStorage.getItem(STORAGE_KEY_DESCUBRIDOR) || '';
+  } catch {
+    sessionRaw = '';
+  }
+  try {
+    wizardVisto = window.localStorage.getItem(STORAGE_KEY_WIZARD_VISTO_DESC) || '';
+  } catch {
+    wizardVisto = '';
+  }
+  const key = `${search}||${sessionRaw}||${wizardVisto}`;
+  if (cacheBootKey === key && cacheBootObj) {
+    return cacheBootObj;
+  }
+  cacheBootKey = key;
+  cacheBootObj = { ready: true, search, sessionRaw, wizardVisto };
+  return cacheBootObj;
+}
+
+function getServerSnapshotBootstrapDesc(): BootstrapSnapshotDesc {
+  return SERVER_BOOTSTRAP_DESC;
+}
+
+interface DescubridorUiOverrides {
+  regionActiva?: RegionClave;
+  generoActivo?: CodigoGenero;
+  modoEvaluacion?: ModoEvaluacionRanking;
+  activos?: string[];
+  sueldoMinimo?: number;
+  modoVistaFiltros?: ModoVistaFiltros;
+  carrerasCompararCves?: string[];
+}
 
 const IDS_PREFERENCIAS_VALIDAS = new Set(PREFERENCIAS.map(p => p.id));
 
@@ -261,7 +323,7 @@ function AnilloScoreDataROIGrande({
             strokeLinecap="round"
             strokeDasharray={circ}
             strokeDashoffset={offset}
-            className="transition-all duration-700 ease-out"
+            className="transition-[stroke-dashoffset] duration-700 ease-out"
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
@@ -375,7 +437,7 @@ function MapaMexicoMacroRegiones({
               role="button"
               aria-label={`Seleccionar región ${info.nombre} (${info.estados})`}
               aria-pressed={regionActiva === idReg}
-              className="cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:stroke-[#1D4ED8] focus-visible:stroke-[3.5]"
+              className="cursor-pointer transition-colors duration-200 focus-visible:outline-none focus-visible:stroke-[#1D4ED8] focus-visible:stroke-[3.5]"
               onClick={() => onSelectRegion(idReg)}
               onMouseEnter={() => onHoverRegion(idReg)}
               onFocus={() => onHoverRegion(idReg)}
@@ -444,30 +506,28 @@ interface BenchmarkRegionDinamicoUI {
 export default function DescubridorClient({
   datos,
   benchmarksPrepa,
+  mediasRegionales,
   metaPipeline = META_PIPELINE_FALLBACK,
   ventanas
 }: {
   datos: DescubridorCarreraItem[];
   benchmarksPrepa?: BenchmarksPrepaMap;
+  mediasRegionales?: DescubridorMediasRegionales;
   metaPipeline?: MetaPipelineInfo;
   ventanas?: VentanasTemporales;
 }) {
-  const STORAGE_KEY_WIZARD_VISTO = 'dataroi_wizard_visto_v1';
   const router = useRouter();
-  const [regionActiva, setRegionActiva] = useState<RegionClave>('nacional');
+  const bootstrapSnap = useSyncExternalStore(
+    subscribeBootstrapNoop,
+    getSnapshotBootstrapDesc,
+    getServerSnapshotBootstrapDesc
+  );
+
+  const [uiOverrides, setUiOverrides] = useState<DescubridorUiOverrides>({});
   const [regionHover, setRegionHover] = useState<RegionClave | null>(null);
-  const [generoActivo, setGeneroActivo] = useState<CodigoGenero>(0);
-
-  const [modoEvaluacion, setModoEvaluacion] = useState<ModoEvaluacionRanking>('calificacion');
-  const [activos, setActivos] = useState<string[]>([]);
   const [orden, setOrden] = useState<CriterioOrden>('principal_desc');
-  const [mostrarTodas, setMostrarTodas] = useState(false);
-
-  const [modoVistaFiltros, setModoVistaFiltros] = useState<ModoVistaFiltros>('wizard');
+  const [expandedFilterKey, setExpandedFilterKey] = useState<string | null>(null);
   const [pasoWizard, setPasoWizard] = useState<number>(1);
-  const [hidratado, setHidratado] = useState<boolean>(false);
-
-  const [carrerasCompararCves, setCarrerasCompararCves] = useState<string[]>([]);
   const [copiadoRanking, setCopiadoRanking] = useState<boolean>(false);
   const [busquedaEstado, setBusquedaEstado] = useState<string>('');
 
@@ -479,7 +539,11 @@ export default function DescubridorClient({
       if (ignorarSyncInternoRef.current) return;
       const est = leerEstadoDescubridorGlobal();
       const nueva = est.carrerasCompararCves || [];
-      setCarrerasCompararCves(prev => (prev.join(',') === nueva.join(',') ? prev : nueva));
+      setUiOverrides(prev => {
+        const cur = prev.carrerasCompararCves;
+        if (cur && cur.join(',') === nueva.join(',')) return prev;
+        return { ...prev, carrerasCompararCves: nueva };
+      });
     };
     const onDataUpdated = () => router.refresh();
 
@@ -491,19 +555,163 @@ export default function DescubridorClient({
     };
   }, [router]);
 
-  // Benchmarks 100% dinámicos: Preparatoria desde Supabase + Licenciaturas calculadas sobre `datos`
+  // Estado inicial derivado de URL + sessionStorage sin setState síncrono en useEffect
+  const bootstrapParsed = useMemo(() => {
+    const defaults = {
+      regionActiva: 'nacional' as RegionClave,
+      generoActivo: 0 as CodigoGenero,
+      modoEvaluacion: 'calificacion' as ModoEvaluacionRanking,
+      activos: [] as string[],
+      sueldoMinimo: null as number | null,
+      modoVistaFiltros: 'wizard' as ModoVistaFiltros,
+      carrerasCompararCves: [] as string[],
+      redirectCompararUrl: null as string | null
+    };
+
+    if (!bootstrapSnap.ready) return defaults;
+
+    try {
+      const params = new URLSearchParams(bootstrapSnap.search);
+      const regUrl = params.get('region') as RegionClave | null;
+      const genUrl = params.get('genero');
+      const modoUrl = params.get('modo');
+      const sueldoUrl = params.get('sueldo');
+      const prioUrl = params.get('prio');
+      const compUrl = params.get('comparar');
+
+      const parsedSession = bootstrapSnap.sessionRaw ? JSON.parse(bootstrapSnap.sessionRaw) : null;
+      const esRegValida = (r: unknown): r is RegionClave => (REGIONES_ORDEN as readonly string[]).includes(String(r));
+      const tieneParamsUrl = Boolean(regUrl || genUrl || modoUrl || sueldoUrl || prioUrl || compUrl);
+
+      if (tieneParamsUrl) {
+        let regInicial: RegionClave = 'nacional';
+        if (regUrl && esRegValida(regUrl)) regInicial = regUrl;
+        else if (esRegValida(parsedSession?.regionActiva)) regInicial = parsedSession.regionActiva;
+
+        let genInicial: CodigoGenero = 0;
+        if (genUrl === 'mujeres' || genUrl === '2') genInicial = 2;
+        else if (genUrl === 'hombres' || genUrl === '1') genInicial = 1;
+        else if (parsedSession?.generoActivo === 1 || parsedSession?.generoActivo === 2) genInicial = parsedSession.generoActivo;
+
+        let sueldoIni: number | null = null;
+        if (sueldoUrl && Number(sueldoUrl) >= 4000) sueldoIni = Number(sueldoUrl);
+        else if (typeof parsedSession?.sueldoMinimo === 'number' && parsedSession.sueldoMinimo >= 4000) sueldoIni = parsedSession.sueldoMinimo;
+
+        let activosIni: string[] = [];
+        let modoIni: ModoEvaluacionRanking = 'calificacion';
+        if (prioUrl && prioUrl !== 'calificacion') {
+          const listaPrio = prioUrl.split(',').map(s => s.trim()).filter(id => IDS_PREFERENCIAS_VALIDAS.has(id)).slice(0, MAX_PRIORIDADES);
+          if (listaPrio.length > 0) {
+            activosIni = listaPrio;
+            modoIni = 'afinidad';
+          }
+        } else if (modoUrl === 'calificacion' || prioUrl === 'calificacion') {
+          modoIni = 'calificacion';
+          if (Array.isArray(parsedSession?.activos)) activosIni = parsedSession.activos.slice(0, MAX_PRIORIDADES);
+        } else if (parsedSession) {
+          if (Array.isArray(parsedSession.activos) && parsedSession.activos.length > 0) activosIni = parsedSession.activos.slice(0, MAX_PRIORIDADES);
+          if (parsedSession.modoEvaluacion === 'afinidad' && activosIni.length > 0) modoIni = 'afinidad';
+        }
+
+        let compIni: string[] = [];
+        let redirectUrl: string | null = null;
+        if (compUrl) {
+          const cvesDisponibles = new Set(datos.map(d => String(d.cve_carrera).padStart(6, '0')));
+          const listaComp = compUrl.split(',').map(s => s.trim().padStart(6, '0')).filter(cve => cvesDisponibles.has(cve)).slice(0, MAX_COMPARAR);
+          if (listaComp.length > 0) {
+            compIni = listaComp;
+            if (listaComp.length >= 2) {
+              redirectUrl = `/comparar?cves=${listaComp.join(',')}&region=${regInicial}&genero=${genInicial}`;
+            }
+          }
+        } else if (Array.isArray(parsedSession?.carrerasCompararCves) && parsedSession.carrerasCompararCves.length > 0) {
+          compIni = parsedSession.carrerasCompararCves.slice(0, MAX_COMPARAR);
+        }
+
+        return {
+          regionActiva: regInicial,
+          generoActivo: genInicial,
+          modoEvaluacion: modoIni,
+          activos: activosIni,
+          sueldoMinimo: sueldoIni,
+          modoVistaFiltros: 'colapsado' as ModoVistaFiltros,
+          carrerasCompararCves: compIni,
+          redirectCompararUrl: redirectUrl
+        };
+      }
+
+      if (parsedSession) {
+        const regSes: RegionClave = esRegValida(parsedSession.regionActiva) ? parsedSession.regionActiva : 'nacional';
+        const genSes: CodigoGenero = parsedSession.generoActivo === 1 || parsedSession.generoActivo === 2 ? parsedSession.generoActivo : 0;
+        const activosSes: string[] = Array.isArray(parsedSession.activos) ? parsedSession.activos.slice(0, MAX_PRIORIDADES) : [];
+        const modoSes: ModoEvaluacionRanking =
+          parsedSession.modoEvaluacion === 'afinidad' && activosSes.length > 0 ? 'afinidad' : 'calificacion';
+        const vistaSes: ModoVistaFiltros =
+          modoSes === 'afinidad' || parsedSession.modoVistaFiltros !== 'wizard'
+            ? (parsedSession.modoVistaFiltros === 'expandido' ? 'expandido' : 'colapsado')
+            : 'wizard';
+        return {
+          regionActiva: regSes,
+          generoActivo: genSes,
+          modoEvaluacion: modoSes,
+          activos: activosSes,
+          sueldoMinimo: typeof parsedSession.sueldoMinimo === 'number' && parsedSession.sueldoMinimo >= 4000
+            ? parsedSession.sueldoMinimo
+            : null,
+          modoVistaFiltros: vistaSes,
+          carrerasCompararCves: Array.isArray(parsedSession.carrerasCompararCves)
+            ? parsedSession.carrerasCompararCves.slice(0, MAX_COMPARAR)
+            : [],
+          redirectCompararUrl: null
+        };
+      }
+
+      return {
+        ...defaults,
+        modoVistaFiltros: bootstrapSnap.wizardVisto === '1' ? ('colapsado' as ModoVistaFiltros) : ('wizard' as ModoVistaFiltros)
+      };
+    } catch {
+      return defaults;
+    }
+  }, [bootstrapSnap, datos]);
+
+  const regionActiva: RegionClave = uiOverrides.regionActiva ?? bootstrapParsed.regionActiva;
+  const generoActivo: CodigoGenero = uiOverrides.generoActivo ?? bootstrapParsed.generoActivo;
+  const modoEvaluacion: ModoEvaluacionRanking = uiOverrides.modoEvaluacion ?? bootstrapParsed.modoEvaluacion;
+  const activos: string[] = uiOverrides.activos ?? bootstrapParsed.activos;
+  const modoVistaFiltros: ModoVistaFiltros = uiOverrides.modoVistaFiltros ?? bootstrapParsed.modoVistaFiltros;
+  const carrerasCompararCves: string[] = uiOverrides.carrerasCompararCves ?? bootstrapParsed.carrerasCompararCves;
+
+  // Benchmarks 100% dinámicos: Preparatoria desde Supabase + medias regionales precalculadas en servidor (con fallback equivalente)
   const benchmarksDinamicosPorRegion = useMemo(() => {
     const mapa = {} as Record<RegionClave, BenchmarkRegionDinamicoUI>;
 
-    REGIONES_ORDEN.forEach((regKey) => {
+    const calcularParaRegSexo = (regKey: RegionClave, gx: CodigoGenero) => {
       const metaGeo = REGIONES_META[regKey];
       const prepaReg = benchmarksPrepa?.[regKey];
       const sueldoPrepaMap: Record<CodigoGenero, number> = prepaReg?.sueldo_prepa || PREPA_FALLBACK_EMERGENCIA.sueldo_prepa;
-      const formPrepa = prepaReg?.formalidad_prepa_pct?.[generoActivo] ?? prepaReg?.formalidad_prepa_pct?.[0] ?? PREPA_FALLBACK_EMERGENCIA.formalidad_prepa_pct;
+      const formPrepa = prepaReg?.formalidad_prepa_pct?.[gx] ?? prepaReg?.formalidad_prepa_pct?.[0] ?? PREPA_FALLBACK_EMERGENCIA.formalidad_prepa_pct;
+      const srvMedias = mediasRegionales?.[regKey]?.[gx];
+
+      if (srvMedias) {
+        return {
+          nombre: metaGeo.nombre,
+          corto: metaGeo.corto,
+          estados: metaGeo.estados,
+          colorHex: metaGeo.colorHex,
+          badgeActivo: metaGeo.badgeActivo,
+          sueldo_prepa: sueldoPrepaMap,
+          sueldo_lic: srvMedias.sueldo_lic,
+          formalidad_prepa: formPrepa,
+          formalidad_lic: srvMedias.formalidad_lic,
+          estrato_medio: srvMedias.estrato_medio,
+          nepotismo_medio: srvMedias.nepotismo_medio
+        };
+      }
 
       const celdasValidas = datos
-        .map(d => d.perfiles?.[regKey]?.[generoActivo])
-        .filter(p => p && p.celdaValida !== false && Number(p.sueldo_esperado) > 0);
+        .map(d => d.perfiles?.[regKey]?.[gx])
+        .filter((p): p is NonNullable<typeof p> => Boolean(p && Number(p.sueldo) > 0));
 
       let sueldoLicDin = 15500;
       let formLicDin = 62.0;
@@ -511,37 +719,22 @@ export default function DescubridorClient({
       let nepotismoDin = 37.2;
 
       if (celdasValidas.length > 0) {
-        const sumaPesoSueldo = celdasValidas.reduce((acc, p) => acc + Math.max(1, Number(p.volumen_validado || 1)), 0);
-        const sumaPesoSat = celdasValidas.reduce((acc, p) => acc + Math.max(1, Number(p.volumen_muestra_nacional || p.volumen_validado || 1)), 0);
-
+        const sumaPesoSueldo = celdasValidas.reduce((acc, p) => acc + Math.max(1, Number(p.vol || 1)), 0);
         sueldoLicDin = Math.round(
-          celdasValidas.reduce((acc, p) => acc + Number(p.sueldo_esperado) * Math.max(1, Number(p.volumen_validado || 1)), 0) / sumaPesoSueldo
+          celdasValidas.reduce((acc, p) => acc + Number(p.sueldo) * Math.max(1, Number(p.vol || 1)), 0) / sumaPesoSueldo
         );
         formLicDin = Number(
-          (
-            celdasValidas.reduce((acc, p) => {
-              const fComp = Number(p.pct_contrato || 60) * 0.45 + Number(p.pct_aguinaldo || 60) * 0.30 + Number(p.pct_afore || 50) * 0.25;
-              const f =
-                p.pct_formalidad_inegi != null && Number.isFinite(Number(p.pct_formalidad_inegi))
-                  ? Number(p.pct_formalidad_inegi)
-                  : fComp;
-              return acc + f * Math.max(1, Number(p.volumen_muestra_nacional || p.volumen_validado || 1));
-            }, 0) / sumaPesoSat
-          ).toFixed(1)
+          (celdasValidas.reduce((acc, p) => acc + Number(p.form || 62) * Math.max(1, Number(p.vol || 1)), 0) / sumaPesoSueldo).toFixed(1)
         );
         estratoDin = Number(
-          (
-            celdasValidas.reduce((acc, p) => acc + Number(p.indice_privilegio || 2.8) * Math.max(1, Number(p.volumen_muestra_nacional || p.volumen_validado || 1)), 0) / sumaPesoSat
-          ).toFixed(2)
+          (celdasValidas.reduce((acc, p) => acc + Number(p.priv || 2.8) * Math.max(1, Number(p.vol || 1)), 0) / sumaPesoSueldo).toFixed(2)
         );
         nepotismoDin = Number(
-          (
-            celdasValidas.reduce((acc, p) => acc + Number(p.pct_nepotismo || 37) * Math.max(1, Number(p.volumen_muestra_nacional || p.volumen_validado || 1)), 0) / sumaPesoSat
-          ).toFixed(1)
+          (celdasValidas.reduce((acc, p) => acc + Number(p.nep || 37) * Math.max(1, Number(p.vol || 1)), 0) / sumaPesoSueldo).toFixed(1)
         );
       }
 
-      mapa[regKey] = {
+      return {
         nombre: metaGeo.nombre,
         corto: metaGeo.corto,
         estados: metaGeo.estados,
@@ -554,18 +747,21 @@ export default function DescubridorClient({
         estrato_medio: estratoDin,
         nepotismo_medio: nepotismoDin
       };
+    };
+
+    REGIONES_ORDEN.forEach(regKey => {
+      mapa[regKey] = calcularParaRegSexo(regKey, generoActivo);
     });
 
     return mapa;
-  }, [datos, generoActivo, benchmarksPrepa]);
+  }, [datos, generoActivo, benchmarksPrepa, mediasRegionales]);
 
   const { minSueldoCatalogo, maxSueldoCatalogo, sueldoSugerido, metaAltaDinamica } = useMemo(() => {
-    const prepaRef = benchmarksDinamicosPorRegion[regionActiva]?.sueldo_prepa[generoActivo] || 10500;
+    const prepaRef = benchmarksPrepa?.[regionActiva]?.sueldo_prepa?.[generoActivo] ?? benchmarksPrepa?.[regionActiva]?.sueldo_prepa?.[0] ?? 10500;
     const pisoPrepaFloor = Math.floor(prepaRef / 500) * 500;
 
     const sueldos = datos
-      .filter(d => d.perfiles?.[regionActiva]?.[generoActivo]?.celdaValida !== false)
-      .map(d => Number(d.perfiles?.[regionActiva]?.[generoActivo]?.sueldo_esperado || 0))
+      .map(d => Number(d.perfiles?.[regionActiva]?.[generoActivo]?.sueldo || 0))
       .filter(s => s > 0);
 
     if (sueldos.length === 0) {
@@ -584,7 +780,6 @@ export default function DescubridorClient({
     const maxSliderTop = Math.ceil(maxReal / 500) * 500 + 500;
     const sugerido = Math.max(minFloor, Math.min(maxRealFloor - 1500, Math.ceil(prepaRef / 500) * 500));
 
-    // Meta Alta = Percentil 75 real de esta región y género redondeado a $500
     const p75 = Math.round(calcularPercentil(sueldos, 0.75) / 500) * 500;
     const metaAlta = Math.max(sugerido + 500, Math.min(maxRealFloor, p75));
 
@@ -594,156 +789,31 @@ export default function DescubridorClient({
       sueldoSugerido: sugerido,
       metaAltaDinamica: metaAlta
     };
-  }, [datos, regionActiva, generoActivo, benchmarksDinamicosPorRegion]);
+  }, [datos, regionActiva, generoActivo, benchmarksPrepa]);
 
-  const [sueldoMinimo, setSueldoMinimo] = useState<number>(sueldoSugerido);
+  const sueldoMinimo: number = uiOverrides.sueldoMinimo ?? bootstrapParsed.sueldoMinimo ?? sueldoSugerido;
 
-  useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const regUrl = params.get('region') as RegionClave | null;
-      const genUrl = params.get('genero');
-      const modoUrl = params.get('modo');
-      const sueldoUrl = params.get('sueldo');
-      const prioUrl = params.get('prio');
-      const compUrl = params.get('comparar');
+  const setModoEvaluacion = (next: ModoEvaluacionRanking) => setUiOverrides(prev => ({ ...prev, modoEvaluacion: next }));
+  const setActivos = (updater: string[] | ((prev: string[]) => string[])) =>
+    setUiOverrides(prev => {
+      const base = prev.activos ?? activos;
+      const next = typeof updater === 'function' ? updater(base) : updater;
+      return { ...prev, activos: next };
+    });
+  const setSueldoMinimo = (next: number) => setUiOverrides(prev => ({ ...prev, sueldoMinimo: next }));
+  const setModoVistaFiltros = (updater: ModoVistaFiltros | ((prev: ModoVistaFiltros) => ModoVistaFiltros)) =>
+    setUiOverrides(prev => {
+      const base = prev.modoVistaFiltros ?? modoVistaFiltros;
+      const next = typeof updater === 'function' ? updater(base) : updater;
+      return { ...prev, modoVistaFiltros: next };
+    });
 
-      const guardadoRaw = sessionStorage.getItem(STORAGE_KEY_DESCUBRIDOR);
-      const parsedSession = guardadoRaw ? JSON.parse(guardadoRaw) : null;
-      const esRegValida = (r: unknown): r is RegionClave => (REGIONES_ORDEN as readonly string[]).includes(String(r));
-
-      const tieneParamsUrl = Boolean(regUrl || genUrl || modoUrl || sueldoUrl || prioUrl || compUrl);
-
-      if (tieneParamsUrl) {
-        let regInicial: RegionClave = 'nacional';
-        if (regUrl && esRegValida(regUrl)) {
-          regInicial = regUrl;
-          setRegionActiva(regUrl);
-        } else if (esRegValida(parsedSession?.regionActiva)) {
-          regInicial = parsedSession.regionActiva;
-          setRegionActiva(regInicial);
-        }
-
-        let genInicial: CodigoGenero = 0;
-        if (genUrl === 'mujeres' || genUrl === '2') genInicial = 2;
-        else if (genUrl === 'hombres' || genUrl === '1') genInicial = 1;
-        else if (parsedSession?.generoActivo === 1 || parsedSession?.generoActivo === 2) genInicial = parsedSession.generoActivo;
-        setGeneroActivo(genInicial);
-
-        if (sueldoUrl && Number(sueldoUrl) >= 4000) {
-          setSueldoMinimo(Number(sueldoUrl));
-        } else if (typeof parsedSession?.sueldoMinimo === 'number' && parsedSession.sueldoMinimo >= 4000) {
-          setSueldoMinimo(parsedSession.sueldoMinimo);
-        } else {
-          const prepaRef = benchmarksPrepa?.[regInicial]?.sueldo_prepa[genInicial] || 10500;
-          setSueldoMinimo(Math.floor(prepaRef / 500) * 500);
-        }
-
-        if (prioUrl && prioUrl !== 'calificacion') {
-          const listaPrio = prioUrl
-            .split(',')
-            .map(s => s.trim())
-            .filter(id => IDS_PREFERENCIAS_VALIDAS.has(id))
-            .slice(0, MAX_PRIORIDADES);
-          if (listaPrio.length > 0) {
-            setActivos(listaPrio);
-            setModoEvaluacion('afinidad');
-            setModoVistaFiltros('colapsado');
-          }
-        } else if (modoUrl === 'calificacion' || prioUrl === 'calificacion') {
-          setModoEvaluacion('calificacion');
-          if (Array.isArray(parsedSession?.activos)) {
-            setActivos(parsedSession.activos.slice(0, MAX_PRIORIDADES));
-          }
-          setModoVistaFiltros('colapsado');
-        } else if (parsedSession) {
-          if (Array.isArray(parsedSession.activos) && parsedSession.activos.length > 0) {
-            setActivos(parsedSession.activos.slice(0, MAX_PRIORIDADES));
-          }
-          if (parsedSession.modoEvaluacion === 'afinidad' && Array.isArray(parsedSession.activos) && parsedSession.activos.length > 0) {
-            setModoEvaluacion('afinidad');
-          } else {
-            setModoEvaluacion('calificacion');
-          }
-          setModoVistaFiltros('colapsado');
-        }
-
-        if (compUrl) {
-          const cvesDisponibles = new Set(datos.map(d => String(d.cve_carrera).padStart(6, '0')));
-          const listaComp = compUrl
-            .split(',')
-            .map(s => s.trim().padStart(6, '0'))
-            .filter(cve => cvesDisponibles.has(cve))
-            .slice(0, MAX_COMPARAR);
-
-          if (listaComp.length > 0) {
-            setCarrerasCompararCves(listaComp);
-            setModoVistaFiltros('colapsado');
-            if (listaComp.length >= 2) {
-              try {
-                const actual = parsedSession && typeof parsedSession === 'object' ? parsedSession : {};
-                sessionStorage.setItem(
-                  STORAGE_KEY_DESCUBRIDOR,
-                  JSON.stringify({
-                    ...actual,
-                    regionActiva: regInicial,
-                    generoActivo: genInicial,
-                    carrerasCompararCves: listaComp
-                  })
-                );
-                window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: listaComp }));
-              } catch {
-                // Ignorar en modo privado
-              }
-              router.replace(`/comparar?cves=${listaComp.join(',')}&region=${regInicial}&genero=${genInicial}`);
-              return;
-            }
-          }
-        } else if (Array.isArray(parsedSession?.carrerasCompararCves) && parsedSession.carrerasCompararCves.length > 0) {
-          setCarrerasCompararCves(parsedSession.carrerasCompararCves.slice(0, MAX_COMPARAR));
-        }
-      } else if (parsedSession) {
-        if (esRegValida(parsedSession.regionActiva)) {
-          setRegionActiva(parsedSession.regionActiva);
-        }
-        if (parsedSession.generoActivo === 0 || parsedSession.generoActivo === 1 || parsedSession.generoActivo === 2) {
-          setGeneroActivo(parsedSession.generoActivo);
-        }
-        if (typeof parsedSession.sueldoMinimo === 'number' && parsedSession.sueldoMinimo >= 4000) {
-          setSueldoMinimo(parsedSession.sueldoMinimo);
-        }
-        if (Array.isArray(parsedSession.activos) && parsedSession.activos.length > 0) {
-          setActivos(parsedSession.activos.slice(0, MAX_PRIORIDADES));
-        }
-        if (Array.isArray(parsedSession.carrerasCompararCves) && parsedSession.carrerasCompararCves.length > 0) {
-          setCarrerasCompararCves(parsedSession.carrerasCompararCves.slice(0, MAX_COMPARAR));
-        }
-        if (parsedSession.modoEvaluacion === 'afinidad' && Array.isArray(parsedSession.activos) && parsedSession.activos.length > 0) {
-          setModoEvaluacion('afinidad');
-          setModoVistaFiltros(parsedSession.modoVistaFiltros === 'expandido' ? 'expandido' : 'colapsado');
-        } else if (parsedSession.modoEvaluacion === 'calificacion' && parsedSession.modoVistaFiltros !== 'wizard') {
-          setModoEvaluacion('calificacion');
-          setModoVistaFiltros(parsedSession.modoVistaFiltros === 'expandido' ? 'expandido' : 'colapsado');
-        }
-      } else {
-        setSueldoMinimo(sueldoSugerido);
-        try {
-          if (localStorage.getItem(STORAGE_KEY_WIZARD_VISTO) === '1') {
-            setModoVistaFiltros('colapsado');
-          }
-        } catch {
-          // ignore
-        }
-      }
-    } catch {
-      setSueldoMinimo(sueldoSugerido);
-    }
-    setHidratado(true);
-  }, []);
+  const filterKey = `${regionActiva}|${generoActivo}|${modoEvaluacion}|${sueldoMinimo}|${orden}|${activos.join(',')}`;
+  const mostrarTodas = expandedFilterKey === filterKey;
 
   const irARankingDesdeWizard = () => {
     try {
-      localStorage.setItem(STORAGE_KEY_WIZARD_VISTO, '1');
+      localStorage.setItem(STORAGE_KEY_WIZARD_VISTO_DESC, '1');
     } catch {
       // ignore
     }
@@ -751,7 +821,29 @@ export default function DescubridorClient({
   };
 
   useEffect(() => {
-    if (!hidratado) return;
+    if (!bootstrapSnap.ready) return;
+
+    if (bootstrapParsed.redirectCompararUrl) {
+      try {
+        const actualRaw = sessionStorage.getItem(STORAGE_KEY_DESCUBRIDOR);
+        const actual = actualRaw ? JSON.parse(actualRaw) : {};
+        sessionStorage.setItem(
+          STORAGE_KEY_DESCUBRIDOR,
+          JSON.stringify({
+            ...actual,
+            regionActiva,
+            generoActivo,
+            carrerasCompararCves
+          })
+        );
+        window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: carrerasCompararCves }));
+      } catch {
+        // Ignorar en modo privado
+      }
+      router.replace(bootstrapParsed.redirectCompararUrl);
+      return;
+    }
+
     try {
       sessionStorage.setItem(
         STORAGE_KEY_DESCUBRIDOR,
@@ -794,23 +886,25 @@ export default function DescubridorClient({
     } catch {
       ignorarSyncInternoRef.current = false;
     }
-  }, [hidratado, regionActiva, generoActivo, sueldoMinimo, modoEvaluacion, activos, modoVistaFiltros, carrerasCompararCves]);
+  }, [bootstrapSnap.ready, bootstrapParsed.redirectCompararUrl, regionActiva, generoActivo, sueldoMinimo, modoEvaluacion, activos, modoVistaFiltros, carrerasCompararCves, router]);
 
   const cambiarRegionConCalibracion = (nuevaReg: RegionClave) => {
-    setRegionActiva(nuevaReg);
-    const prepaRef = benchmarksDinamicosPorRegion[nuevaReg]?.sueldo_prepa[generoActivo] || 10500;
-    setSueldoMinimo(Math.ceil(prepaRef / 500) * 500);
+    const prepaRef = benchmarksPrepa?.[nuevaReg]?.sueldo_prepa?.[generoActivo] ?? benchmarksPrepa?.[nuevaReg]?.sueldo_prepa?.[0] ?? 10500;
+    setUiOverrides(prev => ({
+      ...prev,
+      regionActiva: nuevaReg,
+      sueldoMinimo: Math.ceil(prepaRef / 500) * 500
+    }));
   };
 
   const cambiarGeneroConCalibracion = (nuevoGen: CodigoGenero) => {
-    setGeneroActivo(nuevoGen);
-    const prepaRef = benchmarksDinamicosPorRegion[regionActiva]?.sueldo_prepa[nuevoGen] || 10500;
-    setSueldoMinimo(Math.ceil(prepaRef / 500) * 500);
+    const prepaRef = benchmarksPrepa?.[regionActiva]?.sueldo_prepa?.[nuevoGen] ?? benchmarksPrepa?.[regionActiva]?.sueldo_prepa?.[0] ?? 10500;
+    setUiOverrides(prev => ({
+      ...prev,
+      generoActivo: nuevoGen,
+      sueldoMinimo: Math.ceil(prepaRef / 500) * 500
+    }));
   };
-
-  useEffect(() => {
-    setMostrarTodas(false);
-  }, [activos, modoEvaluacion, sueldoMinimo, orden, regionActiva, generoActivo]);
 
   const togglePreferencia = (id: string) => {
     if (modoEvaluacion === 'calificacion') return;
@@ -824,10 +918,14 @@ export default function DescubridorClient({
   const toggleCarreraComparar = (e: React.MouseEvent, cve: string) => {
     e.preventDefault();
     e.stopPropagation();
-    setCarrerasCompararCves(prev => {
-      if (prev.includes(cve)) return prev.filter(c => c !== cve);
-      if (prev.length >= MAX_COMPARAR) return prev;
-      return [...prev, cve];
+    setUiOverrides(prev => {
+      const base = prev.carrerasCompararCves ?? carrerasCompararCves;
+      const next = base.includes(cve)
+        ? base.filter(c => c !== cve)
+        : base.length >= MAX_COMPARAR
+          ? base
+          : [...base, cve];
+      return { ...prev, carrerasCompararCves: next };
     });
   };
 
@@ -857,60 +955,51 @@ export default function DescubridorClient({
 
   const tieneResultadosActivos = modoEvaluacion === 'calificacion' || activos.length > 0;
 
-  const { rankingVisible, rankingCompleto, listaOrdenadaCompleta, totalFiltradas, totalEnRegion } = useMemo(() => {
+  const { rankingVisible, listaOrdenadaCompleta, totalFiltradas, totalEnRegion } = useMemo(() => {
     const infoReg = benchmarksDinamicosPorRegion[regionActiva] || benchmarksDinamicosPorRegion.nacional;
     const sueldoPrepaBase = infoReg.sueldo_prepa[generoActivo] || infoReg.sueldo_prepa[0];
-    const mediaEstratoReg = infoReg.estrato_medio || 2.80;
-    const mediaNepotismoReg = infoReg.nepotismo_medio || 37.2;
 
     const carrerasValidasEnCelda = datos.filter(
-      c => c.perfiles?.[regionActiva]?.[generoActivo]?.celdaValida !== false &&
-           Number(c.perfiles?.[regionActiva]?.[generoActivo]?.sueldo_esperado || 0) > 0
+      c => Number(c.perfiles?.[regionActiva]?.[generoActivo]?.sueldo || 0) > 0
     );
 
     const listaConPerfil = carrerasValidasEnCelda.map(carrera => {
-      const p = carrera.perfiles?.[regionActiva]?.[generoActivo] || {};
+      const p = carrera.perfiles[regionActiva][generoActivo];
 
-      const desempleo = numSeguro(p.tasa_desempleo, 3.8);
-      const satRaw = numSeguro(p.indice_saturacion_pct, 100);
-      const saturacion = satRaw > 5 ? satRaw : numSeguro(carrera.perfiles?.nacional?.[0]?.indice_saturacion_pct, 100);
+      const desempleo = numSeguro(p.desemp, 3.8);
+      const satRaw = numSeguro(p.sat, 100);
+      const saturacion = satRaw > 5 ? satRaw : numSeguro(carrera.perfiles?.nacional?.[0]?.sat, 100);
 
-      const pSgmm = numSeguro(p.pct_sgmm, 7);
-      const pMicro = numSeguro(p.pct_micro, 0);
-      const pPyme = numSeguro(p.pct_pyme, 0);
-      const pCorp = numSeguro(p.pct_corp, 0);
-      const pHomeOffice = numSeguro(p.pct_home_office, 0);
-      const sueldoEsp = numSeguro(p.sueldo_esperado, 0);
+      const pSgmm = numSeguro(p.sgmm, 7);
+      const pMicro = numSeguro(p.micro, 0);
+      const pPyme = numSeguro(p.pyme, 0);
+      const pCorp = numSeguro(p.corp, 0);
+      const pHomeOffice = numSeguro(p.ho, 0);
+      const sueldoEsp = numSeguro(p.sueldo, 0);
 
-      const ind = calcularIndicadoresSatelite({
-        sat: p,
-        sueldoMensual: sueldoEsp,
-        sueldoPrepa: sueldoPrepaBase,
-        mediaEstratoContexto: mediaEstratoReg,
-        mediaNepotismoContexto: mediaNepotismoReg
-      });
-
-      const tasaCalidadOIT = ind.calidadOitPct;
+      const tasaCalidadOIT = numSeguro(p.oit, 60);
       const rawFormalidad = tasaCalidadOIT + pSgmm * 0.001;
-      const tasaFormalidadTotal = ind.formalidadTotalPct;
+      const tasaFormalidadTotal = numSeguro(p.form, tasaCalidadOIT);
 
       const rawCorporativo = pCorp + pSgmm * 0.001;
       const sumaIndepPyme = Number((pMicro + pPyme).toFixed(1));
       const rawEmprendimiento = sumaIndepPyme + pMicro * 0.001;
       const rawRemoto = pHomeOffice;
-      const rawMovilidad = ind.meritocraciaPct;
+      const rawMovilidad = numSeguro(p.merito, 50);
 
-      const materno = numSeguro(p.pct_materno ?? p.pct_materno_estructural, 23);
-      const brechaSal = numSeguro(p.brecha_salarial_pct, 12);
+      const materno = numSeguro(p.mat, 23);
+      const brechaSal = numSeguro(p.brecha, 12);
       const paridadSalarialPct = Math.max(60, Math.round(100 - brechaSal));
       const rawEquidad = materno * 0.50 + paridadSalarialPct * 0.50;
 
-      const rawIA = ind.blindajeIAPct;
-      const pctEmpleoUnico = ind.pctEmpleoUnico;
-      const pctArraigoLocal = ind.pctArraigoLocal;
-      const rawPublico = numSeguro(p.pct_gobierno, 0) * 0.65 + numSeguro(p.pct_sindicato, 0) * 0.35;
+      const rawIA = Math.max(0, 100 - numSeguro(p.ia, 40));
+      const pctEmpleoUnico = numSeguro(p.unico, 94);
+      const pctArraigoLocal = numSeguro(p.arr, 85);
+      const rawPublico = numSeguro(p.gob, 0) * 0.65 + numSeguro(p.sind, 0) * 0.35;
 
-      const premioVsPrepaPct = ind.primaPrepaPct;
+      const premioVsPrepaPct = sueldoPrepaBase > 0 && sueldoEsp > 0
+        ? Number((((sueldoEsp - sueldoPrepaBase) / sueldoPrepaBase) * 100).toFixed(1))
+        : 0;
 
       const evalUniversal = calcularScoreDataROIUniversal({
         Prima_vs_Prepa_Pct: premioVsPrepaPct,
@@ -920,18 +1009,19 @@ export default function DescubridorClient({
         Formalidad_Total_Pct: tasaFormalidadTotal,
         Meritocracia_Pct: rawMovilidad,
         Blindaje_IA_Pct: rawIA,
-        Cambio_Real_PostPandemia_Pct: numSeguro(p.cambio_real_pct ?? carrera.cambio_real_pct, 0),
-        Tendencia_Codigo: p.tendencia_codigo || carrera.tendencia_codigo || 'estable',
+        Cambio_Real_PostPandemia_Pct: numSeguro(p.cambio ?? carrera.cambio_real_pct, 0),
+        Tendencia_Codigo: p.tend || carrera.tendencia_codigo || 'estable',
         Empleo_Unico_Pct: pctEmpleoUnico,
         Arraigo_Local_Pct: pctArraigoLocal
       });
 
       const rawEmpleabilidad = evalUniversal.pilares.empleabilidad + Math.max(0, 20 - desempleo) * 0.0001;
       const rawBalance = evalUniversal.pilares.estabilidadVida + pctEmpleoUnico * 0.0001;
+      const tendEtiqueta = etiquetaTendenciaDesdeCodigo(p.tend || carrera.tendencia_codigo);
 
       return {
         ...carrera,
-        perfilActivo: { ...p, indice_saturacion_pct: saturacion },
+        perfilActivo: { ...p, sat: saturacion, tendEtiqueta },
         sueldo_esperado: sueldoEsp,
         premioVsPrepaPct,
         tasaCalidadOIT,
@@ -1011,7 +1101,6 @@ export default function DescubridorClient({
     if (!tieneResultadosActivos || totalViables === 0) {
       return {
         rankingVisible: [],
-        rankingCompleto: listaConPerfil,
         listaOrdenadaCompleta: [],
         totalFiltradas: totalViables,
         totalEnRegion: totalUniversoReg
@@ -1032,44 +1121,44 @@ export default function DescubridorClient({
         totalViables: number;
       }[] = [];
 
-      const sinContactosPct = Math.max(10, Math.round(100 - numSeguro(p.pct_nepotismo, 37)));
-      const tendTexto = p.tendencia_salarial || carrera.tendencia_salarial || 'Estable';
+      const sinContactosPct = Math.max(10, Math.round(100 - numSeguro(p.nep, 37)));
+      const tendTexto = p.tendEtiqueta || 'Estable';
 
       const datoRealPorDim: Record<string, string> = {
-        empleabilidad: `Desempleo ${numSeguro(p.tasa_desempleo, 0).toFixed(1)}% · Saturación ${numSeguro(p.indice_saturacion_pct, 100)}%`,
-        formalidad: `${Math.round(carrera.tasaCalidadOIT)}% en Empleo Estable y Prestaciones`,
-        corporativo: `${numSeguro(p.pct_corp, 0).toFixed(1)}% en Grandes Corporativos`,
-        emprendimiento: `${(numSeguro(p.pct_micro, 0) + numSeguro(p.pct_pyme, 0)).toFixed(1)}% en Independiente y PYME`,
-        remoto: `${numSeguro(p.pct_home_office, 0).toFixed(1)}% en domicilio (ENOE)`,
-        movilidad: `${Math.round(carrera.crudos.movilidad)}% Mérito (${sinContactosPct}% Sin Contactos · Estrato ${numSeguro(p.indice_privilegio, 2.80).toFixed(2)})`,
-        equidad: `${carrera.paridadSalarialPct}% Paridad Salarial · ${numSeguro(p.pct_materno ?? p.pct_materno_estructural, 23).toFixed(0)}% Lic. Parental`,
-        ia: `${(100 - numSeguro(p.riesgo_ia_score, 40)).toFixed(0)}% Blindaje Humano ante IA`,
-        balance: `${Math.round(carrera.pctEmpleoUnico)}% Empleo Único · ${Math.round(carrera.pctArraigoLocal)}% Arraigo Local`,
-        publico: `${numSeguro(p.pct_gobierno, 0).toFixed(1)}% Gobierno · ${numSeguro(p.pct_sindicato, 0).toFixed(1)}% Sindicato`,
+        empleabilidad: `Desempleo ${numSeguro(p.desemp, 0).toFixed(1)}% · Saturación ${numSeguro(p.sat, 100)}%`,
+        formalidad: `${Math.round(carrera.tasaCalidadOIT)}% en empleo estable y prestaciones`,
+        corporativo: `${numSeguro(p.corp, 0).toFixed(1)}% en grandes corporativos`,
+        emprendimiento: `${(numSeguro(p.micro, 0) + numSeguro(p.pyme, 0)).toFixed(1)}% en independiente y PYME`,
+        remoto: `${numSeguro(p.ho, 0).toFixed(1)}% en domicilio (ENOE)`,
+        movilidad: `${Math.round(carrera.crudos.movilidad)}% mérito (${sinContactosPct}% sin contactos · estrato ${numSeguro(p.priv, 2.80).toFixed(2)})`,
+        equidad: `${carrera.paridadSalarialPct}% paridad salarial · ${numSeguro(p.mat, 23).toFixed(0)}% lic. parental`,
+        ia: `${(100 - numSeguro(p.ia, 40)).toFixed(0)}% protección ante IA`,
+        balance: `${Math.round(carrera.pctEmpleoUnico)}% empleo único · ${Math.round(carrera.pctArraigoLocal)}% arraigo local`,
+        publico: `${numSeguro(p.gob, 0).toFixed(1)}% gobierno · ${numSeguro(p.sind, 0).toFixed(1)}% sindicato`,
         pilar_retorno: `${formatoMoneda(carrera.sueldo_esperado)}/mes (${Math.round(carrera.premioVsPrepaPct) >= 0 ? `+${Math.round(carrera.premioVsPrepaPct)}%` : `${Math.round(carrera.premioVsPrepaPct)}%`} vs. Prepa)`,
-        pilar_empleo: `Desempleo ${numSeguro(p.tasa_desempleo, 0).toFixed(1)}% · Saturación ${numSeguro(p.indice_saturacion_pct, 100)}%`,
-        pilar_calidad: `${Math.round(carrera.tasaCalidadOIT)}% Empleo Estable (${Math.round(carrera.tasaFormalidadTotal)}% Formalidad Oficial INEGI)`,
-        pilar_merito: `${Math.round(carrera.crudos.movilidad)}% Mérito (${sinContactosPct}% Sin Contactos)`,
-        pilar_futuro: `${(100 - numSeguro(p.riesgo_ia_score, 40)).toFixed(0)}% Blindaje IA · ${tendTexto}`,
-        pilar_estabilidad: `${Math.round(carrera.pctEmpleoUnico)}% Empleo Único · ${Math.round(carrera.pctArraigoLocal)}% Arraigo`
+        pilar_empleo: `Desempleo ${numSeguro(p.desemp, 0).toFixed(1)}% · Saturación ${numSeguro(p.sat, 100)}%`,
+        pilar_calidad: `${Math.round(carrera.tasaCalidadOIT)}% empleo estable (${Math.round(carrera.tasaFormalidadTotal)}% formalidad oficial INEGI)`,
+        pilar_merito: `${Math.round(carrera.crudos.movilidad)}% mérito (${sinContactosPct}% sin contactos)`,
+        pilar_futuro: `${(100 - numSeguro(p.ia, 40)).toFixed(0)}% protección IA · ${tendTexto}`,
+        pilar_estabilidad: `${Math.round(carrera.pctEmpleoUnico)}% empleo único · ${Math.round(carrera.pctArraigoLocal)}% arraigo`
       };
 
       const datoCortoPorDim: Record<string, string> = {
-        empleabilidad: `Desemp ${numSeguro(p.tasa_desempleo, 0).toFixed(1)}% / Sat ${numSeguro(p.indice_saturacion_pct, 100)}%`,
-        formalidad: `${carrera.tasaCalidadOIT}% Empleo Estable`,
-        corporativo: `${numSeguro(p.pct_corp, 0).toFixed(1)}% Corp`,
-        emprendimiento: `${(numSeguro(p.pct_micro, 0) + numSeguro(p.pct_pyme, 0)).toFixed(1)}% Indep+PYME`,
-        remoto: `${numSeguro(p.pct_home_office, 0).toFixed(1)}% Desde casa (ENOE)`,
+        empleabilidad: `Desemp ${numSeguro(p.desemp, 0).toFixed(1)}% / Sat ${numSeguro(p.sat, 100)}%`,
+        formalidad: `${carrera.tasaCalidadOIT}% Empleo estable`,
+        corporativo: `${numSeguro(p.corp, 0).toFixed(1)}% Corp`,
+        emprendimiento: `${(numSeguro(p.micro, 0) + numSeguro(p.pyme, 0)).toFixed(1)}% Indep+PYME`,
+        remoto: `${numSeguro(p.ho, 0).toFixed(1)}% Desde casa (ENOE)`,
         movilidad: `${carrera.crudos.movilidad.toFixed(1)}% Mérito`,
-        equidad: `${carrera.paridadSalarialPct}% Paridad / ${numSeguro(p.pct_materno ?? p.pct_materno_estructural, 23).toFixed(0)}% Parental`,
-        ia: `${(100 - numSeguro(p.riesgo_ia_score, 40)).toFixed(0)}% Blindaje IA`,
+        equidad: `${carrera.paridadSalarialPct}% Paridad / ${numSeguro(p.mat, 23).toFixed(0)}% Parental`,
+        ia: `${(100 - numSeguro(p.ia, 40)).toFixed(0)}% Protección IA`,
         balance: `${carrera.pctEmpleoUnico}% Único / ${carrera.pctArraigoLocal}% Arraigo`,
-        publico: `${numSeguro(p.pct_gobierno, 0).toFixed(1)}% Gob / ${numSeguro(p.pct_sindicato, 0).toFixed(1)}% Sind`,
+        publico: `${numSeguro(p.gob, 0).toFixed(1)}% Gob / ${numSeguro(p.sind, 0).toFixed(1)}% Sind`,
         pilar_retorno: `${formatoMoneda(carrera.sueldo_esperado)} (${carrera.premioVsPrepaPct >= 0 ? `+${carrera.premioVsPrepaPct}%` : `${carrera.premioVsPrepaPct}%`})`,
-        pilar_empleo: `Desemp ${numSeguro(p.tasa_desempleo, 0).toFixed(1)}% / Sat ${numSeguro(p.indice_saturacion_pct, 100)}%`,
-        pilar_calidad: `${carrera.tasaCalidadOIT}% Empleo Estable`,
+        pilar_empleo: `Desemp ${numSeguro(p.desemp, 0).toFixed(1)}% / Sat ${numSeguro(p.sat, 100)}%`,
+        pilar_calidad: `${carrera.tasaCalidadOIT}% Empleo estable`,
         pilar_merito: `${carrera.crudos.movilidad.toFixed(1)}% Mérito`,
-        pilar_futuro: `${(100 - numSeguro(p.riesgo_ia_score, 40)).toFixed(0)}% IA · ${tendTexto}`,
+        pilar_futuro: `${(100 - numSeguro(p.ia, 40)).toFixed(0)}% IA · ${tendTexto}`,
         pilar_estabilidad: `${carrera.pctEmpleoUnico}% Único / ${carrera.pctArraigoLocal}% Arraigo`
       };
 
@@ -1165,7 +1254,6 @@ export default function DescubridorClient({
 
     return {
       rankingVisible: visibles,
-      rankingCompleto: rankingMaestro,
       listaOrdenadaCompleta: listaOrdenada,
       totalFiltradas: rankingMaestro.length,
       totalEnRegion: listaConPerfil.length
@@ -1213,7 +1301,7 @@ export default function DescubridorClient({
   );
 
   const queryGeneroParam = generoActivo === 2 ? 'mujeres' : generoActivo === 1 ? 'hombres' : 'total';
-  const etiquetaGeneroCorto = generoActivo === 2 ? 'Solo Mujeres' : generoActivo === 1 ? 'Solo Hombres' : 'Total General';
+  const etiquetaGeneroCorto = generoActivo === 2 ? 'Solo mujeres' : generoActivo === 1 ? 'Solo hombres' : 'Total general';
   const etiquetaCorte = metaPipeline.etiqueta_corte;
   const rangoTexto = ventanas?.rangoTexto || `${metaPipeline.anio_inicio}–${metaPipeline.ultimo_anio}`;
 
@@ -1269,7 +1357,7 @@ export default function DescubridorClient({
       'Desempleo_Abierto_Pct',
       'Saturacion_ANUIES_Pct',
       'Meritocracia_Pct',
-      'Blindaje_IA_Pct',
+      'Proteccion_IA_Pct',
       ...colsRubrosCabeceras
     ];
 
@@ -1339,15 +1427,15 @@ export default function DescubridorClient({
           : { v: `Grado ${sem.grado} · ${sem.etiqueta}`, s: sem.grado === 'A' ? 'winner' : sem.grado === 'C' ? 'warning' : 'default' },
         { v: c.sueldo_esperado, s: 'bold' },
         c.premioVsPrepaPct,
-        c.perfilActivo?.tendencia_salarial || c.tendencia_salarial || 'Estable',
+        c.perfilActivo?.tendEtiqueta || 'Estable',
         roiPub ?? 'Sin retorno positivo',
         roiPriv ?? 'Sin retorno positivo',
         c.tasaCalidadOIT,
         c.tasaFormalidadTotal,
-        Number(numSeguro(c.perfilActivo?.tasa_desempleo, 3.2).toFixed(1)),
-        numSeguro(c.perfilActivo?.indice_saturacion_pct, 92),
+        Number(numSeguro(c.perfilActivo?.desemp, 3.2).toFixed(1)),
+        numSeguro(c.perfilActivo?.sat, 92),
         Number((c.crudos?.movilidad ?? 50).toFixed(1)),
-        100 - numSeguro(c.perfilActivo?.riesgo_ia_score, 40),
+        100 - numSeguro(c.perfilActivo?.ia, 40),
         ...celdasPrioridades
       ];
     });
@@ -1357,21 +1445,22 @@ export default function DescubridorClient({
 
   const corteSlug = etiquetaCorte.replace(/\s+/g, '_');
 
-  const exportarRankingExcel = () => {
+  const exportarRankingExcel = async () => {
     if (listaOrdenadaCompleta.length === 0) return;
+    const { descargarLibroExcelXLSX } = await import('@/lib/exportWriters');
     const { cabeceras, filas } = construirTablasRanking();
 
     const filasParametros: ValorCeldaExcel[][] = [
-      ['Corte Oficial Activo', etiquetaCorte, `Serie histórica ENOE ${rangoTexto} (${metaPipeline.etiqueta_pesos_base})`],
-      ['Macro-Región Económica', infoRegActiva.nombre, infoRegActiva.estados],
-      ['Perspectiva de Género', etiquetaGeneroCorto, `Sueldo solo preparatoria: ${formatoMoneda(sueldoPrepaActual)} / mes`],
+      ['Corte oficial activo', etiquetaCorte, `Serie histórica ENOE ${rangoTexto} (${metaPipeline.etiqueta_pesos_base})`],
+      ['Macrorregión económica', infoRegActiva.nombre, infoRegActiva.estados],
+      ['Filtro por sexo', etiquetaGeneroCorto, `Sueldo solo preparatoria: ${formatoMoneda(sueldoPrepaActual)} / mes`],
       [
-        'Modo de Evaluación Activo',
+        'Modo de evaluación activo',
         modoEvaluacion === 'calificacion'
-          ? 'Calificación Integral DataROI (0 a 100 pts)'
-          : `Afinidad Personal (${activos.length} prioridades seleccionadas)`,
+          ? 'Calificación integral DataROI (0 a 100 pts)'
+          : `Afinidad personal (${activos.length} prioridades seleccionadas)`,
         modoEvaluacion === 'calificacion'
-          ? 'Evalúa objetivamente los 6 Pilares Universales (25% Retorno, 20% Empleo, 20% Empleo Estable, 15% Mérito, 10% Blindaje IA, 10% Estabilidad)'
+          ? 'Evalúa los 6 pilares DataROI (25% Retorno, 20% Empleo, 20% Empleo estable, 15% Mérito, 10% Protección IA, 10% Estabilidad)'
           : 'Pondera según tus prioridades personales elegidas en orden de importancia (suma 100%)'
       ],
       [
@@ -1411,8 +1500,9 @@ export default function DescubridorClient({
     );
   };
 
-  const exportarRankingCSV = () => {
+  const exportarRankingCSV = async () => {
     if (listaOrdenadaCompleta.length === 0) return;
+    const { descargarCSVEstilizado } = await import('@/lib/exportWriters');
     const { cabeceras, filas } = construirTablasRanking();
     descargarCSVEstilizado(
       `DataROI_Ranking_${regionActiva}_${queryGeneroParam}_${modoEvaluacion === 'calificacion' ? 'ScoreDataROI' : 'Afinidad'}_${corteSlug}.csv`,
@@ -1431,7 +1521,7 @@ export default function DescubridorClient({
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-1">
             <h1 className="text-2xl md:text-4xl font-black text-slate-900 tracking-tight">
-              Descubridor y Ranking Regional
+              Descubridor y ranking regional
             </h1>
             <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-extrabold">
               Corte {etiquetaCorte}
@@ -1450,7 +1540,7 @@ export default function DescubridorClient({
                   setPasoWizard(1);
                   setModoVistaFiltros('wizard');
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
               >
                 <Wand2 className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
                 Guía paso a paso
@@ -1459,7 +1549,7 @@ export default function DescubridorClient({
               <button
                 aria-expanded={modoVistaFiltros === 'expandido'}
                 onClick={() => setModoVistaFiltros(prev => (prev === 'colapsado' ? 'expandido' : 'colapsado'))}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors active:scale-95 cursor-pointer ${
                   modoVistaFiltros === 'expandido'
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
@@ -1492,7 +1582,7 @@ export default function DescubridorClient({
 
           <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-6">
             <div
-              className={`h-full rounded-full transition-all duration-300 ${
+              className={`h-full rounded-full transition-[width] duration-300 ${
                 pasoWizard === 3 && modoEvaluacion === 'calificacion'
                   ? 'bg-gradient-to-r from-emerald-600 to-teal-400'
                   : 'bg-gradient-to-r from-blue-600 to-indigo-500'
@@ -1563,7 +1653,7 @@ export default function DescubridorClient({
                       onClick={() => cambiarRegionConCalibracion(idReg)}
                       onMouseEnter={() => setRegionHover(idReg)}
                       onMouseLeave={() => setRegionHover(null)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95 cursor-pointer ${
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors active:scale-95 cursor-pointer ${
                         activa
                           ? meta.badgeActivo
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -1610,11 +1700,11 @@ export default function DescubridorClient({
             </div>
           )}
 
-          {/* PASO 2: PERSPECTIVA DE GÉNERO */}
+          {/* PASO 2: FILTRO POR SEXO */}
           {pasoWizard === 2 && (
             <div key="paso2" className="animate-in fade-in slide-in-from-right-4 duration-200">
               <h2 className="text-xl md:text-2xl font-black text-slate-900 mb-1">
-                2. ¿Bajo qué perspectiva deseas analizar los datos?
+                2. ¿Con qué filtro por sexo deseas analizar los datos?
               </h2>
               <p className="text-xs md:text-sm text-slate-600 mb-5">
                 Puedes consultar el mercado general o filtrar las muestras exclusivas de mujeres u hombres profesionistas en {infoRegActiva.corto}.
@@ -1648,7 +1738,7 @@ export default function DescubridorClient({
                       key={op.id}
                       aria-pressed={act}
                       onClick={() => cambiarGeneroConCalibracion(op.id)}
-                      className={`text-left p-4 rounded-2xl border-2 transition-all active:scale-95 cursor-pointer flex flex-col justify-between ${
+                      className={`text-left p-4 rounded-2xl border-2 transition-colors active:scale-95 cursor-pointer flex flex-col justify-between ${
                         act
                           ? estGen.activoCard
                           : 'border-slate-200 hover:border-slate-300 bg-white'
@@ -1691,7 +1781,7 @@ export default function DescubridorClient({
                   type="button"
                   aria-pressed={modoEvaluacion === 'calificacion'}
                   onClick={() => setModoEvaluacion('calificacion')}
-                  className={`text-left p-5 rounded-2xl border-2 transition-all active:scale-98 cursor-pointer flex flex-col justify-between ${
+                  className={`text-left p-5 rounded-2xl border-2 transition-colors active:scale-98 cursor-pointer flex flex-col justify-between ${
                     modoEvaluacion === 'calificacion'
                       ? 'border-emerald-600 bg-emerald-50/45 ring-2 ring-emerald-600/15 shadow-xs'
                       : 'border-slate-200 hover:border-emerald-300 bg-white'
@@ -1716,10 +1806,10 @@ export default function DescubridorClient({
                       </div>
                     </div>
                     <h3 className="text-lg font-black text-slate-900 mb-1.5">
-                      Ranking General por Calificación DataROI (0–100)
+                      Ranking general por calificación DataROI (0–100)
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Clasifica las <strong>{totalEnRegion} carreras</strong> de {infoRegActiva.corto} según su solidez integral en los <strong>6 Pilares Universales</strong> (Retorno salarial, Empleabilidad, Empleo Estable, Mérito, Blindaje IA y Estabilidad) con semáforo Verde, Amarillo y Rojo.
+                      Clasifica las <strong>{totalEnRegion} carreras</strong> de {infoRegActiva.corto} según su desempeño en los <strong>6 pilares DataROI</strong> (Retorno salarial, Empleabilidad, Empleo estable, Mérito, Protección IA y Estabilidad) con semáforo verde, amarillo y rojo.
                     </p>
                   </div>
                   <div className="mt-5 pt-3 border-t border-emerald-200/70 flex items-center justify-between text-xs font-bold text-emerald-800">
@@ -1732,7 +1822,7 @@ export default function DescubridorClient({
                   type="button"
                   aria-pressed={modoEvaluacion === 'afinidad'}
                   onClick={() => setModoEvaluacion('afinidad')}
-                  className={`text-left p-5 rounded-2xl border-2 transition-all active:scale-98 cursor-pointer flex flex-col justify-between ${
+                  className={`text-left p-5 rounded-2xl border-2 transition-colors active:scale-98 cursor-pointer flex flex-col justify-between ${
                     modoEvaluacion === 'afinidad'
                       ? 'border-blue-600 bg-blue-50/45 ring-2 ring-blue-600/15 shadow-xs'
                       : 'border-slate-200 hover:border-blue-300 bg-white'
@@ -1757,7 +1847,7 @@ export default function DescubridorClient({
                       </div>
                     </div>
                     <h3 className="text-lg font-black text-slate-900 mb-1.5">
-                      Descubridor por Afinidad Personal (Tus 5 Prioridades)
+                      Descubridor por afinidad personal (tus 5 prioridades)
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
                       En el siguiente paso fijarás tu meta salarial mínima y elegirás de <strong>1 a 5 prioridades</strong> específicas (ej. <em>Trabajo desde casa</em>, <em>Sector Público</em>, <em>Independencia</em> o <em>Corporativo</em>) para encontrar las carreras que mejor se adaptan a ti.
@@ -1813,21 +1903,21 @@ export default function DescubridorClient({
                     <button
                       type="button"
                       onClick={() => setSueldoMinimo(Math.ceil(sueldoPrepaActual / 500) * 500)}
-                      className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-white border border-slate-200 hover:border-emerald-500 text-slate-700 active:scale-95 transition-all cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-white border border-slate-200 hover:border-emerald-500 text-slate-700 active:scale-95 transition-colors cursor-pointer"
                     >
                       Igualar Prepa ({formatoMoneda(Math.ceil(sueldoPrepaActual / 500) * 500)})
                     </button>
                     <button
                       type="button"
                       onClick={() => setSueldoMinimo(Math.round(infoRegActiva.sueldo_lic / 500) * 500)}
-                      className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-white border border-slate-200 hover:border-emerald-500 text-slate-700 active:scale-95 transition-all cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-white border border-slate-200 hover:border-emerald-500 text-slate-700 active:scale-95 transition-colors cursor-pointer"
                     >
                       Media Lic. ({formatoMoneda(Math.round(infoRegActiva.sueldo_lic / 500) * 500)})
                     </button>
                     <button
                       type="button"
                       onClick={() => setSueldoMinimo(metaAltaDinamica)}
-                      className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 active:scale-95 transition-all cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 active:scale-95 transition-colors cursor-pointer"
                     >
                       Meta Alta P75 ({formatoMoneda(metaAltaDinamica)})
                     </button>
@@ -1876,7 +1966,7 @@ export default function DescubridorClient({
                       aria-pressed={isActive}
                       onClick={() => togglePreferencia(pref.id)}
                       disabled={bloqueadaPorTope}
-                      className={`text-left p-3 rounded-xl border-2 transition-all active:scale-98 flex items-start gap-3 ${
+                      className={`text-left p-3 rounded-xl border-2 transition-colors active:scale-98 flex items-start gap-3 ${
                         bloqueadaPorTope
                           ? 'border-slate-100 bg-slate-50/50 opacity-45 cursor-not-allowed'
                           : `${estilo.btn} cursor-pointer`
@@ -1908,7 +1998,7 @@ export default function DescubridorClient({
             {pasoWizard > 1 ? (
               <button
                 onClick={() => setPasoWizard(p => p - 1)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 active:scale-95 transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" aria-hidden="true" /> Anterior
               </button>
@@ -1919,7 +2009,7 @@ export default function DescubridorClient({
             {pasoWizard < 3 ? (
               <button
                 onClick={() => setPasoWizard(p => p + 1)}
-                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs md:text-sm font-black text-white shadow-xs active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs md:text-sm font-black text-white shadow-xs active:scale-95 transition-colors cursor-pointer"
               >
                 Siguiente paso <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -1927,7 +2017,7 @@ export default function DescubridorClient({
               modoEvaluacion === 'calificacion' ? (
                 <button
                   onClick={irARankingDesdeWizard}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs md:text-sm font-black text-white shadow-sm active:scale-95 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs md:text-sm font-black text-white shadow-sm active:scale-95 transition-colors cursor-pointer"
                 >
                   <Trophy className="w-4 h-4" aria-hidden="true" />
                   Abrir Ranking General DataROI (0–100) <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -1935,7 +2025,7 @@ export default function DescubridorClient({
               ) : (
                 <button
                   onClick={() => setPasoWizard(4)}
-                  className="inline-flex items-center gap-1.5 px-6 py-2.5 min-h-[36px] rounded-xl bg-blue-600 hover:bg-blue-700 text-xs md:text-sm font-black text-white shadow-xs active:scale-95 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-6 py-2.5 min-h-[36px] rounded-xl bg-blue-600 hover:bg-blue-700 text-xs md:text-sm font-black text-white shadow-xs active:scale-95 transition-colors cursor-pointer"
                 >
                   Siguiente paso: Elegir prioridades <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -1947,7 +2037,7 @@ export default function DescubridorClient({
                   setModoEvaluacion('afinidad');
                   irARankingDesdeWizard();
                 }}
-                className={`inline-flex items-center gap-2 px-6 py-2.5 min-h-[36px] rounded-xl text-xs md:text-sm font-black transition-all active:scale-95 ${
+                className={`inline-flex items-center gap-2 px-6 py-2.5 min-h-[36px] rounded-xl text-xs md:text-sm font-black transition-colors active:scale-95 ${
                   activos.length > 0
                     ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer'
                     : 'bg-slate-200 text-slate-600 cursor-not-allowed'
@@ -1970,7 +2060,7 @@ export default function DescubridorClient({
               <button
                 aria-pressed={modoEvaluacion === 'calificacion'}
                 onClick={() => setModoEvaluacion('calificacion')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-colors active:scale-95 cursor-pointer ${
                   modoEvaluacion === 'calificacion'
                     ? 'bg-emerald-700 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -1987,20 +2077,20 @@ export default function DescubridorClient({
                     setModoVistaFiltros('expandido');
                   }
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-black transition-colors active:scale-95 cursor-pointer ${
                   modoEvaluacion === 'afinidad'
                     ? 'bg-blue-600 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <Target className="w-3.5 h-3.5" aria-hidden="true" />
-                Por Afinidad ({activos.length}/{MAX_PRIORIDADES})
+                Por afinidad ({activos.length}/{MAX_PRIORIDADES})
               </button>
             </div>
 
             <button
               onClick={() => setModoVistaFiltros('expandido')}
-              title="Clic para cambiar la macro-región"
+              title="Clic para cambiar la macrorregión"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 text-xs font-bold text-slate-800 border border-slate-200/80 transition-colors cursor-pointer"
             >
               <MapPin className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
@@ -2009,7 +2099,7 @@ export default function DescubridorClient({
 
             <button
               onClick={() => setModoVistaFiltros('expandido')}
-              title="Clic para cambiar la perspectiva de género"
+              title="Clic para cambiar el filtro por sexo"
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${ESTILOS_GENERO[generoActivo].activoBtn}`}
             >
               <Users className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2081,7 +2171,7 @@ export default function DescubridorClient({
                         }
                       }
                     }}
-                    placeholder="¿En qué estado vives? (ej. Jalisco, Tabasco...)"
+                    placeholder="¿En qué estado vives? (ej. Jalisco, Tabasco…)"
                     className="w-full pl-8 pr-2.5 py-1.5 min-h-[34px] rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder-slate-500 focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   />
                 </div>
@@ -2115,7 +2205,7 @@ export default function DescubridorClient({
                       onClick={() => cambiarRegionConCalibracion(idReg)}
                       onMouseEnter={() => setRegionHover(idReg)}
                       onMouseLeave={() => setRegionHover(null)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all active:scale-95 cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors active:scale-95 cursor-pointer ${
                         activa
                           ? meta.badgeActivo
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -2162,13 +2252,13 @@ export default function DescubridorClient({
               <div>
                 <span className="font-black text-sm text-slate-900 flex items-center gap-2 mb-2">
                   <Users className="w-4 h-4 text-blue-600" aria-hidden="true" />
-                  2. Perspectiva del Ranking
+                  2. Filtro por sexo
                 </span>
                 <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
                   {([
-                    { id: 0 as CodigoGenero, label: 'Total General' },
-                    { id: 2 as CodigoGenero, label: 'Solo Mujeres' },
-                    { id: 1 as CodigoGenero, label: 'Solo Hombres' }
+                    { id: 0 as CodigoGenero, label: 'Total general' },
+                    { id: 2 as CodigoGenero, label: 'Solo mujeres' },
+                    { id: 1 as CodigoGenero, label: 'Solo hombres' }
                   ]).map((op) => {
                     const act = generoActivo === op.id;
                     return (
@@ -2176,7 +2266,7 @@ export default function DescubridorClient({
                         key={op.id}
                         aria-pressed={act}
                         onClick={() => cambiarGeneroConCalibracion(op.id)}
-                        className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-colors active:scale-95 cursor-pointer ${
                           act ? ESTILOS_GENERO[op.id].activoBtn : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
@@ -2263,12 +2353,12 @@ export default function DescubridorClient({
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-3.5 border-b border-slate-100">
                 <div>
                   <span className="text-[11px] font-black uppercase tracking-wider text-blue-600 block">
-                    Método de Evaluación
+                    Método de evaluación
                   </span>
                   <h2 className="font-black text-base text-slate-900">
                     {modoEvaluacion === 'calificacion'
-                      ? 'Ranking General por Calificación DataROI (0–100)'
-                      : `Descubridor por Afinidad Personal (${activos.length}/${MAX_PRIORIDADES} prioridades)`}
+                      ? 'Ranking general por calificación DataROI (0–100)'
+                      : `Descubridor por afinidad personal (${activos.length}/${MAX_PRIORIDADES} prioridades)`}
                   </h2>
                 </div>
 
@@ -2276,7 +2366,7 @@ export default function DescubridorClient({
                   <button
                     aria-pressed={modoEvaluacion === 'calificacion'}
                     onClick={() => setModoEvaluacion('calificacion')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-colors active:scale-95 cursor-pointer ${
                       modoEvaluacion === 'calificacion'
                         ? 'bg-emerald-700 text-white shadow-2xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -2288,14 +2378,14 @@ export default function DescubridorClient({
                   <button
                     aria-pressed={modoEvaluacion === 'afinidad'}
                     onClick={() => setModoEvaluacion('afinidad')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-black transition-colors active:scale-95 cursor-pointer ${
                       modoEvaluacion === 'afinidad'
                         ? 'bg-blue-600 text-white shadow-2xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     <Target className="w-3.5 h-3.5" aria-hidden="true" />
-                    Por Afinidad (% de afinidad)
+                    Por afinidad (% de afinidad)
                   </button>
                 </div>
               </div>
@@ -2306,24 +2396,24 @@ export default function DescubridorClient({
                     <Trophy className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
                       <strong className="block font-black text-sm mb-1">
-                        Modo Calificación Integral DataROI (0–100) activo
+                        Modo Calificación integral DataROI (0–100) activo
                       </strong>
                       <p className="text-slate-700 leading-relaxed">
-                        Evalúa todas las licenciaturas certificadas bajo los <strong>6 Pilares Universales fijos</strong> sin filtros personales ni piso salarial excluyente.
+                        Evalúa todas las licenciaturas certificadas bajo los <strong>6 pilares DataROI fijos</strong> sin filtros personales ni piso salarial excluyente.
                       </p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
-                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">25% · Retorno Salarial</div>
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">25% · Retorno salarial</div>
                     <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">20% · Empleabilidad</div>
                     <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800 inline-flex items-center gap-1">
-                      <span>20% · Empleo Estable</span>
+                      <span>20% · Empleo estable</span>
                       <MicroAyuda termino="empleo_estable" />
                     </div>
                     <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">15% · Meritocracia</div>
-                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">10% · Blindaje IA y Tendencia</div>
-                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">10% · Estabilidad de Vida</div>
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">10% · Protección IA y tendencia</div>
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-emerald-200/80 font-bold text-slate-800">10% · Estabilidad de vida</div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -2333,10 +2423,10 @@ export default function DescubridorClient({
                     <button
                       type="button"
                       onClick={() => setModoEvaluacion('afinidad')}
-                      className="px-4 py-2 min-h-[36px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs active:scale-95 transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
+                      className="px-4 py-2 min-h-[36px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs active:scale-95 transition-colors cursor-pointer inline-flex items-center gap-1.5 shadow-2xs"
                     >
                       <Target className="w-3.5 h-3.5" aria-hidden="true" />
-                      Cambiar a modo Por Afinidad
+                      Cambiar a modo por afinidad
                     </button>
                   </div>
                 </div>
@@ -2379,7 +2469,7 @@ export default function DescubridorClient({
                           aria-pressed={estaGuardada}
                           onClick={() => togglePreferencia(pref.id)}
                           disabled={bloqueadaPorTope}
-                          className={`text-left p-3 min-h-[36px] rounded-xl border-2 transition-all duration-150 flex flex-col justify-between relative ${
+                          className={`text-left p-3 min-h-[36px] rounded-xl border-2 transition-colors duration-150 flex flex-col justify-between relative ${
                             bloqueadaPorTope
                               ? 'border-slate-100 bg-slate-50/50 opacity-45 cursor-not-allowed'
                               : `${estilo.btn} cursor-pointer`
@@ -2467,7 +2557,7 @@ export default function DescubridorClient({
             <div className="no-print flex flex-wrap items-center gap-2 min-w-0">
               <button
                 onClick={compartirRankingLink}
-                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
               >
                 {copiadoRanking ? <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" /> : <Share2 className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />}
                 {copiadoRanking ? 'Enlace copiado' : 'Compartir'}
@@ -2476,7 +2566,7 @@ export default function DescubridorClient({
               <button
                 onClick={exportarRankingExcel}
                 title="Descargar Libro de Excel (.xlsx) con 2 Hojas"
-                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-bold text-white shadow-2xs active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-bold text-white shadow-2xs active:scale-95 transition-colors cursor-pointer"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
                 Excel (2 Hojas)
@@ -2485,7 +2575,7 @@ export default function DescubridorClient({
               <button
                 onClick={exportarRankingCSV}
                 title="Descargar tabla en formato CSV limpio"
-                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
                 CSV
@@ -2617,7 +2707,7 @@ export default function DescubridorClient({
                   <Link
                     key={carrera.cve_carrera}
                     href={`/carrera/${carrera.cve_carrera}?region=${regionActiva}&genero=${queryGeneroParam}`}
-                    className={`print-avoid-break block bg-gradient-to-b from-white via-white to-slate-50/75 p-5 rounded-2xl border-2 transition-all duration-300 hover:-translate-y-1 group relative overflow-hidden ${borderClass}`}
+                    className={`cv-card-auto print-avoid-break block bg-gradient-to-b from-white via-white to-slate-50/75 p-5 rounded-2xl border-2 transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 group relative overflow-hidden tabular-nums ${borderClass}`}
                   >
                     <div
                       className={`absolute bottom-0 left-0 h-1 opacity-25 ${
@@ -2666,8 +2756,8 @@ export default function DescubridorClient({
                             </span>
 
                             <BadgeTendencia
-                              codigo={carrera.perfilActivo?.tendencia_codigo || carrera.tendencia_codigo}
-                              etiqueta={carrera.perfilActivo?.tendencia_salarial || carrera.tendencia_salarial}
+                              codigo={carrera.perfilActivo?.tend || carrera.tendencia_codigo}
+                              etiqueta={carrera.perfilActivo?.tendEtiqueta || 'Estable'}
                             />
 
                             <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${capexInfo.clase}`}>
@@ -2741,7 +2831,7 @@ export default function DescubridorClient({
 
                                   <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-1.5">
                                     <div
-                                      className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                                      className={`h-full rounded-full transition-[width] duration-500 ${barColor}`}
                                       style={{ width: `${Math.max(8, Math.min(100, item.score))}%` }}
                                     />
                                   </div>
@@ -2777,7 +2867,7 @@ export default function DescubridorClient({
                             aria-pressed={enComparador}
                             onClick={(e) => toggleCarreraComparar(e, carrera.cve_carrera)}
                             disabled={topeComparador}
-                            className={`px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-all active:scale-95 inline-flex items-center gap-1.5 ${
+                            className={`px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-colors active:scale-95 inline-flex items-center gap-1.5 ${
                               enComparador && slotEstilo
                                 ? `${slotEstilo.btnClass} cursor-pointer`
                                 : topeComparador
@@ -2790,7 +2880,7 @@ export default function DescubridorClient({
                           </button>
 
                           <div className="bg-slate-100 p-2 rounded-full group-hover:bg-blue-600 transition-colors">
-                            <ChevronRight className="w-5 h-5 text-slate-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" aria-hidden="true" />
+                            <ChevronRight className="w-5 h-5 text-slate-600 group-hover:text-white group-hover:translate-x-0.5 transition-[transform,color]" aria-hidden="true" />
                           </div>
                         </div>
                       </div>
@@ -2803,8 +2893,8 @@ export default function DescubridorClient({
               {carrerasRestantes > 0 && (
                 <div className="no-print pt-5 text-center">
                   <button
-                    onClick={() => setMostrarTodas(prev => !prev)}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white border-2 border-slate-200 hover:border-blue-600 hover:text-blue-600 font-bold text-xs md:text-sm text-slate-700 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                    onClick={() => setExpandedFilterKey(mostrarTodas ? null : filterKey)}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white border-2 border-slate-200 hover:border-blue-600 hover:text-blue-600 font-bold text-xs md:text-sm text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
                   >
                     {mostrarTodas ? (
                       <>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -218,6 +218,27 @@ const ETIQUETAS_TABLAS_INGESTA: { key: keyof ConteosIngesta; label: string }[] =
 
 type TablaLote = keyof typeof LOTE_POR_TABLA;
 
+const INGESTA_TOKEN_KEY = 'dataroi_ingesta_token';
+
+function subscribeIngestaToken(cb: () => void) {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener('storage', cb);
+  return () => window.removeEventListener('storage', cb);
+}
+
+function getSnapshotIngestaToken(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.sessionStorage.getItem(INGESTA_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function getServerIngestaToken(): string {
+  return '';
+}
+
 export default function ActualizarDatosPage() {
   const router = useRouter();
 
@@ -225,7 +246,14 @@ export default function ActualizarDatosPage() {
   const [cargandoEstado, setCargandoEstado] = useState(false);
   const [errorEstado, setErrorEstado] = useState<string | null>(null);
 
-  const [adminToken, setAdminToken] = useState('');
+  const tokenGuardado = useSyncExternalStore(
+    subscribeIngestaToken,
+    getSnapshotIngestaToken,
+    getServerIngestaToken
+  );
+  const [adminTokenManual, setAdminTokenManual] = useState<string | null>(null);
+  const adminToken = adminTokenManual ?? tokenGuardado;
+  const setAdminToken = (v: string) => setAdminTokenManual(v);
   const [modoDryRun, setModoDryRun] = useState(false);
 
   const [archivoPred, setArchivoPred] = useState<ArchivoCargado | null>(null);
@@ -256,11 +284,29 @@ export default function ActualizarDatosPage() {
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [resultadoIngesta, setResultadoIngesta] = useState<ResultadoIngestaResponse | null>(null);
 
+  const aplicarSnapshotMeta = useCallback((data: EstadoActualIngesta) => {
+    setEstadoActual(data);
+    if (data.meta) {
+      setMetaAnioInicio(data.meta.anio_inicio ?? 2021);
+      setMetaUltimoAnio(data.meta.ultimo_anio ?? 2026);
+      setMetaUltimoTrim(data.meta.ultimo_trimestre ?? 2);
+      setMetaInpcBase(data.meta.inpc_base != null ? String(data.meta.inpc_base) : '');
+      if (data.meta.costos_roi) setCostosRoi(data.meta.costos_roi);
+      setMetaCanasta({
+        canasta_alimentaria_urbana: data.meta.canasta_alimentaria_urbana ?? null,
+        canasta_completa_urbana: data.meta.canasta_completa_urbana ?? null,
+        canasta_alimentaria_rural: data.meta.canasta_alimentaria_rural ?? null,
+        canasta_completa_rural: data.meta.canasta_completa_rural ?? null,
+        etiqueta_canasta: data.meta.etiqueta_canasta ?? null
+      });
+    }
+  }, []);
+
   const cargarEstadoBD = useCallback(async (tokenOverride?: unknown) => {
     let tokenHeader = typeof tokenOverride === 'string' ? tokenOverride.trim() : '';
     if (!tokenHeader && typeof window !== 'undefined') {
       try {
-        tokenHeader = (sessionStorage.getItem('dataroi_ingesta_token') || '').trim();
+        tokenHeader = (sessionStorage.getItem(INGESTA_TOKEN_KEY) || '').trim();
       } catch {
         // Sin impacto
       }
@@ -289,47 +335,53 @@ export default function ActualizarDatosPage() {
         return;
       }
 
-      setEstadoActual(data);
       try {
-        sessionStorage.setItem('dataroi_ingesta_token', tokenHeader);
+        sessionStorage.setItem(INGESTA_TOKEN_KEY, tokenHeader);
       } catch {
         // Sin impacto
       }
-      if (data.meta) {
-        setMetaAnioInicio(data.meta.anio_inicio ?? 2021);
-        setMetaUltimoAnio(data.meta.ultimo_anio ?? 2026);
-        setMetaUltimoTrim(data.meta.ultimo_trimestre ?? 2);
-        setMetaInpcBase(data.meta.inpc_base != null ? String(data.meta.inpc_base) : '');
-        if (data.meta.costos_roi) setCostosRoi(data.meta.costos_roi);
-        setMetaCanasta({
-          canasta_alimentaria_urbana: data.meta.canasta_alimentaria_urbana ?? null,
-          canasta_completa_urbana: data.meta.canasta_completa_urbana ?? null,
-          canasta_alimentaria_rural: data.meta.canasta_alimentaria_rural ?? null,
-          canasta_completa_rural: data.meta.canasta_completa_rural ?? null,
-          etiqueta_canasta: data.meta.etiqueta_canasta ?? null
-        });
-      }
+      aplicarSnapshotMeta(data);
     } catch {
       setErrorEstado('No fue posible conectar con el servidor para verificar la base de datos.');
     } finally {
       setCargandoEstado(false);
     }
-  }, []);
+  }, [aplicarSnapshotMeta]);
 
   useEffect(() => {
-    let guardado = '';
-    try {
-      guardado = sessionStorage.getItem('dataroi_ingesta_token') || '';
-      if (guardado) setAdminToken(guardado);
-    } catch {
-      // Sin impacto
+    const tokenInicial = tokenGuardado.trim();
+    if (!tokenInicial) return;
+    let cancelado = false;
+    async function hidratarEstadoInicial() {
+      try {
+        const res = await fetch('/api/ingesta', {
+          cache: 'no-store',
+          headers: { 'x-ingesta-token': tokenInicial }
+        });
+        const data = await res.json().catch(() => null);
+        if (cancelado) return;
+        if (res.status === 401) {
+          setEstadoActual(null);
+          setErrorEstado(data?.error || 'Clave de administrador incorrecta. Acceso denegado.');
+          return;
+        }
+        if (!res.ok || !data?.ok) {
+          setErrorEstado(data?.error || `Error HTTP ${res.status} al consultar el estado actual.`);
+          return;
+        }
+        setErrorEstado(null);
+        aplicarSnapshotMeta(data);
+      } catch {
+        if (!cancelado) {
+          setErrorEstado('No fue posible conectar con el servidor para verificar la base de datos.');
+        }
+      }
     }
-    if (guardado) {
-      cargarEstadoBD(guardado);
-    } else {
-      setCargandoEstado(false);
-    }
-  }, [cargarEstadoBD]);
+    void hidratarEstadoInicial();
+    return () => {
+      cancelado = true;
+    };
+  }, [tokenGuardado, aplicarSnapshotMeta]);
 
   const manejarCSV = async (
     file: File,
@@ -636,7 +688,7 @@ export default function ActualizarDatosPage() {
             type="button"
             onClick={() => cargarEstadoBD(adminToken)}
             disabled={cargandoEstado}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-black text-white self-start lg:self-center cursor-pointer active:scale-95 transition-all"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-black text-white self-start lg:self-center cursor-pointer active:scale-95 transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-blue-400 ${cargandoEstado ? 'animate-spin' : ''}`} />
             Refrescar Estado BD
@@ -745,7 +797,7 @@ export default function ActualizarDatosPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             
             {/* 1. predicciones_roi */}
-            <div className={`p-4 rounded-2xl border-2 border-dashed transition-all ${
+            <div className={`p-4 rounded-2xl border-2 border-dashed transition-colors ${
               archivoPred?.error
                 ? 'border-rose-300 bg-rose-50/40'
                 : archivoPred
@@ -791,7 +843,7 @@ export default function ActualizarDatosPage() {
             </div>
 
             {/* 2. benchmarks_prepa */}
-            <div className={`p-4 rounded-2xl border-2 border-dashed transition-all ${
+            <div className={`p-4 rounded-2xl border-2 border-dashed transition-colors ${
               archivoPrepa?.error
                 ? 'border-rose-300 bg-rose-50/40'
                 : archivoPrepa
@@ -837,7 +889,7 @@ export default function ActualizarDatosPage() {
             </div>
 
             {/* 3. satelites_cultura */}
-            <div className={`p-4 rounded-2xl border-2 border-dashed transition-all ${
+            <div className={`p-4 rounded-2xl border-2 border-dashed transition-colors ${
               archivoSat?.error
                 ? 'border-rose-300 bg-rose-50/40'
                 : archivoSat
@@ -883,7 +935,7 @@ export default function ActualizarDatosPage() {
             </div>
 
             {/* 4. satelites_prepa */}
-            <div className={`p-4 rounded-2xl border-2 border-dashed transition-all ${
+            <div className={`p-4 rounded-2xl border-2 border-dashed transition-colors ${
               archivoSatPrepa?.error
                 ? 'border-rose-300 bg-rose-50/40'
                 : archivoSatPrepa
@@ -929,7 +981,7 @@ export default function ActualizarDatosPage() {
             </div>
 
             {/* 5. meta_pipeline JSON */}
-            <div className={`sm:col-span-2 p-4 rounded-2xl border-2 border-dashed transition-all ${
+            <div className={`sm:col-span-2 p-4 rounded-2xl border-2 border-dashed transition-colors ${
               nombreJsonMeta
                 ? 'border-emerald-400 bg-emerald-50/40'
                 : 'border-slate-200 hover:border-blue-400 bg-slate-50/60'
@@ -977,7 +1029,7 @@ export default function ActualizarDatosPage() {
             </div>
 
             {/* 6. perfil_edad_anuies (v1.1) */}
-            <div className={`p-4 rounded-2xl border-2 border-dashed transition-all ${
+            <div className={`p-4 rounded-2xl border-2 border-dashed transition-colors ${
               archivoPerfilEdad?.error
                 ? 'border-rose-300 bg-rose-50/40'
                 : archivoPerfilEdad
@@ -1023,7 +1075,7 @@ export default function ActualizarDatosPage() {
             </div>
 
             {/* 7. costos_ocultos_carrera (v1.1) */}
-            <div className={`p-4 rounded-2xl border-2 border-dashed transition-all ${
+            <div className={`p-4 rounded-2xl border-2 border-dashed transition-colors ${
               archivoCostosOcultos?.error
                 ? 'border-rose-300 bg-rose-50/40'
                 : archivoCostosOcultos
@@ -1225,7 +1277,7 @@ export default function ActualizarDatosPage() {
                 type="password"
                 value={adminToken}
                 onChange={e => setAdminToken(e.target.value)}
-                placeholder="Ingresa tu clave secreta..."
+                placeholder="Ingresa tu clave secreta…"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-bold"
               />
               <button
@@ -1260,7 +1312,7 @@ export default function ActualizarDatosPage() {
                 </div>
                 <div className="w-full h-2 bg-blue-100 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-blue-600 to-indigo-500 rounded-full transition-all duration-300"
+                    className="h-full bg-gradient-to-r from-blue-600 to-indigo-500 rounded-full transition-colors duration-300"
                     style={{ width: `${Math.max(6, pctProgreso)}%` }}
                   />
                 </div>
@@ -1280,7 +1332,7 @@ export default function ActualizarDatosPage() {
               type="button"
               disabled={enviando || !hayAlgoParaSubir || hayErroresArchivos}
               onClick={ejecutarIngesta}
-              className={`w-full py-3 px-4 rounded-xl font-black text-xs md:text-sm inline-flex items-center justify-center gap-2 transition-all active:scale-95 ${
+              className={`w-full py-3 px-4 rounded-xl font-black text-xs md:text-sm inline-flex items-center justify-center gap-2 transition-colors active:scale-95 ${
                 enviando || !hayAlgoParaSubir || hayErroresArchivos
                   ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                   : modoDryRun
@@ -1404,7 +1456,7 @@ export default function ActualizarDatosPage() {
                   </div>
 
                   <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                    <span className="text-[10.5px] font-bold uppercase text-slate-400 block">Carreras Certificadas</span>
+                    <span className="text-[10.5px] font-bold uppercase text-slate-400 block">Carreras certificadas</span>
                     <div className="flex items-center gap-1.5 mt-1 font-black text-sm">
                       <span className="text-slate-500">{resultadoIngesta.impacto.antes.total_carreras_certificadas}</span>
                       <ArrowRight className="w-3.5 h-3.5 text-blue-600" />
@@ -1413,7 +1465,7 @@ export default function ActualizarDatosPage() {
                     <span className="text-[10.5px] font-bold text-emerald-700 block mt-0.5">
                       {resultadoIngesta.impacto.carreras_nuevas.length > 0
                         ? `+${resultadoIngesta.impacto.carreras_nuevas.length} carreras nuevas`
-                        : 'Mismo padrón certificado'}
+                        : 'Mismas carreras registradas'}
                     </span>
                   </div>
 

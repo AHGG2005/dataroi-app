@@ -53,7 +53,12 @@ interface NavbarApiPayload {
   metaPipeline?: MetaPipelineInfo;
 }
 
-function NavbarContenido() {
+interface NavbarGlobalProps {
+  versionCorte?: string;
+  etiquetaCorteInicial?: string;
+}
+
+function NavbarContenido({ versionCorte, etiquetaCorteInicial }: NavbarGlobalProps) {
   const pathname = usePathname() || '/';
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -68,8 +73,31 @@ function NavbarContenido() {
 
   const [cvesVersus, setCvesVersus] = useState<string[]>([]);
   const [popoverAbierto, setPopoverAbierto] = useState(false);
-  const [regionVersus, setRegionVersus] = useState<RegionClave>('nacional');
-  const [generoVersus, setGeneroVersus] = useState<CodigoGenero>(0);
+  const [versusOverride, setVersusOverride] = useState<{
+    searchKey: string;
+    region?: RegionClave;
+    genero?: CodigoGenero;
+  } | null>(null);
+
+  const searchKey = searchParams.toString();
+  const regParam = searchParams.get('region');
+  const genParam = searchParams.get('genero');
+  const regionUrl: RegionClave = regParam ? normalizarRegion(regParam) : 'nacional';
+  const generoUrl: CodigoGenero =
+    genParam === '1' || genParam === 'hombres'
+      ? 1
+      : genParam === '2' || genParam === 'mujeres'
+        ? 2
+        : 0;
+
+  const regionVersus: RegionClave =
+    versusOverride && versusOverride.searchKey === searchKey && versusOverride.region !== undefined
+      ? versusOverride.region
+      : regionUrl;
+  const generoVersus: CodigoGenero =
+    versusOverride && versusOverride.searchKey === searchKey && versusOverride.genero !== undefined
+      ? versusOverride.genero
+      : generoUrl;
 
   const [navbarVisible, setNavbarVisible] = useState(true);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -83,7 +111,12 @@ function NavbarContenido() {
     let cancelado = false;
     async function cargarNavbar() {
       try {
-        const url = reloadMetaTick > 0 ? `/api/datos/navbar?v=${reloadMetaTick}` : '/api/datos/navbar';
+        const url =
+          reloadMetaTick > 0
+            ? `/api/datos/navbar?v=${reloadMetaTick}`
+            : versionCorte
+              ? `/api/datos/navbar?corte=${encodeURIComponent(versionCorte)}`
+              : '/api/datos/navbar';
         const res = await fetch(url, reloadMetaTick > 0 ? { cache: 'no-store' } : undefined);
         if (!res.ok) return;
         const json: NavbarApiPayload = await res.json();
@@ -99,7 +132,7 @@ function NavbarContenido() {
     return () => {
       cancelado = true;
     };
-  }, [reloadMetaTick]);
+  }, [reloadMetaTick, versionCorte]);
 
   useEffect(() => {
     const syncVersus = () => {
@@ -135,15 +168,6 @@ function NavbarContenido() {
       window.removeEventListener(EVENTO_ABRIR_MODAL_VERSUS, onAbrirVersus);
     };
   }, [router, regionVersus, generoVersus]);
-
-  useEffect(() => {
-    const regParam = searchParams.get('region');
-    if (regParam) setRegionVersus(normalizarRegion(regParam));
-    const genParam = searchParams.get('genero');
-    if (genParam === '1' || genParam === 'hombres') setGeneroVersus(1);
-    else if (genParam === '2' || genParam === 'mujeres') setGeneroVersus(2);
-    else if (genParam === '0' || genParam === 'total') setGeneroVersus(0);
-  }, [searchParams]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -285,6 +309,8 @@ function NavbarContenido() {
     router.push(urlDestinoComparar);
   };
 
+  const etiquetaCorteVisible = metaPipeline?.etiqueta_corte || etiquetaCorteInicial;
+
   const esCatalogo = pathname === '/';
   const esDescubridor = pathname.startsWith('/descubrir');
   const esComparar = pathname.startsWith('/comparar');
@@ -314,7 +340,7 @@ function NavbarContenido() {
               DataROI <span className="text-blue-600">México</span>
             </span>
             <span className="hidden sm:block text-[11px] font-bold text-slate-600 tracking-wide">
-              {metaPipeline ? `${metaPipeline.etiqueta_corte} · ENOE + ANUIES` : 'ENOE INEGI + ANUIES'}
+              {etiquetaCorteVisible ? `${etiquetaCorteVisible} · ENOE + ANUIES` : 'ENOE INEGI + ANUIES'}
             </span>
           </div>
         </Link>
@@ -328,78 +354,78 @@ function NavbarContenido() {
         >
           <Link
             href="/"
-            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg transition-all ${
+            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 lg:px-2 xl:px-3 py-1.5 rounded-lg transition-colors ${
               esCatalogo
                 ? 'bg-white text-slate-950 shadow-xs'
                 : 'hover:text-slate-950 hover:bg-white/60'
             }`}
           >
-            <LayoutGrid className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+            <LayoutGrid className="w-3.5 h-3.5 hidden sm:inline shrink-0" aria-hidden="true" />
             <span>Catálogo</span>
           </Link>
           <Link
             href="/descubrir"
-            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg transition-all ${
+            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 lg:px-2 xl:px-3 py-1.5 rounded-lg transition-colors ${
               esDescubridor
                 ? 'bg-white text-slate-950 shadow-xs'
                 : 'hover:text-slate-950 hover:bg-white/60'
             }`}
           >
-            <Compass className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+            <Compass className="w-3.5 h-3.5 hidden sm:inline shrink-0" aria-hidden="true" />
             <span>Descubridor</span>
           </Link>
           <Link
             href={urlDestinoComparar}
-            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg transition-all ${
+            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 lg:px-2 xl:px-3 py-1.5 rounded-lg transition-colors ${
               esComparar
                 ? 'bg-white text-slate-950 shadow-xs'
                 : 'hover:text-slate-950 hover:bg-white/60'
             }`}
           >
-            <Scale className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+            <Scale className="w-3.5 h-3.5 hidden sm:inline shrink-0" aria-hidden="true" />
             <span>Comparar</span>
           </Link>
           <Link
             href="/laboratorio"
-            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg transition-all ${
+            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 lg:px-2 xl:px-3 py-1.5 rounded-lg transition-colors ${
               esLaboratorio
                 ? 'bg-white text-slate-950 shadow-xs'
                 : 'hover:text-slate-950 hover:bg-white/60'
             }`}
           >
-            <FlaskConical className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+            <FlaskConical className="w-3.5 h-3.5 hidden sm:inline shrink-0" aria-hidden="true" />
             <span>Laboratorio</span>
           </Link>
           <Link
             href="/metodologia"
-            className={`hidden xl:inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+            className={`hidden lg:inline-flex items-center justify-center gap-1.5 lg:px-2 xl:px-3 py-1.5 rounded-lg transition-colors ${
               esMetodologia
                 ? 'bg-white text-slate-950 shadow-xs'
                 : 'hover:text-slate-950 hover:bg-white/60'
             }`}
           >
-            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+            <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Metodología</span>
           </Link>
           {mostrarAdmin && (
             <Link
               href="/actualizar"
-              className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg transition-all ${
+              className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 lg:px-2 xl:px-3 py-1.5 rounded-lg transition-colors ${
                 esActualizar
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'hover:text-slate-950 hover:bg-white/60'
               }`}
             >
-              <UploadCloud className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
-              <span>Subir Corte</span>
+              <UploadCloud className="w-3.5 h-3.5 hidden sm:inline shrink-0" aria-hidden="true" />
+              <span>Subir corte</span>
             </Link>
           )}
         </nav>
 
         {/* Buscador rápido + Botón Versus */}
         <div className="order-2 lg:order-3 flex items-center gap-2 ml-auto lg:ml-0">
-          <div ref={searchContainerRef} className="relative w-36 sm:w-56 md:w-64">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div ref={searchContainerRef} className="relative w-36 sm:w-56 md:w-64 lg:w-44 xl:w-64">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
             <input
               type="search"
               value={busqueda}
@@ -408,7 +434,7 @@ function NavbarContenido() {
                 setBusqueda(e.target.value);
                 setSearchFocused(true);
               }}
-              placeholder="Buscar carrera, oficio o área..."
+              placeholder="Buscar carrera, oficio o área…"
               aria-label="Buscar carrera en DataROI"
               className="w-full min-h-[36px] pl-8 pr-3 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 placeholder-slate-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
             />
@@ -457,16 +483,16 @@ function NavbarContenido() {
               onClick={() => setPopoverAbierto(prev => !prev)}
               aria-expanded={popoverAbierto}
               aria-label="Abrir lista de comparación Versus"
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl border text-xs font-black transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl border text-xs font-black transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 cvesVersus.length > 0
                   ? 'bg-slate-900 text-white border-slate-900 shadow-xs hover:bg-slate-800'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
             >
-              <Scale className="w-3.5 h-3.5" />
+              <Scale className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Versus</span>
               <span
-                className={`px-1.5 py-0.5 rounded-md text-[11px] font-black ${
+                className={`px-1.5 py-0.5 rounded-md text-[11px] font-black tabular-nums ${
                   cvesVersus.length > 0 ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
                 }`}
               >
@@ -479,13 +505,13 @@ function NavbarContenido() {
                 ref={versusDialogRef}
                 role="dialog"
                 aria-modal="true"
-                aria-label="Mesa de Comparación Versus"
+                aria-label="Mesa de comparación Versus"
                 className="fixed inset-x-3 top-14 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 z-50 space-y-3"
               >
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-xs font-black text-slate-950 uppercase tracking-wide">
-                      Mesa de Comparación ({cvesVersus.length}/3)
+                      Mesa de comparación ({cvesVersus.length}/3)
                     </h3>
                     <p className="text-[11px] text-slate-600">
                       Elige hasta 3 carreras y compáralas lado a lado.
@@ -500,7 +526,7 @@ function NavbarContenido() {
                       }}
                       className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:text-rose-700 cursor-pointer"
                     >
-                      <Trash2 className="w-3 h-3" /> Vaciar
+                      <Trash2 className="w-3 h-3" aria-hidden="true" /> Vaciar
                     </button>
                   )}
                 </div>
@@ -515,7 +541,7 @@ function NavbarContenido() {
                       onClick={() => setPopoverAbierto(false)}
                       className="inline-flex items-center gap-1 text-xs font-black text-blue-600 hover:underline"
                     >
-                      Elegir carreras para comparar <ArrowRight className="w-3.5 h-3.5" />
+                      Elegir carreras para comparar <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </Link>
                   </div>
                 ) : (
@@ -549,11 +575,17 @@ function NavbarContenido() {
 
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       <label className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 min-h-[36px] text-[11px] font-bold text-slate-700">
-                        <MapPin className="w-3 h-3 text-slate-600 shrink-0" />
+                        <MapPin className="w-3 h-3 text-slate-600 shrink-0" aria-hidden="true" />
                         <select
                           aria-label="Región para comparar"
                           value={regionVersus}
-                          onChange={e => setRegionVersus(e.target.value as RegionClave)}
+                          onChange={e =>
+                            setVersusOverride({
+                              searchKey,
+                              region: e.target.value as RegionClave,
+                              genero: generoVersus
+                            })
+                          }
                           className="bg-transparent w-full rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
                         >
                           {REGIONES_ORDEN.map(r => (
@@ -564,11 +596,17 @@ function NavbarContenido() {
                         </select>
                       </label>
                       <label className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 min-h-[36px] text-[11px] font-bold text-slate-700">
-                        <Users className="w-3 h-3 text-slate-600 shrink-0" />
+                        <Users className="w-3 h-3 text-slate-600 shrink-0" aria-hidden="true" />
                         <select
                           aria-label="Perfil para comparar"
                           value={generoVersus}
-                          onChange={e => setGeneroVersus(Number(e.target.value) as CodigoGenero)}
+                          onChange={e =>
+                            setVersusOverride({
+                              searchKey,
+                              region: regionVersus,
+                              genero: Number(e.target.value) as CodigoGenero
+                            })
+                          }
                           className="bg-transparent w-full rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
                         >
                           <option value={0}>Todos</option>
@@ -585,10 +623,10 @@ function NavbarContenido() {
                     >
                       <span>
                         {cvesVersus.length >= 2
-                          ? 'Comparar Cara a Cara'
+                          ? 'Comparar cara a cara'
                           : 'Ir al comparador'}
                       </span>
-                      <ArrowRight className="w-4 h-4" />
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 )}
@@ -601,39 +639,50 @@ function NavbarContenido() {
   );
 }
 
-function NavbarGlobalFallback() {
+export function NavbarGlobalFallback() {
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
-          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white font-black text-sm flex items-center justify-center">
+    <header className="no-print sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div className="order-1 inline-flex items-center gap-2 shrink-0">
+          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white font-black text-sm flex items-center justify-center shadow-xs">
             DR
           </span>
-          <span className="text-sm sm:text-base font-black tracking-tight text-slate-950">
-            DataROI <span className="text-blue-600">México</span>
-          </span>
+          <div className="leading-tight">
+            <span className="text-sm sm:text-base font-black tracking-tight text-slate-950 block">
+              DataROI <span className="text-blue-600">México</span>
+            </span>
+            <span className="hidden sm:block text-[11px] font-bold text-slate-600 tracking-wide">
+              ENOE INEGI + ANUIES
+            </span>
+          </div>
         </div>
+
         <div
           className={`order-3 lg:order-2 w-full lg:w-auto ${
             MOSTRAR_NAV_ADMIN ? 'flex flex-wrap sm:grid sm:grid-cols-5' : 'grid grid-cols-4'
           } lg:flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 text-[10.5px] sm:text-xs font-black text-slate-600`}
         >
-          <span className="px-2 sm:px-3 py-1.5 text-center">Catálogo</span>
-          <span className="px-2 sm:px-3 py-1.5 text-center">Descubridor</span>
-          <span className="px-2 sm:px-3 py-1.5 text-center">Comparar</span>
-          <span className="px-2 sm:px-3 py-1.5 text-center">Laboratorio</span>
-          <span className="hidden xl:inline-flex px-3 py-1.5 text-center">Metodología</span>
-          {MOSTRAR_NAV_ADMIN && <span className="px-2 sm:px-3 py-1.5 text-center">Subir Corte</span>}
+          <span className="px-2 sm:px-3 lg:px-2 xl:px-3 py-1.5 text-center">Catálogo</span>
+          <span className="px-2 sm:px-3 lg:px-2 xl:px-3 py-1.5 text-center">Descubridor</span>
+          <span className="px-2 sm:px-3 lg:px-2 xl:px-3 py-1.5 text-center">Comparar</span>
+          <span className="px-2 sm:px-3 lg:px-2 xl:px-3 py-1.5 text-center">Laboratorio</span>
+          <span className="hidden lg:inline-flex lg:px-2 xl:px-3 py-1.5 text-center">Metodología</span>
+          {MOSTRAR_NAV_ADMIN && <span className="px-2 sm:px-3 lg:px-2 xl:px-3 py-1.5 text-center">Subir corte</span>}
+        </div>
+
+        <div className="order-2 lg:order-3 flex items-center gap-2 ml-auto lg:ml-0" aria-hidden="true">
+          <div className="w-36 sm:w-56 md:w-64 lg:w-44 xl:w-64 min-h-[36px] rounded-xl bg-slate-50 border border-slate-200" />
+          <div className="min-h-[36px] w-[96px] rounded-xl bg-white border border-slate-200" />
         </div>
       </div>
     </header>
   );
 }
 
-export default function NavbarGlobal() {
+export default function NavbarGlobal(props: NavbarGlobalProps) {
   return (
     <Suspense fallback={<NavbarGlobalFallback />}>
-      <NavbarContenido />
+      <NavbarContenido {...props} />
     </Suspense>
   );
 }

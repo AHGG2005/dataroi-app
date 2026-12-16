@@ -226,7 +226,7 @@ export interface CostosEscenarioROI {
   privada_elite: { colegiatura_mensual: number; titulacion: number };
 }
 
-export const DATAROI_VERSION_ACTUAL = 'v1.1.4';
+export const DATAROI_VERSION_ACTUAL = 'v1.1.5';
 
 export interface MetaPipelineInfo {
   anio_inicio: number;
@@ -242,6 +242,7 @@ export interface MetaPipelineInfo {
   canasta_completa_rural?: number | null;
   etiqueta_canasta?: string | null;
   version?: string | null;
+  updated_at?: string | null;
 }
 
 export interface BenchmarkPrepaRegional {
@@ -301,7 +302,8 @@ export const META_PIPELINE_FALLBACK: MetaPipelineInfo = {
   canasta_alimentaria_rural: 1915.48,
   canasta_completa_rural: 3521.27,
   etiqueta_canasta: '2026 Q3 (Jul–Sep 2026)',
-  version: DATAROI_VERSION_ACTUAL
+  version: DATAROI_VERSION_ACTUAL,
+  updated_at: null
 };
 
 export const SEMESTRES_DEFAULT_POR_CARRERA: Record<string, number> = {
@@ -444,7 +446,8 @@ export async function cargarMetaPipeline(
       canasta_alimentaria_rural: data.canasta_alimentaria_rural != null ? Number(data.canasta_alimentaria_rural) : null,
       canasta_completa_rural: data.canasta_completa_rural != null ? Number(data.canasta_completa_rural) : null,
       etiqueta_canasta: data.etiqueta_canasta != null ? String(data.etiqueta_canasta) : null,
-      version: data.version != null ? String(data.version) : DATAROI_VERSION_ACTUAL
+      version: data.version != null ? String(data.version) : DATAROI_VERSION_ACTUAL,
+      updated_at: data.updated_at != null ? String(data.updated_at) : null
     };
   } catch (err) {
     if (opciones?.lanzarEnError) throw err;
@@ -1481,4 +1484,33 @@ export function coincideBusquedaCiudadana(
     }
     return false;
   });
+}
+
+export function construirVersionCorte(
+  meta?: Pick<MetaPipelineInfo, 'etiqueta_corte' | 'updated_at'> | null
+): string {
+  const etiquetaRaw = String(meta?.etiqueta_corte || META_PIPELINE_FALLBACK.etiqueta_corte || '2026Q3');
+  const etiquetaSlug = etiquetaRaw
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, '')
+    .slice(0, 16) || 'corte';
+  const upd = meta?.updated_at ? Date.parse(String(meta.updated_at)) : NaN;
+  if (Number.isFinite(upd) && upd > 0) {
+    return `${etiquetaSlug}-${Math.floor(upd / 1000).toString(36)}`;
+  }
+  return etiquetaSlug;
+}
+
+export function etiquetaTendenciaDesdeCodigo(codigo: CodigoTendencia | string | undefined): string {
+  if (codigo === 'volatil') return 'Volátil';
+  if (codigo === 'crecimiento') return 'En crecimiento';
+  if (codigo === 'ajuste') return 'En ajuste';
+  return 'Estable';
+}
+
+export function etiquetaExposicionIAHumana(tipo: string | null | undefined): string {
+  const norm = String(tipo || '').trim().toLowerCase();
+  if (norm === 'resiliente') return 'Bajo riesgo';
+  if (norm === 'automatizacion') return 'Automatizable';
+  return 'Asistida por IA';
 }

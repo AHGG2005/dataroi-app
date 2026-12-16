@@ -158,7 +158,7 @@ async function MetodologiaContenido() {
           En los promedios salariales filtramos jornadas regulares de al menos 24 horas por semana e ingresos laborales declarados desde $2,500 pesos constantes al mes, para evitar que trabajos esporádicos de fin de semana o capturas inválidas distorsionen el sueldo de una carrera. Cada peso de años pasados se actualiza con el Índice Nacional de Precios al Consumidor (INPC = {inpcBase}) y se traduce a poder de compra real con la Línea de Pobreza por Ingresos urbana vigente del INEGI ({formatoMoneda(canastaUrbana, 2)} al mes en {etiquetaCorte}).
         </p>
         <p className="text-sm text-slate-700 leading-relaxed">
-          Para medir la competencia universitaria cruzamos la ENOE con seis Anuarios Estadísticos de Educación Superior de la ANUIES, agrupados con la Clasificación Mexicana de Planes de Estudio (CMPE). De ahí salen las solicitudes, lugares ofertados, nuevo ingreso, egresados, titulados y proporción de matrícula en escuelas públicas por región y sexo.
+          Para medir la competencia universitaria cruzamos la ENOE con seis Anuarios Estadísticos de Educación Superior de la ANUIES, agrupados con la Clasificación Mexicana de Planes de Estudio (CMPE). De ahí salen las solicitudes, lugares ofertados, nuevo ingreso, egresados, titulados y proporción de matrícula en escuelas públicas por región y sexo (con el filtro de estabilidad muestral en carreras con 3,000 o más personas activas y al menos tres años en la serie, y recordando que los lugares ofertados de ANUIES corresponden al total mixto de cada carrera y región, sin desglose por sexo).
         </p>
       </section>
 
@@ -168,7 +168,7 @@ async function MetodologiaContenido() {
           <span>2. Salarios reales, mediana (P50) y comparación con IMCO y STPS</span>
         </h2>
         <p className="text-sm text-slate-700 leading-relaxed">
-          Si comparas nuestras cifras con las de IMCO Compara Carreras, notarás que los sueldos en DataROI suelen ser entre 17% y 31% más bajos. No es un error de captura, sino el efecto de cuatro decisiones metodológicas explícitas que mantienen nuestros resultados cerca del Observatorio Laboral de la STPS:
+          Si comparas nuestras cifras con las de IMCO Compara Carreras, verás que los sueldos en DataROI suelen ser entre 17% y 31% más bajos. Esta diferencia viene de cuatro decisiones metodológicas explícitas que mantienen nuestros resultados cerca del Observatorio Laboral de la STPS:
         </p>
 
         <div className="overflow-x-auto rounded-xl border border-slate-200">
@@ -236,7 +236,7 @@ async function MetodologiaContenido() {
           En las encuestas del INEGI conviene separar dos mediciones que muchas veces se confunden. La Formalidad Oficial INEGI evalúa a todas las personas ocupadas e incluye tanto a quienes trabajan por nómina con seguridad social como a médicos, odontólogos, arquitectos o abogados que ejercen por su cuenta con registro fiscal formal.
         </p>
         <p className="text-sm text-slate-700 leading-relaxed">
-          En cambio, las seis prestaciones patronales (contrato escrito, aguinaldo, AFORE, licencia parental, sindicato y seguro de gastos médicos mayores) y el indicador de Empleo Estable solo aplican para trabajadores asalariados (subordinados). Medirlas únicamente sobre asalariados evita castigar artificialmente a carreras con mucha práctica independiente, manteniendo una comparación exacta frente a quienes tienen solo preparatoria bajo el mismo criterio.
+          En cambio, las seis prestaciones patronales (contrato escrito, aguinaldo, AFORE, licencia parental, sindicato y seguro de gastos médicos mayores) y el indicador de empleo estable solo aplican para trabajadores asalariados (subordinados). Medirlas únicamente sobre asalariados evita castigar artificialmente a carreras con mucha práctica independiente, manteniendo una comparación exacta frente a quienes tienen solo preparatoria bajo el mismo criterio. Además, en 266 de 1,098 celdas regionales donde el contrato y el AFORE entre asalariados rebasan el techo general de formalidad INEGI, acotamos el empleo estable a esa formalidad oficial (mínimo entre ambos valores) para no sobrestimar la estabilidad en carreras con alta informalidad independiente.
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -254,7 +254,7 @@ async function MetodologiaContenido() {
                 {p.key === 'calidadOIT' && 'Contrato escrito y AFORE entre asalariados sin pluriempleo (normalizado a escala 85).'}
                 {p.key === 'meritocracia' && 'Menor peso de contactos familiares, origen socioeconómico y ascenso real.'}
                 {p.key === 'blindajeFuturo' && 'Menor exposición a automatización por IA (65%) y tendencia salarial real (35%).'}
-                {p.key === 'estabilidadVida' && 'Un solo empleo, arraigo en la entidad y Formalidad Oficial INEGI.'}
+                {p.key === 'estabilidadVida' && 'Un solo empleo, arraigo en la entidad y formalidad oficial INEGI.'}
               </p>
             </div>
           ))}
@@ -287,7 +287,7 @@ async function MetodologiaContenido() {
           <span>6. Riesgo frente a la IA en México</span>
         </h2>
         <p className="text-sm text-slate-700 leading-relaxed">
-          El índice de exposición frente a la inteligencia artificial va de 0 a 100 (a mayor puntaje, mayor riesgo de desplazamiento en tareas repetitivas o de entrada). En lugar de copiar calificaciones pensadas para Estados Unidos, evaluamos siete factores concretos del mercado mexicano: requisito legal de cédula o firma profesional, sindicalización e informalidad, brecha de infraestructura regional, fiscalización digital del SAT, costo de licencias frente a salarios junior, peso de pequeñas empresas y estructura demográfica.
+          El índice de exposición frente a la inteligencia artificial va de 0 a 100 (a mayor puntaje, mayor riesgo de desplazamiento en tareas repetitivas o de entrada). En lugar de copiar calificaciones pensadas para Estados Unidos, evaluamos de manera conjunta siete factores concretos del mercado mexicano —requisito legal de cédula o firma profesional, sindicalización e informalidad, brecha de infraestructura regional, fiscalización digital del SAT, costo de licencias frente a salarios junior, peso de pequeñas empresas y estructura demográfica—, ponderando cómo cada fricción frena o acelera la adopción real en talleres, despachos, hospitales y oficinas del país.
         </p>
         <p className="text-sm text-slate-700 leading-relaxed">
           Esta revisión tecnológica y normativa se actualiza de manera independiente al calendario trimestral de la ENOE. La evaluación vigente incorpora cambios regulatorios y de adopción tecnológica documentados hasta diciembre de 2026, por lo que algunas justificaciones citan disposiciones publicadas en fechas posteriores al cierre estadístico {etiquetaCorte}.
@@ -300,10 +300,10 @@ async function MetodologiaContenido() {
           <span>7. Límites conocidos de los datos</span>
         </h2>
         <p className="text-sm text-slate-700 leading-relaxed">
-          Ninguna base pública responde todas las preguntas. En primer lugar, la ENOE depende de ingresos autodeclarados y presenta subdeclaración conocida en los niveles salariales más altos, por lo que conviene leer los sueldos como una referencia sólida entre carreras y no como un tope individual.
+          Ninguna base pública responde todas las preguntas. La ENOE depende de ingresos autodeclarados y presenta subdeclaración conocida en los niveles salariales más altos, por lo que conviene leer los sueldos como una referencia sólida entre carreras y no como un tope individual.
         </p>
         <p className="text-sm text-slate-700 leading-relaxed">
-          En segundo lugar, los Anuarios de ANUIES reportan cortes anuales transversales de quienes ingresan, egresan o se titulan en un mismo ciclo escolar, no el seguimiento longitudinal de una sola generación, de modo que en regiones concretas las titulaciones de rezagados pueden acercar la tasa de titulación al 100%. Además, el simulador financiero supone que concluyes la carrera (sin descontar riesgo de abandono escolar) y los resultados cubren cinco macro-regiones económicas, sin distinguir entre ciudades ni entre planteles universitarios específicos.
+          Por otro lado, los Anuarios de ANUIES reportan cortes anuales transversales de quienes ingresan, egresan o se titulan en un mismo ciclo escolar, no el seguimiento longitudinal de una sola generación, de modo que en regiones concretas las titulaciones de rezagados pueden acercar la tasa de titulación al 100%. Además, el simulador financiero supone que concluyes la carrera (sin descontar riesgo de abandono escolar) y los resultados cubren cinco macrorregiones económicas, sin distinguir entre ciudades ni entre planteles universitarios específicos.
         </p>
       </section>
     </div>
@@ -317,7 +317,7 @@ export default function MetodologiaPage() {
         fallback={
           <div className="min-h-[70vh] flex flex-col items-center justify-center p-6">
             <div className="w-9 h-9 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-3" />
-            <p className="text-slate-600 text-sm font-medium">Cargando metodología y fuentes oficiales...</p>
+            <p className="text-slate-600 text-sm font-medium">Cargando metodología y fuentes oficiales…</p>
           </div>
         }
       >

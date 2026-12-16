@@ -344,8 +344,6 @@ const C_EMERALD_LIGHT: RGB = [0.925, 0.992, 0.961];
 const C_AMBER: RGB = [0.851, 0.467, 0.024];
 const C_AMBER_LIGHT: RGB = [1.0, 0.984, 0.922];
 const C_ROSE: RGB = [0.882, 0.114, 0.282];
-const C_PURPLE: RGB = [0.576, 0.200, 0.918];
-const C_ORANGE: RGB = [0.918, 0.345, 0.047];
 
 const fmtMoney = (v: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(v || 0);
@@ -479,7 +477,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   p1.roundedRect(24, 16, 794, 52, 10, C_DARK);
   p1.text('DATAROI MÉXICO · REPORTE DE CARRERA UNIVERSITARIA (INEGI + ANUIES)', 38, 25, 8.2, true, [0.58, 0.77, 0.99]);
   p1.text(d.nombre_carrera, 38, 39, 13.5, true, C_WHITE);
-  const etiquetaScoreLimpia = String(d.etiquetaScoreDataROI || 'Auditada').replace(/—/g, '·');
+  const etiquetaScoreLimpia = String(d.etiquetaScoreDataROI || 'Con datos').replace(/—/g, '·');
   const scoreTxtHeader = d.scoreDataROI != null
     ? `  |  Calificación DataROI: ${Math.round(d.scoreDataROI)}/100 (${etiquetaScoreLimpia}${d.lugarScoreRegion ? ` · ${d.lugarScoreRegion}` : ''})`
     : '';
@@ -504,7 +502,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   const kpiW = 192;
   const kpiGap = 8.6;
   p1.roundedRect(24, 76, kpiW, 68, 8, C_WHITE, C_BORDER);
-  p1.text('SALARIO MENSUAL CONSOLIDADO', 34, 84, 7.3, true, C_SLATE);
+  p1.text('SALARIO MENSUAL PROMEDIO', 34, 84, 7.3, true, C_SLATE);
   p1.text(`${fmtMoney(d.sueldoActivo)} / mes`, 34, 98, 15, true, C_DARK);
   p1.text(`Prima vs. Prepa (${fmtMoney(d.sueldoPrepa)}): ${d.premioVsPrepaPct >= 0 ? `+${d.premioVsPrepaPct}%` : `${d.premioVsPrepaPct}%`}`, 34, 119, 7.8, true, d.premioVsPrepaPct >= 0 ? C_EMERALD : C_ROSE);
   const kpi1Sub = [
@@ -516,7 +514,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
 
   const xK2 = 24 + (kpiW + kpiGap);
   p1.roundedRect(xK2, 76, kpiW, 68, 8, C_WHITE, C_BORDER);
-  p1.text('EMPLEO ESTABLE CON PRESTACIONES', xK2 + 10, 84, 7.3, true, C_SLATE);
+  p1.text('EMPLEO ESTABLE (ENTRE ASALARIADOS)', xK2 + 10, 84, 7.3, true, C_SLATE);
   p1.text(`${Math.round(d.tasaEmpleoCalidadPct)}%`, xK2 + 10, 98, 15, true, C_BLUE);
   if (d.calidadOitPrepa != null && d.diffCalidadVsPrepa != null) {
     p1.text(
@@ -569,10 +567,10 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   );
 
   p1.roundedRect(24, 152, 794, 134, 10, C_WHITE, C_BORDER);
-  p1.text(`DIAGNÓSTICO EJECUTIVO EN ${d.regionCorto.toUpperCase()} (6 HALLAZGOS CLAVE AUDITADOS)`, 36, 161, 9.2, true, C_DARK);
+  p1.text(`DIAGNÓSTICO EN ${d.regionCorto.toUpperCase()} (6 HALLAZGOS CLAVE)`, 36, 161, 9.2, true, C_DARK);
 
   p1.roundedRect(36, 176, 380, 100, 8, C_EMERALD_LIGHT, C_EMERALD, 0.8);
-  p1.text('FORTALEZAS COMPROBADAS DEL PERFIL', 46, 184, 8.2, true, C_EMERALD);
+  p1.text('LO QUE JUEGA A FAVOR', 46, 184, 8.2, true, C_EMERALD);
   let yPro = 198;
   d.topPros.slice(0, 3).forEach((pro, i) => {
     const lines = wrapTextByChars(`${i + 1}. ${pro}`, 66);
@@ -747,7 +745,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   p2.rect(0, 0, p2.W, p2.H, C_BG);
 
   p2.roundedRect(24, 16, 794, 40, 9, C_DARK);
-  p2.text(`${d.nombre_carrera} · Radiografía Regional, Empleadores, Prestaciones y Barreras`, 36, 25, 11, true, C_WHITE);
+  p2.text(`${d.nombre_carrera} · Comparativa regional, empleadores, prestaciones y barreras`, 36, 25, 11, true, C_WHITE);
   p2.text(`Región Activa: ${d.regionNombre} (${d.perfilEtiqueta})`, 36, 40, 8, false, [0.75, 0.82, 0.92]);
 
   p2.roundedRect(24, 64, 400, 226, 10, C_WHITE, C_BORDER);
@@ -821,7 +819,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
   [
     { label: 'Formalidad INEGI', pct: `${d.tasaFormalidadPct}%`, sub: `${countFormalPdf.toLocaleString('es-MX')} ocup.`, col: C_SKY, colorVal: C_DARK },
     { label: 'Informalidad laboral', pct: `${d.tasaInformalidadPct}%`, sub: `${countInfPdf.toLocaleString('es-MX')} ocup.`, col: C_SLATE, colorVal: C_DARK },
-    { label: 'Empleo Estable', pct: `${d.tasaEmpleoCalidadPct}%`, sub: 'Entre asalariados', col: C_BLUE, colorVal: C_BLUE }
+    { label: 'Empleo estable', pct: `${d.tasaEmpleoCalidadPct}%`, sub: 'Entre asalariados', col: C_BLUE, colorVal: C_BLUE }
   ].forEach((m, idx) => {
     const mx = 446 + idx * 122;
     p2.roundedRect(mx, 98, miniW, 27, 5, C_BG, C_BORDER, 0.5);
@@ -1083,7 +1081,7 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     p2.text(pieV11Partes.join('  |  '), 24, 579, 6.7, true, C_SLATE);
   }
 
-  // PÁGINA 3: RADIOGRAFÍA DE COSTOS OCULTOS (2026) Y RIESGO FRENTE A IA EN MÉXICO
+  // PÁGINA 3: GASTOS REALES DURANTE LA CARRERA (2026) Y RIESGO FRENTE A IA EN MÉXICO
   if (d.costosOcultosDetalle) {
     const det = d.costosOcultosDetalle;
     const p3 = new VectorPageCanvas();
@@ -1091,14 +1089,14 @@ function construirPaginasReporteCarreraPDF(d: ReporteCarreraPDFPayload): VectorP
     p3.rect(0, 0, p3.W, p3.H, C_BG);
 
     p3.roundedRect(24, 16, 794, 40, 9, C_DARK);
-    p3.text(`${d.nombre_carrera} · Costos Ocultos en México (2026) y Riesgo frente a IA`, 36, 25, 10.6, true, C_WHITE);
-    p3.text(`Región Activa: ${d.regionNombre} (${d.perfilEtiqueta})`, 36, 40, 8, false, [0.75, 0.82, 0.92]);
+    p3.text(`${d.nombre_carrera} · Gastos reales en México (2026) y riesgo frente a IA`, 36, 25, 10.6, true, C_WHITE);
+    p3.text(`Región activa: ${d.regionNombre} (${d.perfilEtiqueta})`, 36, 40, 8, false, [0.75, 0.82, 0.92]);
 
     const Y_MAX_P3 = 546;
 
     // Columna Izquierda (Costos Ocultos)
     p3.roundedRect(24, 64, 486, 492, 10, C_WHITE, C_BORDER);
-    p3.text('RADIOGRAFÍA DE COSTOS OCULTOS EN MÉXICO (2026)', 36, 74, 8.9, true, C_DARK);
+    p3.text('GASTOS REALES DURANTE LA CARRERA EN MÉXICO (2026)', 36, 74, 8.9, true, C_DARK);
     p3.text('Equipo, software, materiales, uniformes y prácticas fuera de la colegiatura.', 36, 86, 6.9, false, C_SLATE);
 
     const badgeCargaCol: RGB = det.indiceCarga >= 75 ? C_ROSE : det.indiceCarga >= 45 ? C_AMBER : C_EMERALD;
@@ -1399,8 +1397,8 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
   p.rect(0, 0, p.W, p.H, C_BG);
 
   p.roundedRect(24, 18, 794, 46, 10, C_DARK);
-  p.text(`COMPARADOR EJECUTIVO CARA A CARA · ${v.regionCorto.toUpperCase()} (${v.perfilEtiqueta.toUpperCase()})`, 36, 26, 8.5, true, [0.58, 0.77, 0.99]);
-  p.text('Contraste Directo de Indicadores, Calificación DataROI (0-100) y Retorno de Inversión', 36, 40, 13.5, true, C_WHITE);
+  p.text(`COMPARADOR CARA A CARA · ${v.regionCorto.toUpperCase()} (${v.perfilEtiqueta.toUpperCase()})`, 36, 26, 8.5, true, [0.58, 0.77, 0.99]);
+  p.text('Contraste directo de indicadores, calificación DataROI (0-100) y retorno de inversión', 36, 40, 13.5, true, C_WHITE);
   p.text('DATAROI MÉXICO', 804, 34, 9, true, [0.58, 0.77, 0.99], 'right');
 
   const coloresRGB: RGB[] = [C_BLUE, C_MAGENTA_DALTONICO, C_ORANGE_DALTONICO];
@@ -1438,8 +1436,8 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
         col
       );
     }
-    const maxCh = v.carreras.length === 3 ? 20 : 32;
-    const nomPill = c.nombre_carrera.length > maxCh ? c.nombre_carrera.slice(0, maxCh - 2) + '...' : c.nombre_carrera;
+    const maxCh = v.carreras.length === 3 ? 23 : 36;
+    const nomPill = c.nombre_carrera.length > maxCh ? c.nombre_carrera.slice(0, maxCh - 1) + '…' : c.nombre_carrera;
     p.text(nomPill, px + 14, 95.5, 6.4, true, C_DARK);
     if (c.sinMuestraContexto) {
       p.text('Sin muestra en región', px + 14, 103.5, 5.9, true, C_AMBER);
@@ -1462,9 +1460,9 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
   PILARES_DATAROI_DEF.forEach((pilar) => {
     const nombreCorto =
       pilar.key === 'calidadOIT'
-        ? 'Empleo Estable'
+        ? 'Empleo estable'
         : pilar.key === 'blindajeFuturo'
-          ? 'Blindaje IA / Tend.'
+          ? 'Protección IA / Tend.'
           : pilar.corto;
     p.text(nombreCorto, 36, yPilarVersus + 2.5, 6.9, true, C_DARK);
     p.text(`Peso ${pilar.pesoPct}%`, 36, yPilarVersus + 10.5, 5.8, false, C_SLATE);
@@ -1543,8 +1541,8 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
   });
 
   p.roundedRect(462, 72, 356, 195, 10, C_WHITE, C_BORDER);
-  p.text('COMPARATIVA SALARIAL EN LAS 5 MACRO-REGIONES', 474, 82, 9, true, C_DARK);
-  p.text('Sueldo mensual consolidado (MXN). Recuadro punteado (—) = Sin dato suficiente.', 474, 94, 6.8, false, C_SLATE);
+  p.text('COMPARATIVA SALARIAL EN LAS 5 MACRORREGIONES', 474, 82, 9, true, C_DARK);
+  p.text('Sueldo mensual promedio (MXN). Recuadro punteado = Sin dato suficiente.', 474, 94, 6.8, false, C_SLATE);
 
   const regs = [
     { key: 'norte', label: 'Norte' },
@@ -1597,7 +1595,7 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
           true,
           C_BG
         );
-        p.text('—', bx + barW / 2, bBottom - 10, 6.2, true, coloresRGB[cIdx], 'center');
+        p.text('N/D', bx + barW / 2, bBottom - 10, 6.0, true, coloresRGB[cIdx], 'center');
       }
     });
     p.text(rObj.label, gx + (v.carreras.length * barW) / 2, bBottom + 6, 7.0, true, C_DARK, 'center');
@@ -1608,13 +1606,13 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
 
   const colIndW = 214;
   const colCarW = (794 - colIndW) / v.carreras.length;
-  p.text('INDICADOR AUDITADO', 34, 283, 8, true, C_WHITE);
+  p.text('INDICADOR', 34, 283, 8, true, C_WHITE);
 
   const maxCharsHdr = v.carreras.length >= 3 ? 38 : 48;
   v.carreras.forEach((c, idx) => {
     const xCol = 24 + colIndW + idx * colCarW;
     p.roundedRect(xCol + 8, 283, 7, 7, 2, coloresRGB[idx]);
-    const nomCorto = c.nombre_carrera.length > maxCharsHdr ? c.nombre_carrera.slice(0, maxCharsHdr - 2) + '...' : c.nombre_carrera;
+    const nomCorto = c.nombre_carrera.length > maxCharsHdr ? c.nombre_carrera.slice(0, maxCharsHdr - 1) + '…' : c.nombre_carrera;
     p.text(nomCorto, xCol + 19, 283.3, v.carreras.length >= 3 ? 7.1 : 7.8, true, C_WHITE);
   });
 
@@ -1633,70 +1631,70 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
       invalido: Infinity
     },
     {
-      label: 'Salario Mensual Consolidado',
+      label: 'Salario mensual promedio',
       vals: v.carreras.map(c => c.sueldo_esperado),
       fmt: (n: number) => `${fmtMoney(n)} / mes`,
       mejorAlto: true,
       invalido: Infinity
     },
     {
-      label: 'Canastas Básicas Urbanas (INEGI)',
+      label: 'Canastas básicas urbanas (INEGI)',
       vals: v.carreras.map(c => (c.canastasBasicas != null ? c.canastasBasicas : -999)),
       fmt: (n: number) => (n < 0 ? 'Sin dato' : `${n.toFixed(1)} canastas`),
       mejorAlto: true,
       invalido: -900
     },
     {
-      label: 'Salario Joven (22–29 años)',
+      label: 'Salario joven (22–29 años)',
       vals: v.carreras.map(c => (c.sueldoJoven22_29 != null ? c.sueldoJoven22_29 : -999)),
       fmt: (n: number) => (n < 0 ? 'Sin dato suficiente' : `${fmtMoney(n)} / mes`),
       mejorAlto: true,
       invalido: -900
     },
     {
-      label: 'Prima Salarial vs. Preparatoria',
+      label: 'Prima salarial vs. preparatoria',
       vals: v.carreras.map(c => Math.round(c.premioVsPrepaPct)),
       fmt: (n: number) => `${n >= 0 ? `+${n}%` : `${n}%`} vs. Prepa`,
       mejorAlto: true,
       invalido: Infinity
     },
     {
-      label: 'Retorno de Inversión (Univ. Pública)',
+      label: 'Retorno de inversión (univ. pública)',
       vals: v.carreras.map(c => c.roiPublica ?? 999),
       fmt: (n: number) => (n >= 900 ? 'Sin retorno' : n === 1 ? '1 año' : `${n} años`),
       mejorAlto: false,
       invalido: 900
     },
     {
-      label: 'Empleo Estable con Prestaciones',
+      label: 'Empleo estable (entre asalariados)',
       vals: v.carreras.map(c => Math.round(c.tasaCalidadOIT)),
-      fmt: (n: number) => `${n}% (asalariados)`,
+      fmt: (n: number) => `${n}%`,
       mejorAlto: true,
       invalido: Infinity
     },
     {
-      label: 'Formalidad Oficial INEGI',
+      label: 'Formalidad oficial INEGI',
       vals: v.carreras.map(c => (c.formalidadInegiPct != null ? c.formalidadInegiPct : 999)),
       fmt: (n: number) => (n >= 900 ? 'Sin dato' : `${n.toFixed(1)}%`),
       mejorAlto: true,
       invalido: 900
     },
     {
-      label: 'Tasa de Desempleo Abierto',
+      label: 'Tasa de desempleo abierto',
       vals: v.carreras.map(c => c.tasaDesempleo),
       fmt: (n: number) => `${n.toFixed(1)}%`,
       mejorAlto: false,
       invalido: Infinity
     },
     {
-      label: 'Índice de Saturación ANUIES',
+      label: 'Índice de saturación ANUIES',
       vals: v.carreras.map(c => c.saturacionPct),
       fmt: (n: number) => `${n}%`,
       mejorAlto: false,
       invalido: Infinity
     },
     {
-      label: 'Admisión y Titulación ANUIES',
+      label: 'Admisión y titulación ANUIES',
       vals: v.carreras.map(c => (c.admisionAnuiesPct != null ? c.admisionAnuiesPct : 999)),
       fmt: (_n: number, idx: number) => {
         const car = v.carreras[idx];
@@ -1708,16 +1706,16 @@ export function generarBytesComparativaVersusPDF(v: ComparativaVersusPDFPayload)
       invalido: 900
     },
     {
-      label: 'Costos Ocultos (Estándar / Superv.)',
+      label: 'Gastos ocultos (estándar / superv.)',
       vals: v.carreras.map(c => (c.indiceCargaOculta != null ? c.indiceCargaOculta : 999)),
       fmt: (_n: number, idx: number) => v.carreras[idx]?.costosOcultosResumenTxt || fmtMoney(v.carreras[idx]?.costoEquipo || 0),
       mejorAlto: false,
       invalido: 900
     },
     {
-      label: 'Apertura y Movilidad Social (Mérito)',
+      label: 'Apertura y movilidad social (mérito)',
       vals: v.carreras.map(c => Math.round(c.meritoPct)),
-      fmt: (n: number) => `${n}% Mérito`,
+      fmt: (n: number) => `${n}% mérito`,
       mejorAlto: true,
       invalido: Infinity
     },

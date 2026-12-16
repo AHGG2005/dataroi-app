@@ -25,12 +25,12 @@ export default function TermometrosRegionalesCard({
   const regionesConMuestra = filasComparativaRegional.filter(r => r.celdaDisponible);
 
   return (
-    <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
+    <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
           <h3 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
             <MapPin className="w-5 h-5 text-blue-600" aria-hidden="true" />
-            Comparativa por Macro-Región
+            Comparativa por macrorregión
           </h3>
 
           <div className="no-print inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
@@ -38,28 +38,28 @@ export default function TermometrosRegionalesCard({
               type="button"
               aria-pressed={metricaRegionalVista === 'sueldo'}
               onClick={() => setMetricaRegionalVista('sueldo')}
-              className={`px-3 py-1 rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
+              className={`px-3 py-1 min-h-[36px] rounded-lg text-xs font-black transition-colors active:scale-95 cursor-pointer ${
                 metricaRegionalVista === 'sueldo' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Vista: Salario ($)
+              Vista: salario ($)
             </button>
             <button
               type="button"
               aria-pressed={metricaRegionalVista === 'formalidad'}
               onClick={() => setMetricaRegionalVista('formalidad')}
-              className={`px-3 py-1 min-h-[36px] rounded-lg text-xs font-black transition-all active:scale-95 cursor-pointer ${
+              className={`px-3 py-1 min-h-[36px] rounded-lg text-xs font-black transition-colors active:scale-95 cursor-pointer ${
                 metricaRegionalVista === 'formalidad' ? 'bg-emerald-700 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Vista: Formalidad (%)
+              Vista: formalidad (%)
             </button>
           </div>
         </div>
         <p className="text-xs text-slate-500 mb-4">
           {metricaRegionalVista === 'sueldo'
-            ? 'Haz clic en cualquier región para auditarla. Los termómetros azules comparan el sueldo frente a la línea negra de Preparatoria.'
-            : 'Haz clic en cualquier región para auditarla. Los termómetros esmeralda comparan la Formalidad Oficial INEGI frente a Solo Preparatoria.'}
+            ? 'Haz clic en cualquier región para consultarla. Los termómetros azules comparan el sueldo frente a la línea negra de Preparatoria.'
+            : 'Haz clic en cualquier región para consultarla. Los termómetros esmeralda comparan la formalidad oficial INEGI frente a solo Preparatoria.'}
         </p>
 
         <div className="space-y-2.5 pt-1">
@@ -111,7 +111,7 @@ export default function TermometrosRegionalesCard({
                 disabled={!disp}
                 onClick={() => disp && onSelectRegion(item.region)}
                 title={!disp ? `Muestra insuficiente en ${item.nombreCorto}` : `${item.nombreCorto} (${item.estados}) · Calificación DataROI: ${item.scoreDataROIRegional}/100`}
-                className={`w-full text-left p-3 rounded-xl border transition-all ${
+                className={`w-full text-left p-3 rounded-xl border transition-colors ${
                   !disp
                     ? 'border-slate-200 bg-slate-50 opacity-55 cursor-not-allowed'
                     : esActiva
@@ -150,7 +150,7 @@ export default function TermometrosRegionalesCard({
                 <div className="w-full h-3 bg-slate-100 rounded-full relative border border-slate-200/70 overflow-visible my-1.5">
                   {disp && (
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${claseGradienteHorizontal}`}
+                      className={`h-full rounded-full transition-[width] duration-500 ${claseGradienteHorizontal}`}
                       style={{ width: `${anchoBarraPct}%` }}
                     />
                   )}

@@ -119,7 +119,32 @@ describe('generarDiagnosticoEjecutivoV2', () => {
       nivelCapEx: 3,
       costoCapEx: 320000
     });
-    expect(bajo.topPros.join(' ')).toContain('Bajo costo de entrada en equipamiento');
-    expect(alto.topContras.join(' ')).toContain('Exige inversión alta en equipamiento');
+    expect(bajo.topPros.join(' ')).toContain('Bajo gasto inicial en equipo');
+    expect(alto.topContras.join(' ')).toContain('Exige gasto alto en equipo');
+  });
+
+  it('matiza la prima salarial positiva frente a Prepa cuando queda debajo de la media universitaria', () => {
+    const res = generarDiagnosticoEjecutivoV2({
+      ...baseParams,
+      sueldoActivo: 13500,
+      sueldoPrepaActivo: 10000,
+      sueldoLicMediaReg: 19500,
+      premioVsPrepaPct: 35,
+      tasaDesempleo: 3.5,
+      saturacion: 102,
+      riesgoIA: 40,
+      tasaEmpleoCalidadPct: 60.0,
+      nepotismo: 37.5,
+      pSindicato: 14.5,
+      pSgmm: 7.5,
+      pDesarraigo: 2.5,
+      pPluriempleo: 5.5,
+      pPyme: 35.0,
+      pMicro: 15.0,
+      nivelCapEx: 1,
+      costoCapEx: 15000
+    });
+    expect(res.topPros.join(' ')).toContain('debajo del promedio universitario');
+    expect(res.topContras.join(' ')).toContain('debajo del promedio de licenciaturas');
   });
 });

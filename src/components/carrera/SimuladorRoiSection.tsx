@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Calculator,
   SlidersHorizontal,
@@ -8,10 +9,15 @@ import {
   ChevronDown
 } from 'lucide-react';
 import MicroAyuda from '@/components/MicroAyuda';
-import {
-  BarraComposicionInversionROI,
-  CurvaFlujoRoi30Anios
-} from '@/components/charts/CurvaFlujoRoi30Anios';
+import { BarraComposicionInversionROI } from '@/components/charts/BarraComposicionInversionROI';
+
+const CurvaFlujoRoi30Anios = dynamic(
+  () => import('@/components/charts/CurvaFlujoRoi30Anios'),
+  {
+    ssr: false,
+    loading: () => <div className="h-[230px] rounded-xl bg-slate-100 animate-pulse" />
+  }
+);
 import {
   formatoMoneda,
   formatoMonedaCorta,
@@ -96,7 +102,7 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
   const [analisisAvanzadoAbierto, setAnalisisAvanzadoAbierto] = useState(false);
 
   return (
-    <div className="lg:col-span-5 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
+    <div className="lg:col-span-5 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between">
       <div>
         <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-slate-100">
           <div>
@@ -113,7 +119,7 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
             type="button"
             aria-pressed={gavetaROIAbierta || tipoUniROI === 'personalizada'}
             onClick={onToggleGavetaPersonalizar}
-            className={`no-print inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-all active:scale-95 cursor-pointer shrink-0 ${
+            className={`no-print inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-colors active:scale-95 cursor-pointer shrink-0 ${
               gavetaROIAbierta || tipoUniROI === 'personalizada'
                 ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                 : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
@@ -137,7 +143,7 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
                 type="button"
                 aria-pressed={activo}
                 onClick={() => onSeleccionarTipoUni(esc.id)}
-                className={`p-2.5 min-h-[36px] rounded-xl border text-left transition-all active:scale-95 cursor-pointer flex flex-col justify-between ${
+                className={`p-2.5 min-h-[36px] rounded-xl border text-left transition-colors active:scale-95 cursor-pointer flex flex-col justify-between ${
                   activo
                     ? 'bg-slate-900 text-white border-slate-900 shadow-sm ring-2 ring-slate-900/15'
                     : 'bg-white text-slate-800 border-slate-200 hover:border-blue-400'
@@ -317,7 +323,7 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
                       type="button"
                       aria-pressed={nivelTrabajoEstudio === op.val}
                       onClick={() => onChangeNivelTrabajoPersonalizado(op.val)}
-                      className={`py-1.5 min-h-[36px] rounded text-[10px] font-bold transition-all cursor-pointer ${
+                      className={`py-1.5 min-h-[36px] rounded text-[10px] font-bold transition-colors cursor-pointer ${
                         nivelTrabajoEstudio === op.val ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >

@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 
-export const alt = 'DataROI México | Retorno de Inversión y Empleabilidad Universitaria';
+export const alt = 'DataROI México | Retorno de inversión y empleabilidad universitaria';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -36,28 +36,28 @@ export default async function Image() {
           >
             DR
           </div>
-          <div style={{ fontSize: '28px', fontWeight: 800, letterSpacing: '-0.02em' }}>
+          <div style={{ fontSize: '28px', fontWeight: 800 }}>
             DataROI México
           </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <div style={{ fontSize: '58px', fontWeight: 900, lineHeight: 1.08, letterSpacing: '-0.03em' }}>
-            Auditoría Salarial y ROI Universitario en México
+          <div style={{ fontSize: '56px', fontWeight: 900, lineHeight: 1.1 }}>
+            Salarios reales y retorno universitario en México
           </div>
-          <div style={{ fontSize: '26px', color: '#cbd5e1', maxWidth: '980px' }}>
-            66 carreras certificadas evaluadas en 6 pilares con microdatos ENOE INEGI y Anuario ANUIES.
+          <div style={{ fontSize: '26px', color: '#cbd5e1', maxWidth: '980px', lineHeight: 1.35 }}>
+            66 carreras evaluadas en 6 pilares con microdatos ENOE del INEGI y Anuario ANUIES.
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '16px', fontSize: '20px', fontWeight: 700, color: '#93c5fd' }}>
-          <span>Salarios Reales</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', fontSize: '20px', fontWeight: 700, color: '#93c5fd' }}>
+          <span>Salarios reales</span>
           <span>•</span>
           <span>Empleabilidad</span>
           <span>•</span>
           <span>VPN / TIR a 30 años</span>
           <span>•</span>
-          <span>Blindaje ante IA</span>
+          <span>Protección frente a IA</span>
         </div>
       </div>
     ),

@@ -92,13 +92,13 @@ export default function CuadranteMeritocraciaSvg({
 
           {/* Rótulos discretos en esquinas */}
           <text x={padL + 4} y={padT + 9} fontSize="7.3" fontWeight="700" fill="#92400E">
-            Red gremial
+            Red o gremio
           </text>
           <text x={padL + plotW - 4} y={padT + 9} fontSize="7.3" fontWeight="700" fill="#9F1239" textAnchor="end">
-            Cúpula contactos
+            Más contactos
           </text>
           <text x={padL + 4} y={padT + plotH - 4} fontSize="7.3" fontWeight="700" fill="#065F46">
-            Ascensor meritocrático
+            Mayor movilidad
           </text>
           <text x={padL + plotW - 4} y={padT + plotH - 4} fontSize="7.3" fontWeight="700" fill="#1E40AF" textAnchor="end">
             Acceso competitivo
@@ -129,7 +129,7 @@ export default function CuadranteMeritocraciaSvg({
       <div className="flex-1 min-w-0 space-y-1.5 text-left">
         <div className="flex flex-wrap items-center gap-2">
           <span className={`text-xs font-extrabold px-2.5 py-0.5 rounded-lg border ${cuadranteBadgeClass}`}>
-            {cuadranteNombre} ({Math.round(scoreMovilidad)}% Mérito)
+            {cuadranteNombre} ({Math.round(scoreMovilidad)}% mérito)
           </span>
         </div>
         <p className="text-xs text-slate-700 leading-snug">

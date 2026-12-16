@@ -36,33 +36,33 @@ export default function CalidadEmpleadoresCard({ ctx }: CalidadEmpleadoresCardPr
   const [segmentoCalidadHover, setSegmentoCalidadHover] = useState<SegmentoCalidadHover>(null);
 
   return (
-    <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between space-y-5">
+    <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between space-y-5">
       <div>
         <div className="flex items-center justify-between gap-2 mb-1">
           <h3 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
             <CheckCircle2 className="w-5 h-5 text-blue-600" aria-hidden="true" />
-            Calidad de Ocupación ({ocupadosCount.toLocaleString('es-MX')} ocupados)
+            Calidad de ocupación ({ocupadosCount.toLocaleString('es-MX')} ocupados)
           </h3>
           <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
             Desempleo: {desempleoSeguro.toFixed(1)}% ({desempleadosCount.toLocaleString('es-MX')})
           </span>
         </div>
         <p className="text-xs text-slate-600 mb-3">
-          La barra reparte al 100% de las personas ocupadas según clasificación oficial del INEGI (<strong className="text-slate-900">{tasaFormalidadPct}% Formalidad Oficial INEGI</strong>). Entre trabajadores asalariados: <strong className="text-slate-800">{tasaFormalidadContractualPct}% Cobertura Contractual Subordinada</strong>{formalidadContractualPrepa !== null ? ` (vs. ${formalidadContractualPrepa}% Prepa)` : ''}.
+          La barra reparte al 100% de las personas ocupadas según clasificación oficial del INEGI (<strong className="text-slate-900">{tasaFormalidadPct}% formalidad oficial INEGI</strong>). Entre trabajadores asalariados: <strong className="text-slate-800">{tasaFormalidadContractualPct}% cobertura contractual</strong>{formalidadContractualPrepa !== null ? ` (vs. ${formalidadContractualPrepa}% Prepa)` : ''}.
         </p>
 
         <div
-          className="w-full h-7 rounded-xl overflow-hidden flex bg-slate-100 mb-3 p-0.5 border border-slate-200/80"
+          className="w-full h-8 rounded-xl overflow-hidden flex bg-slate-100 mb-3 p-0.5 border border-slate-200/80"
           onMouseLeave={() => setSegmentoCalidadHover(null)}
         >
           <button
             type="button"
             aria-pressed={segmentoCalidadHover === 'formal'}
-            aria-label={`Formalidad Oficial INEGI: ${tasaFormalidadPct}%`}
+            aria-label={`Formalidad oficial INEGI: ${tasaFormalidadPct}%`}
             onClick={() => setSegmentoCalidadHover(prev => (prev === 'formal' ? null : 'formal'))}
             onMouseEnter={() => setSegmentoCalidadHover('formal')}
             style={{ width: `${tasaFormalidadPct}%` }}
-            className={`h-full bg-teal-600 border-r border-white rounded-l-lg transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${segmentoCalidadHover && segmentoCalidadHover !== 'formal' ? 'opacity-45' : 'opacity-100'}`}
+            className={`h-full bg-teal-600 border-r border-white rounded-l-lg transition-opacity duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${segmentoCalidadHover && segmentoCalidadHover !== 'formal' ? 'opacity-45' : 'opacity-100'}`}
           />
           <button
             type="button"
@@ -71,14 +71,14 @@ export default function CalidadEmpleadoresCard({ ctx }: CalidadEmpleadoresCardPr
             onClick={() => setSegmentoCalidadHover(prev => (prev === 'informal' ? null : 'informal'))}
             onMouseEnter={() => setSegmentoCalidadHover('informal')}
             style={{ width: `${tasaInformalidadPct}%` }}
-            className={`h-full bg-slate-400 rounded-r-lg transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 ${segmentoCalidadHover && segmentoCalidadHover !== 'informal' ? 'opacity-45' : 'opacity-100'}`}
+            className={`h-full bg-slate-400 rounded-r-lg transition-opacity duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 ${segmentoCalidadHover && segmentoCalidadHover !== 'informal' ? 'opacity-45' : 'opacity-100'}`}
           />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs" onMouseLeave={() => setSegmentoCalidadHover(null)}>
           <div
             onMouseEnter={() => setSegmentoCalidadHover('formal')}
-            className={`text-left p-3 rounded-xl border transition-all duration-200 ${
+            className={`text-left p-3 rounded-xl border transition-colors duration-200 ${
               segmentoCalidadHover === 'formal'
                 ? 'bg-teal-50/70 border-teal-600 ring-2 ring-teal-500/15 -translate-y-0.5 shadow-xs'
                 : segmentoCalidadHover ? 'bg-slate-50 border-slate-200/80 opacity-65' : 'bg-white border-slate-200/80 hover:border-teal-300'
@@ -223,7 +223,7 @@ export default function CalidadEmpleadoresCard({ ctx }: CalidadEmpleadoresCardPr
               key={item.id}
               title={`${item.name}: ${item.value.toFixed(1)}%`}
               style={{ width: `${Math.max(0, item.value)}%` }}
-              className={`h-full border-r-2 border-white last:border-r-0 transition-all duration-500 flex items-center justify-center text-[11px] font-black text-white overflow-hidden ${item.estilo.barClass}`}
+              className={`h-full border-r-2 border-white last:border-r-0 transition-[width] duration-500 flex items-center justify-center text-[11px] font-black text-white overflow-hidden ${item.estilo.barClass}`}
             >
               {item.value >= 15 ? `${Math.round(item.value)}%` : ''}
             </div>

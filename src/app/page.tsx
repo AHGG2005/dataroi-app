@@ -26,7 +26,7 @@ export default function Home() {
         <div className="min-h-[80vh] flex flex-col items-center justify-center">
           <Loader2 className="w-10 h-10 animate-spin text-blue-600 mb-4" />
           <p className="text-slate-500 text-sm font-medium animate-pulse">
-            Cargando catálogo nacional de carreras certificadas...
+            Cargando catálogo nacional de carreras certificadas…
           </p>
         </div>
       }>

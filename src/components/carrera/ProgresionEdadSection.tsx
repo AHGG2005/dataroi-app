@@ -68,7 +68,7 @@ export default function ProgresionEdadSection({ ctx }: ProgresionEdadSectionProp
         <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
           <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
-            <span>Progresión salarial por etapa ({edadUsaRespaldoNacional ? 'Ref. Nacional' : regionCortoUI})</span>
+            <span>Progresión salarial por etapa ({edadUsaRespaldoNacional ? 'Ref. nacional' : regionCortoUI})</span>
           </h2>
           {sueldoJovenCarrera != null && (sueldoSenior41Mas != null || sueldoConsolidado30_40 != null) && (
             (() => {
@@ -121,7 +121,7 @@ export default function ProgresionEdadSection({ ctx }: ProgresionEdadSectionProp
                 <div className="w-full h-3.5 bg-slate-100 rounded-full relative overflow-visible border border-slate-200/70">
                   {disp && (
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${esc.barClass}`}
+                      className={`h-full rounded-full transition-[width] duration-500 ${esc.barClass}`}
                       style={{ width: `${anchoPct}%` }}
                     />
                   )}

@@ -1,11 +1,9 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  descargarLibroExcelXLSX,
-  descargarCSVEstilizado,
   obtenerSemaforoScoreDataROI,
   leerEstadoDescubridorGlobal,
   toggleCarreraComparadorGlobal,
@@ -59,13 +57,46 @@ export type CarreraDirectorioItem = {
 type OrdenDirectorio = 'score_desc' | 'salario_desc' | 'salario_asc' | 'saturacion_asc' | 'ia_asc' | 'alfabetico';
 
 const ETIQUETAS_ORDEN_HUMANO: Record<OrdenDirectorio, string> = {
-  score_desc: 'Mayor Calificación DataROI (0–100)',
-  salario_desc: 'Mayor Salario Mensual ($ a $)',
-  salario_asc: 'Menor Salario Mensual ($ a $)',
-  saturacion_asc: 'Menor Saturación de Egresados ANUIES',
-  ia_asc: 'Mayor Blindaje Humano ante IA',
-  alfabetico: 'Orden Alfabético (A–Z)'
+  score_desc: 'Mayor calificación DataROI (0–100)',
+  salario_desc: 'Mayor salario mensual ($ a $)',
+  salario_asc: 'Menor salario mensual ($ a $)',
+  saturacion_asc: 'Menor saturación ANUIES',
+  ia_asc: 'Menor exposición a IA',
+  alfabetico: 'Orden alfabético (A–Z)'
 };
+
+const VACIO_CVES_DIR: string[] = [];
+let cacheDirVersusKey = '';
+let cacheDirVersusArr: string[] = VACIO_CVES_DIR;
+
+function subscribeDirVersus(cb: () => void) {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(EVENTO_VERSUS_SYNC, cb);
+  window.addEventListener('storage', cb);
+  return () => {
+    window.removeEventListener(EVENTO_VERSUS_SYNC, cb);
+    window.removeEventListener('storage', cb);
+  };
+}
+
+function getSnapshotDirVersus(): string[] {
+  if (typeof window === 'undefined') return VACIO_CVES_DIR;
+  try {
+    const lista = leerEstadoDescubridorGlobal().carrerasCompararCves || [];
+    const k = lista.join(',');
+    if (k !== cacheDirVersusKey) {
+      cacheDirVersusKey = k;
+      cacheDirVersusArr = lista;
+    }
+    return cacheDirVersusArr;
+  } catch {
+    return VACIO_CVES_DIR;
+  }
+}
+
+function getServerDirVersus(): string[] {
+  return VACIO_CVES_DIR;
+}
 
 const COLORES_SLOTS_VERSUS = PALETA_SLOTS_VERSUS_ACCESIBLE;
 
@@ -107,7 +138,7 @@ function MedallonScoreEntero({ score }: { score: number }) {
             strokeLinecap="round"
             strokeDasharray={circ}
             strokeDashoffset={offset}
-            className="transition-all duration-700 ease-out"
+            className="transition-[stroke-dashoffset] duration-700 ease-out"
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
@@ -174,19 +205,12 @@ export default function DirectorioClient({
   const [filtroGastosBajos, setFiltroGastosBajos] = useState(false);
   const [orden, setOrden] = useState<OrdenDirectorio>('score_desc');
   const [copiado, setCopiado] = useState(false);
-  const [cvesVersus, setCvesVersus] = useState<string[]>([]);
+  const cvesVersus = useSyncExternalStore(subscribeDirVersus, getSnapshotDirVersus, getServerDirVersus);
 
   useEffect(() => {
-    const sync = () => {
-      const nueva = leerEstadoDescubridorGlobal().carrerasCompararCves || [];
-      setCvesVersus(prev => (prev.join(',') === nueva.join(',') ? prev : nueva));
-    };
     const onDataUpdated = () => router.refresh();
-    sync();
-    window.addEventListener(EVENTO_VERSUS_SYNC, sync);
     window.addEventListener(EVENTO_DATOS_ACTUALIZADOS, onDataUpdated);
     return () => {
-      window.removeEventListener(EVENTO_VERSUS_SYNC, sync);
       window.removeEventListener(EVENTO_DATOS_ACTUALIZADOS, onDataUpdated);
     };
   }, [router]);
@@ -194,8 +218,7 @@ export default function DirectorioClient({
   const handleToggleComparar = (e: React.MouseEvent, cve: string) => {
     e.preventDefault();
     e.stopPropagation();
-    const nuevaLista = toggleCarreraComparadorGlobal(cve);
-    setCvesVersus(nuevaLista);
+    toggleCarreraComparadorGlobal(cve);
   };
 
   const mediaSalarialCatalogo = useMemo(() => {
@@ -259,7 +282,7 @@ export default function DirectorioClient({
       'Desempleo_Abierto_Pct',
       'Saturacion_ANUIES_Pct',
       'Meritocracia_Pct',
-      'Blindaje_IA_Pct',
+      'Proteccion_IA_Pct',
       'Inversion_Equipo_MXN',
       'Indice_Carga_Oculta',
       'Categoria_Carga_Oculta',
@@ -306,7 +329,8 @@ export default function DirectorioClient({
     return { cabeceras, filas };
   };
 
-  const exportarCatalogoExcel = () => {
+  const exportarCatalogoExcel = async () => {
+    const { descargarLibroExcelXLSX } = await import('@/lib/exportWriters');
     const { cabeceras, filas } = construirDatosExportacionCatalogo();
     descargarLibroExcelXLSX(
       `DataROI_Catalogo_Nacional_${carrerasFiltradas.length}_Carreras_${etiquetaCorte.replace(/\s+/g, '_')}.xlsx`,
@@ -318,21 +342,22 @@ export default function DirectorioClient({
         },
         {
           nombre: '2_Contexto_Metodologico',
-          cabeceras: ['Parametro_Global', 'Valor_Auditado', 'Detalle_Metodologico'],
+          cabeceras: ['Parametro_Global', 'Valor_Registrado', 'Detalle_Metodologico'],
           filas: [
-            ['Último Corte Oficial Cargado', etiquetaCorte, `Serie histórica ENOE ${rangoTexto} (Cierre ${cierreTexto})`],
-            ['Total de Carreras Exportadas', `${carrerasFiltradas.length} de ${directorio.length} licenciaturas`, 'Filtradas según los criterios activos en el Catálogo Nacional'],
-            ['Criterio de Ordenamiento Aplicado', ETIQUETAS_ORDEN_HUMANO[orden], 'Orden activo en pantalla al momento de exportar el catálogo'],
-            ['Media Salarial Licenciatura Nacional', `${formatoMoneda(mediaSalarialCatalogo)} MXN / mes`, `${etiquetaPesosBase} deflactados con el INPC`],
-            ['Salario solo preparatoria nacional', `${formatoMoneda(sueldoPrepaNacional)} MXN / mes`, 'Benchmark vivo desde Supabase para Prima Salarial y ROI'],
-            ['Muestra Física Total Auditada', `${totalEncuestadosCatalogo.toLocaleString('es-MX')} encuestados`, 'Profesionistas encuestados físicamente en microdatos ENOE INEGI']
+            ['Último corte oficial cargado', etiquetaCorte, `Serie histórica ENOE ${rangoTexto} (Cierre ${cierreTexto})`],
+            ['Total de carreras exportadas', `${carrerasFiltradas.length} de ${directorio.length} licenciaturas`, 'Filtradas según los criterios activos en el catálogo nacional'],
+            ['Criterio de ordenamiento aplicado', ETIQUETAS_ORDEN_HUMANO[orden], 'Orden activo en pantalla al momento de exportar el catálogo'],
+            ['Media salarial licenciatura nacional', `${formatoMoneda(mediaSalarialCatalogo)} MXN / mes`, `${etiquetaPesosBase} deflactados con el INPC`],
+            ['Salario solo preparatoria nacional', `${formatoMoneda(sueldoPrepaNacional)} MXN / mes`, 'Benchmark vivo desde Supabase para prima salarial y ROI'],
+            ['Personas encuestadas en la muestra', `${totalEncuestadosCatalogo.toLocaleString('es-MX')} encuestados`, 'Profesionistas encuestados en microdatos ENOE INEGI']
           ]
         }
       ]
     );
   };
 
-  const exportarCatalogoCSV = () => {
+  const exportarCatalogoCSV = async () => {
+    const { descargarCSVEstilizado } = await import('@/lib/exportWriters');
     const { cabeceras, filas } = construirDatosExportacionCatalogo();
     descargarCSVEstilizado(
       `DataROI_Catalogo_Nacional_${carrerasFiltradas.length}_Carreras_${etiquetaCorte.replace(/\s+/g, '_')}.csv`,
@@ -368,19 +393,19 @@ export default function DirectorioClient({
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div>
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/15 border border-blue-400/30 text-blue-300 text-xs font-extrabold uppercase tracking-wider mb-3">
-              Catálogo Nacional Auditado · Microdatos ENOE INEGI ({rangoTexto} · Corte {etiquetaCorte}) + ANUIES
+              Catálogo nacional · Microdatos ENOE INEGI ({rangoTexto} · Corte {etiquetaCorte}) + ANUIES
             </span>
             <h1 className="text-2xl md:text-4xl font-black tracking-tight mb-2">
-              Explora y Compara las {directorio.length} Licenciaturas de México
+              Explora y compara las {directorio.length} licenciaturas de México
             </h1>
             <p className="text-xs md:text-sm text-slate-300 max-w-2xl leading-relaxed">
               Cada carrera se califica del <strong>0 al 100</strong> según 6 áreas clave observadas en el mercado laboral mexicano. Selecciona hasta 3 carreras con <strong>+ Comparar</strong> para verlas lado a lado.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 shrink-0 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 shrink-0 text-xs tabular-nums">
             <div className="bg-slate-800/90 p-3.5 rounded-2xl border border-slate-700/80 min-w-0">
-              <span className="text-slate-400 font-bold uppercase text-[10px] block">Media Licenciatura</span>
+              <span className="text-slate-400 font-bold uppercase text-[10px] block">Media licenciatura</span>
               <strong className="text-base sm:text-lg font-black text-emerald-400 mt-0.5 block whitespace-nowrap">
                 {formatoMoneda(mediaSalarialCatalogo)}/mes
               </strong>
@@ -388,15 +413,15 @@ export default function DirectorioClient({
             </div>
 
             <div className="bg-slate-800/90 p-3.5 rounded-2xl border border-slate-700/80">
-              <span className="text-slate-400 font-bold uppercase text-[10px] block">Muestra Física</span>
+              <span className="text-slate-400 font-bold uppercase text-[10px] block">Encuestados</span>
               <strong className="text-lg font-black text-white mt-0.5 block">
                 {totalEncuestadosCatalogo.toLocaleString('es-MX')}
               </strong>
-              <span className="text-[10px] text-slate-400">profesionistas encuestados por el INEGI</span>
+              <span className="text-[10px] text-slate-400">profesionistas encuestados en la ENOE</span>
             </div>
 
             <div className="col-span-2 sm:col-span-1 bg-slate-800/90 p-3.5 rounded-2xl border border-slate-700/80 flex flex-col justify-between">
-              <span className="text-slate-400 font-bold uppercase text-[10px] block mb-1.5">Descargar Catálogo</span>
+              <span className="text-slate-400 font-bold uppercase text-[10px] block mb-1.5">Descargar catálogo</span>
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={exportarCatalogoExcel}
@@ -434,8 +459,8 @@ export default function DirectorioClient({
           <input
             type="search"
             aria-label="Buscar carrera, oficio o clave"
-            className="block w-full pl-10 pr-3 py-2.5 min-h-[38px] border border-slate-200 rounded-xl text-xs md:text-sm bg-slate-50 placeholder-slate-500 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-            placeholder="Buscar carrera (ej. médico, software, derecho)..."
+            className="block w-full pl-10 pr-3 py-2.5 min-h-[38px] border border-slate-200 rounded-xl text-xs md:text-sm bg-slate-50 placeholder-slate-500 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+            placeholder="Buscar carrera (ej. médico, software, derecho)…"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
           />
@@ -446,7 +471,7 @@ export default function DirectorioClient({
             <button
               aria-pressed={filtroStem}
               onClick={() => setFiltroStem(!filtroStem)}
-              className={`px-3.5 py-2 min-h-[36px] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 border cursor-pointer ${
+              className={`px-3.5 py-2 min-h-[36px] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors active:scale-95 border cursor-pointer ${
                 filtroStem
                   ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -459,20 +484,20 @@ export default function DirectorioClient({
             <button
               aria-pressed={filtroRiesgo}
               onClick={() => setFiltroRiesgo(!filtroRiesgo)}
-              className={`px-3.5 py-2 min-h-[36px] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 border cursor-pointer ${
+              className={`px-3.5 py-2 min-h-[36px] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors active:scale-95 border cursor-pointer ${
                 filtroRiesgo
                   ? 'bg-emerald-700 border-emerald-700 text-white shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              Blindadas vs IA (≤40% riesgo)
+              Menor exposición a IA (≤40% riesgo)
             </button>
 
             <button
               aria-pressed={filtroGastosBajos}
               onClick={() => setFiltroGastosBajos(!filtroGastosBajos)}
-              className={`px-3.5 py-2 min-h-[36px] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 border cursor-pointer ${
+              className={`px-3.5 py-2 min-h-[36px] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors active:scale-95 border cursor-pointer ${
                 filtroGastosBajos
                   ? 'bg-sky-700 border-sky-700 text-white shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -483,20 +508,20 @@ export default function DirectorioClient({
             </button>
           </div>
 
-          <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 min-h-[36px] rounded-xl border border-slate-200">
+          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1 min-h-[36px] rounded-xl border border-slate-200">
             <ArrowUpDown className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
             <select
               aria-label="Criterio de ordenamiento del catálogo"
               value={orden}
               onChange={(e) => setOrden(e.target.value as OrdenDirectorio)}
-              className="bg-transparent border-none text-xs font-bold text-slate-800 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
+              className="bg-transparent min-h-[36px] py-1.5 border-none text-xs font-bold text-slate-800 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
             >
-              <option value="score_desc">Mayor Calificación DataROI (0–100)</option>
-              <option value="salario_desc">Mayor Salario ($ a $)</option>
-              <option value="salario_asc">Menor Salario ($ a $)</option>
-              <option value="saturacion_asc">Menor Saturación ANUIES</option>
-              <option value="ia_asc">Mayor Blindaje ante IA</option>
-              <option value="alfabetico">Orden Alfabético (A–Z)</option>
+              <option value="score_desc">Mayor calificación DataROI (0–100)</option>
+              <option value="salario_desc">Mayor salario ($ a $)</option>
+              <option value="salario_asc">Menor salario ($ a $)</option>
+              <option value="saturacion_asc">Menor saturación ANUIES</option>
+              <option value="ia_asc">Menor exposición a IA</option>
+              <option value="alfabetico">Orden alfabético (A–Z)</option>
             </select>
           </div>
         </div>
@@ -507,7 +532,7 @@ export default function DirectorioClient({
         <span aria-live="polite" className="inline-flex flex-wrap items-center gap-1.5">
           Mostrando {carrerasFiltradas.length} de {directorio.length} carreras certificadas
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 ml-1">
-            · Mercado laboral <MicroAyuda termino="pea" /> · Saturación <MicroAyuda termino="saturacion" /> · Empleo Estable <MicroAyuda termino="empleo_estable" />
+            · Mercado laboral <MicroAyuda termino="pea" /> · Saturación <MicroAyuda termino="saturacion" /> · Empleo estable <MicroAyuda termino="empleo_estable" />
           </span>
         </span>
         <div className="flex flex-wrap items-center gap-3 text-[11px]">
@@ -559,7 +584,7 @@ export default function DirectorioClient({
               <Link
                 key={carrera.cve_carrera}
                 href={`/carrera/${carrera.cve_carrera}`}
-                className={`group bg-gradient-to-b from-white via-white to-slate-50/80 p-5 rounded-2xl border border-slate-200/90 border-t-4 ${sem.topBorderClass} shadow-xs hover:-translate-y-1.5 ${hoverShadowPorGrado} transition-all duration-300 ease-out flex flex-col justify-between`}
+                className={`cv-card-auto group bg-gradient-to-b from-white via-white to-slate-50/80 p-5 rounded-2xl border border-slate-200/90 border-t-4 ${sem.topBorderClass} shadow-xs hover:-translate-y-1.5 ${hoverShadowPorGrado} transition-[transform,box-shadow,border-color] duration-300 ease-out flex flex-col justify-between tabular-nums`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-3 mb-3">
@@ -605,7 +630,7 @@ export default function DirectorioClient({
                   <div className="flex items-baseline justify-between gap-2 pt-3 border-t border-slate-100">
                     <div>
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
-                        Salario Mensual Consolidado
+                        Salario mensual promedio
                       </span>
                       <span className="text-2xl font-black text-slate-900">
                         {formatoMoneda(carrera.sueldo_mensual)}
@@ -632,7 +657,7 @@ export default function DirectorioClient({
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-gradient-to-r from-blue-600 to-indigo-500 rounded-full transition-all duration-500"
+                          className="h-full bg-gradient-to-r from-blue-600 to-indigo-500 rounded-full transition-[width] duration-500"
                           style={{ width: `${Math.max(10, Math.min(100, calOitEntero))}%` }}
                         />
                       </div>
@@ -645,7 +670,7 @@ export default function DirectorioClient({
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${satEstado.colBar}`}
+                          className={`h-full rounded-full transition-[width] duration-500 ${satEstado.colBar}`}
                           style={{ width: `${Math.max(12, Math.min(100, (satEntero / 180) * 100))}%` }}
                         />
                       </div>
@@ -653,12 +678,12 @@ export default function DirectorioClient({
 
                     <div className="bg-white p-2 sm:p-2.5 rounded-xl border border-slate-200/70 shadow-2xs min-w-0">
                       <div className="flex items-center justify-between gap-1 mb-1">
-                        <span className="text-slate-600 font-bold truncate">Blindaje IA</span>
+                        <span className="text-slate-600 font-bold truncate">Protección IA</span>
                         <strong className="text-slate-900 font-black shrink-0">{blindajeIA}%</strong>
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${
+                          className={`h-full rounded-full transition-[width] duration-500 ${
                             blindajeIA >= 60
                               ? 'bg-gradient-to-r from-emerald-700 to-teal-500'
                               : 'bg-gradient-to-r from-indigo-600 to-purple-500'
@@ -675,11 +700,11 @@ export default function DirectorioClient({
                       aria-pressed={enComparador}
                       disabled={topeComparador}
                       onClick={(e) => handleToggleComparar(e, carrera.cve_carrera)}
-                      className={`px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-all active:scale-95 inline-flex items-center gap-1.5 ${
+                      className={`px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-colors active:scale-95 inline-flex items-center gap-1.5 ${
                         enComparador && slotEstilo
                           ? `${slotEstilo.btnClass} cursor-pointer`
                           : topeComparador
-                            ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                            ? 'bg-slate-100 text-slate-600 border-slate-200 cursor-not-allowed'
                             : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-600 hover:bg-blue-50/50 shadow-2xs cursor-pointer'
                       }`}
                     >
@@ -721,7 +746,7 @@ export default function DirectorioClient({
       <footer className="mt-8 rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <strong className="text-slate-700 font-extrabold">Nota metodológica {versionMetodologica} ({etiquetaCorte}):</strong>{' '}
-          Muestra ENOE del INEGI auditada para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({etiquetaPesosBase}). El salario consolidado pondera los años de cierre ({cierreTexto}, corte {etiquetaCorte}). <strong>Formalidad Oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo Estable con Prestaciones</strong> mide ocupación asalariada con contrato escrito y fondo AFORE sin pluriempleo. El indicador de <strong>Riesgo frente a IA en México</strong> y la alerta de <strong>Carga Oculta (2026)</strong> están calibrados para el mercado mexicano.
+          Muestra ENOE del INEGI para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({etiquetaPesosBase}). El salario consolidado pondera los años de cierre ({cierreTexto}, corte {etiquetaCorte}). <strong>Formalidad oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo estable</strong> mide ocupación asalariada con contrato escrito y fondo AFORE sin pluriempleo. El indicador de <strong>riesgo frente a IA en México</strong> y la alerta de <strong>carga de gastos (2026)</strong> están calibrados para el mercado mexicano.
         </div>
         <Link href="/metodologia" className="shrink-0 font-black text-blue-700 hover:text-blue-900 hover:underline whitespace-nowrap">
           Leer metodología completa

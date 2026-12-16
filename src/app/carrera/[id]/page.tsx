@@ -10,7 +10,8 @@ import {
   calcularSueldoConsolidadoCelda,
   clasificarTendenciaRealDinamica,
   calcularIndicadoresSatelite,
-  esCeldaSateliteValida
+  esCeldaSateliteValida,
+  construirVersionCorte
 } from '@/lib/dataroiEngine';
 import { getCarreraDetalleCacheado, BENCHMARK_VACIO } from '@/lib/dataroiServerData';
 import {
@@ -30,6 +31,15 @@ function validarYNormalizarId(raw: string): string | null {
   const cvePad = padCve(limpio);
   if (!cvePad || cvePad === '000000' || cvePad === '999999') return null;
   return cvePad;
+}
+
+function truncarPorPalabra(texto: string, maxChars: number): string {
+  const limpio = String(texto || '').trim();
+  if (limpio.length <= maxChars) return limpio;
+  const sub = limpio.slice(0, maxChars);
+  const ultimoEspacio = sub.lastIndexOf(' ');
+  const corte = ultimoEspacio >= 10 ? sub.slice(0, ultimoEspacio) : sub;
+  return `${corte.trim()}…`;
 }
 
 const fmtMoneda = (val: number) =>
@@ -122,8 +132,8 @@ export async function generateMetadata({
   });
 
   const primaTxt = ind.primaPrepaPct >= 0 ? `+${ind.primaPrepaPct}%` : `${ind.primaPrepaPct}%`;
-  const titleRaw = `${nombreEjecutivo}: Salario y ROI`;
-  const titleBase = titleRaw.length <= 42 ? titleRaw : `${nombreEjecutivo.slice(0, 25).trim()}…: Salario y ROI`;
+  const titleRaw = `${nombreEjecutivo}: salario y ROI`;
+  const titleBase = titleRaw.length <= 42 ? titleRaw : `${truncarPorPalabra(nombreEjecutivo, 28)}: salario y ROI`;
   const titleOg = `${titleBase} | DataROI México`;
   const description = `Sueldo promedio ${fmtMoneda(sueldoMensual)} MXN/mes (${primaTxt} vs. Prepa), calificación ${evalScore.scoreEntero}/100 y retorno (${payload.metaPipeline.etiqueta_corte}) con datos INEGI y ANUIES.`;
 
@@ -167,9 +177,11 @@ export default async function CarreraPerfilPage({
     notFound();
   }
 
+  const versionCorte = construirVersionCorte(payload.metaPipeline);
+
   return (
     <main className="font-sans p-4 md:px-8 md:py-5">
-      <CarreraPerfilClient initialData={payload} />
+      <CarreraPerfilClient key={cvePad} initialData={payload} versionCorte={versionCorte} />
     </main>
   );
 }

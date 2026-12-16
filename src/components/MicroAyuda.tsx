@@ -41,7 +41,7 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'Ganancia anual aproximada de tu inversión universitaria medida como porcentaje. Si supera la tasa de referencia (como CETES), financieramente conviene.'
   },
   empleo_estable: {
-    titulo: 'Empleo Estable con Prestaciones',
+    titulo: 'Empleo estable (entre asalariados)',
     texto: 'Porcentaje entre trabajadores asalariados que cuentan con contrato escrito, fondo de retiro AFORE y un solo empleo principal sin pluriempleo forzado.'
   },
   mediana_cuartiles: {
@@ -49,7 +49,7 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'La mediana es el sueldo justo a la mitad de quienes trabajan en esta carrera. Suele ser menor que el promedio cuando unos pocos ingresos muy altos, como en Derecho o Medicina, jalan el promedio hacia arriba. El rango P25–P75 muestra lo que gana la mitad central.'
   },
   formalidad: {
-    titulo: 'Formalidad Oficial INEGI',
+    titulo: 'Formalidad oficial INEGI',
     texto: 'Porcentaje de profesionistas en empleo formal según el INEGI: incluye a quienes tienen prestaciones de ley y a quienes trabajan por su cuenta registrados ante el fisco.'
   },
   informalidad: {
@@ -57,11 +57,11 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'Porcentaje de personas ocupadas que ejercen sin seguridad social ni registro fiscal formal en su actividad principal.'
   },
   canasta_basica: {
-    titulo: 'Canastas Básicas Urbanas (INEGI)',
+    titulo: 'Canastas básicas urbanas (INEGI)',
     texto: 'Equivalente mensual de Líneas de Pobreza por Ingresos del INEGI (canasta alimentaria más no alimentaria urbana vigente en el corte): mide cuántas canastas cubre un salario.'
   },
   costos_ocultos: {
-    titulo: 'Costos Ocultos Operativos (2026)',
+    titulo: 'Gastos reales durante la carrera (2026)',
     texto: 'Gastos reales fuera de colegiatura y titulación (equipo, software, instrumental, uniformes y prácticas). Estándar considera equipo nuevo y compras regulares. Modo Supervivencia reduce el gasto con equipo usado o reacondicionado, software libre, préstamos escolares y compras en grupo.'
   },
   iriam: {
@@ -69,15 +69,15 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'Índice de 0 a 100 (a mayor número, mayor exposición a automatización) evaluado con 7 factores de México: cédula y marco legal, sindicalización e informalidad, brecha regional, fiscalización digital del SAT, costo de software frente a nómina, peso de pymes y demografía.'
   },
   inpc: {
-    titulo: 'INPC (Pesos Constantes)',
+    titulo: 'INPC (pesos constantes)',
     texto: 'Índice Nacional de Precios al Consumidor: descuenta la inflación para comparar sueldos de años pasados con el mismo poder de compra actual.'
   },
   sgmm: {
-    titulo: 'Seguro Médico Privado (SGMM)',
+    titulo: 'Seguro médico privado (SGMM)',
     texto: 'Seguro de Gastos Médicos Mayores otorgado como prestación adicional por el empleador (porcentaje sobre trabajadores asalariados).'
   },
   desarraigo: {
-    titulo: 'Migración Forzada (Desarraigo)',
+    titulo: 'Migración laboral fuera del estado',
     texto: 'Porcentaje de egresados que viven o trabajan en un estado distinto al de su lugar de origen o formación.'
   },
   pluriempleo: {
@@ -85,7 +85,7 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'Porcentaje de ocupados que necesitan mantener dos o más trabajos al mismo tiempo para completar su ingreso.'
   },
   anuies: {
-    titulo: 'Anuario Estadístico ANUIES',
+    titulo: 'Anuario estadístico ANUIES',
     texto: 'Registro oficial de matrícula y egresados universitarios en México usado junto con la ENOE del INEGI para medir saturación.'
   }
 } as const;

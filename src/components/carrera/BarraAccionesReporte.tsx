@@ -60,10 +60,10 @@ export default function BarraAccionesReporte({
       <div className="flex items-center gap-3">
         <Link
           href={vinoDeDescubridor ? urlRetornoDescubridor : '/'}
-          className="inline-flex items-center px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs md:text-sm font-black text-slate-700 hover:text-slate-900 shadow-2xs active:scale-95 transition-all"
+          className="inline-flex items-center px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs md:text-sm font-black text-slate-700 hover:text-slate-900 shadow-2xs active:scale-95 transition-colors"
         >
           <ArrowLeft className="w-4 h-4 mr-1.5 text-blue-600" aria-hidden="true" />
-          {vinoDeDescubridor ? 'Volver a mi Ranking' : 'Volver al Catálogo Nacional'}
+          {vinoDeDescubridor ? 'Volver a mi ranking' : 'Volver al catálogo nacional'}
         </Link>
       </div>
 
@@ -73,7 +73,7 @@ export default function BarraAccionesReporte({
           aria-pressed={estaEnVersus}
           disabled={topeVersus}
           onClick={onToggleComparar}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black border transition-all active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black border transition-colors active:scale-95 ${
             estaEnVersus && slotVersusEstilo
               ? `${slotVersusEstilo.btnClass} cursor-pointer`
               : topeVersus
@@ -121,7 +121,7 @@ export default function BarraAccionesReporte({
                 className="w-full text-left px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
-                Excel (4 Hojas)
+                Excel (4 hojas)
               </button>
               <button
                 type="button"
@@ -145,11 +145,11 @@ export default function BarraAccionesReporte({
 
         <button
           onClick={onExportarExcel}
-          title="Descargar Libro de Excel (.xlsx) con 4 Hojas"
+          title="Descargar libro de Excel (.xlsx) con 4 hojas"
           className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-bold text-white shadow-2xs active:scale-95 transition-all cursor-pointer"
         >
           <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
-          Excel (4 Hojas)
+          Excel (4 hojas)
         </button>
 
         <button

@@ -187,6 +187,7 @@ export default function GraficaPredictiva({
   benchmarksPrepaExterno,
   metaPipelineExterno,
   prediccionesExternas,
+  versionCorte,
   onStatsChange
 }: {
   cve_carrera: string;
@@ -196,15 +197,27 @@ export default function GraficaPredictiva({
   benchmarksPrepaExterno?: BenchmarksPrepaMap | null;
   metaPipelineExterno?: MetaPipelineInfo | null;
   prediccionesExternas?: PrediccionRoiRow[] | null;
+  versionCorte?: string;
   onStatsChange?: (stats: ResumenMercadoRegion) => void;
 }) {
-  const [rawData, setRawData] = useState<PrediccionRoiRow[]>([]);
+  const [rawDataApi, setRawDataApi] = useState<PrediccionRoiRow[]>([]);
   const [prepaMapLocal, setPrepaMapLocal] = useState<BenchmarksPrepaMap | null>(null);
   const [metaLocal, setMetaLocal] = useState<MetaPipelineInfo>(META_PIPELINE_FALLBACK);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState<string>('');
   const [reloadTick, setReloadTick] = useState(0);
 
   const ultimaFirmaEmitidaRef = useRef<string>('');
+  const fetchKey = `${cve_carrera}|${reloadTick}`;
+
+  const rawDataExterno = useMemo<PrediccionRoiRow[]>(() => {
+    if (!Array.isArray(prediccionesExternas)) return [];
+    return prediccionesExternas.map(row => ({
+      ...row,
+      cve_ent: normalizarRegion(row.cve_ent),
+      sexo: Number(row.sexo ?? 0),
+      anio: Number(row.anio)
+    }));
+  }, [prediccionesExternas]);
 
   useEffect(() => {
     const onDataUpdated = () => setReloadTick(t => t + 1);
@@ -213,27 +226,19 @@ export default function GraficaPredictiva({
   }, []);
 
   useEffect(() => {
-    if (Array.isArray(prediccionesExternas)) {
-      const datosLimpios: PrediccionRoiRow[] = prediccionesExternas.map(row => ({
-        ...row,
-        cve_ent: normalizarRegion(row.cve_ent),
-        sexo: Number(row.sexo ?? 0),
-        anio: Number(row.anio)
-      }));
-      setRawData(datosLimpios);
-      setLoading(false);
-      return;
-    }
+    if (Array.isArray(prediccionesExternas)) return;
 
     let cancelado = false;
     async function fetchPrediccionesDesdeApi() {
-      setLoading(true);
       try {
-        const res = await fetch(`/api/datos/carrera/${encodeURIComponent(cve_carrera)}`, {
-          cache: 'no-store'
-        });
+        const qs = new URLSearchParams();
+        if (versionCorte) qs.set('corte', versionCorte);
+        if (reloadTick > 0) qs.set('v', String(reloadTick));
+        const qStr = qs.toString();
+        const url = `/api/datos/carrera/${encodeURIComponent(cve_carrera)}${qStr ? `?${qStr}` : ''}`;
+        const res = await fetch(url, reloadTick > 0 ? { cache: 'no-store' } : undefined);
         if (!res.ok) {
-          if (!cancelado) setLoading(false);
+          if (!cancelado) setLoadedKey(fetchKey);
           return;
         }
         const data = await res.json();
@@ -247,7 +252,7 @@ export default function GraficaPredictiva({
         }));
         const metaInfo: MetaPipelineInfo = data?.metaPipeline || META_PIPELINE_FALLBACK;
 
-        setRawData(datosLimpios);
+        setRawDataApi(datosLimpios);
         setMetaLocal(metaInfo);
 
         if (!benchmarksPrepaExterno && Array.isArray(data?.prepaRows)) {
@@ -263,17 +268,19 @@ export default function GraficaPredictiva({
             )
           );
         }
+        setLoadedKey(fetchKey);
       } catch {
-        // Sin impacto crítico
-      } finally {
-        if (!cancelado) setLoading(false);
+        if (!cancelado) setLoadedKey(fetchKey);
       }
     }
     fetchPrediccionesDesdeApi();
     return () => {
       cancelado = true;
     };
-  }, [cve_carrera, reloadTick, prediccionesExternas, benchmarksPrepaExterno]);
+  }, [cve_carrera, reloadTick, fetchKey, versionCorte, prediccionesExternas, benchmarksPrepaExterno]);
+
+  const rawData = Array.isArray(prediccionesExternas) ? rawDataExterno : rawDataApi;
+  const loading = !Array.isArray(prediccionesExternas) && loadedKey !== fetchKey;
 
   const metaActiva = metaPipelineExterno || metaLocal;
   const benchPrepaMapActivo = benchmarksPrepaExterno || prepaMapLocal;
@@ -442,39 +449,41 @@ export default function GraficaPredictiva({
       }
     });
 
-    let carreraEsStem = false;
-    let maxValGrafica = 20000;
+    const itemsOrdenados = Object.values(porAnio).sort((a, b) => a.anio - b.anio);
+    const carreraEsStem = itemsOrdenados.some(item => item.isStem);
 
-    const dataArray = Object.values(porAnio)
-      .sort((a, b) => a.anio - b.anio)
-      .map(item => {
-        if (item.isStem) carreraEsStem = true;
-        const sueldoAnio = item.pobConSueldo > 0 ? Math.round(item.sueldoProd / item.pobConSueldo) : null;
-        const prepaAnio = prepaActivaObj.historico[item.anio] ?? (prepaActivaObj.sueldo > 0 ? prepaActivaObj.sueldo : null);
+    const dataArray = itemsOrdenados.map(item => {
+      const sueldoAnio = item.pobConSueldo > 0 ? Math.round(item.sueldoProd / item.pobConSueldo) : null;
+      const prepaAnio = prepaActivaObj.historico[item.anio] ?? (prepaActivaObj.sueldo > 0 ? prepaActivaObj.sueldo : null);
 
-        if (sueldoAnio && sueldoAnio > maxValGrafica) maxValGrafica = sueldoAnio;
-        if (prepaAnio && prepaAnio > maxValGrafica) maxValGrafica = prepaAnio;
+      const rangoPrima =
+        sueldoAnio != null && prepaAnio != null && sueldoAnio >= prepaAnio
+          ? [prepaAnio, sueldoAnio]
+          : null;
+      const rangoDeficit =
+        sueldoAnio != null && prepaAnio != null && sueldoAnio < prepaAnio
+          ? [sueldoAnio, prepaAnio]
+          : null;
 
-        const rangoPrima =
-          sueldoAnio != null && prepaAnio != null && sueldoAnio >= prepaAnio
-            ? [prepaAnio, sueldoAnio]
-            : null;
-        const rangoDeficit =
-          sueldoAnio != null && prepaAnio != null && sueldoAnio < prepaAnio
-            ? [sueldoAnio, prepaAnio]
-            : null;
+      return {
+        anio: item.anio,
+        [etiquetaLinea]: sueldoAnio,
+        'Base Preparatoria': prepaAnio,
+        rangoPrima,
+        rangoDeficit,
+        _pob: item.pobTotal,
+        _des: item.desTotal,
+        _sat: item.pobConSat > 0 ? item.satProd / item.pobConSat : saturacionNacionalBase
+      };
+    });
 
-        return {
-          anio: item.anio,
-          [etiquetaLinea]: sueldoAnio,
-          'Base Preparatoria': prepaAnio,
-          rangoPrima,
-          rangoDeficit,
-          _pob: item.pobTotal,
-          _des: item.desTotal,
-          _sat: item.pobConSat > 0 ? item.satProd / item.pobConSat : saturacionNacionalBase
-        };
-      });
+    const maxValGrafica = Math.max(
+      20000,
+      ...dataArray.flatMap(d => [
+        typeof d[etiquetaLinea] === 'number' ? Number(d[etiquetaLinea]) : 0,
+        typeof d['Base Preparatoria'] === 'number' ? Number(d['Base Preparatoria']) : 0
+      ])
+    );
 
     const esCorteParcial = metaActiva.ultimo_trimestre > 0 && metaActiva.ultimo_trimestre < 4;
     const dataArrayConSegmentos = dataArray.map((d, idx) => {
@@ -609,7 +618,7 @@ export default function GraficaPredictiva({
   }, [loading, resumen, onStatsChange]);
 
   return (
-    <div className="bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 h-full flex flex-col justify-between">
+    <div className="bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-shadow duration-300 h-full flex flex-col justify-between">
       <div>
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-4 pb-3.5 border-b border-slate-100">
           <div>
@@ -692,7 +701,7 @@ export default function GraficaPredictiva({
         {loading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/80 z-10">
             <Loader2 className="w-7 h-7 animate-spin text-blue-600 mb-2" />
-            <p className="text-xs text-slate-500 font-medium">Procesando serie histórica...</p>
+            <p className="text-xs text-slate-500 font-medium">Procesando serie histórica…</p>
           </div>
         )}
 

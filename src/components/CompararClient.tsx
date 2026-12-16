@@ -1,12 +1,10 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useMemo, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import React, { useEffect, useState, useMemo, useCallback, useRef, useSyncExternalStore } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { descargarComparativaVersusPDF } from '@/lib/pdfReportGenerator';
+import dynamic from 'next/dynamic';
 import {
-  descargarLibroExcelXLSX,
-  descargarCSVEstilizado,
   calcularScoreDataROIUniversal,
   obtenerSemaforoScoreDataROI,
   formatearNombreCarreraEjecutivo,
@@ -34,7 +32,6 @@ import {
   type MetaPipelineInfo,
   calcularVentanasTemporales,
   construirBenchmarksPrepaMap,
-  construirSatelitesPrepaMap,
   calcularSueldoConsolidadoCelda,
   clasificarTendenciaRealDinamica,
   calcularIndicadoresSatelite,
@@ -47,19 +44,22 @@ import {
   padCve,
   numSeguro,
   coincideBusquedaCiudadana,
+  etiquetaExposicionIAHumana,
   DATAROI_VERSION_ACTUAL
 } from '@/lib/dataroiEngine';
 import MicroAyuda from '@/components/MicroAyuda';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip as RechartsTooltip,
-  Legend
-} from 'recharts';
+
+const CompararBarrasRegionalesChart = dynamic(
+  () => import('@/components/charts/CompararBarrasRegionalesChart'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-72 rounded-xl bg-slate-100 animate-pulse flex items-center justify-center text-xs font-bold text-slate-600">
+        Cargando gráfica regional…
+      </div>
+    )
+  }
+);
 import {
   ArrowLeft,
   ArrowRight,
@@ -138,14 +138,6 @@ const SUGERENCIAS_CLAVES = ['061300', '091200', '042100', '041300', '071400', '0
 const formatoMoneda = (valor: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(valor || 0);
 
-function parseGeneroQuery(raw: string | null): CodigoGenero {
-  if (!raw) return 0;
-  const v = raw.trim().toLowerCase();
-  if (v === '1' || v === 'hombres' || v === 'hombre') return 1;
-  if (v === '2' || v === 'mujeres' || v === 'mujer') return 2;
-  return 0;
-}
-
 function obtenerSectorPrincipal(sat: SateliteCulturaRow | null | undefined): string {
   if (!sat) return 'Privado / Mixto';
   const sectores = [
@@ -157,20 +149,74 @@ function obtenerSectorPrincipal(sat: SateliteCulturaRow | null | undefined): str
   return sectores[0]?.val > 0 ? sectores[0].nombre : 'Privado / Mixto';
 }
 
+const VACIO_STORED_CVES: string[] = [];
+let cacheStoredCvesKey = '';
+let cacheStoredCvesArr: string[] = VACIO_STORED_CVES;
+
+function leerCvesStorageMixto(): string[] {
+  if (typeof window === 'undefined') return VACIO_STORED_CVES;
+  try {
+    const ses = leerEstadoDescubridorGlobal().carrerasCompararCves || [];
+    if (ses.length > 0) return ses;
+    const rawLocal = window.localStorage.getItem(STORAGE_KEY_DESCUBRIDOR);
+    if (!rawLocal) return VACIO_STORED_CVES;
+    const parsed = JSON.parse(rawLocal);
+    if (Array.isArray(parsed?.carrerasCompararCves)) {
+      return parsed.carrerasCompararCves.map((c: unknown) => padCve(String(c))).filter(Boolean).slice(0, 3);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return VACIO_STORED_CVES;
+}
+
+function subscribeStoredCves(onStoreChange: () => void) {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(EVENTO_VERSUS_SYNC, onStoreChange);
+  window.addEventListener('storage', onStoreChange);
+  return () => {
+    window.removeEventListener(EVENTO_VERSUS_SYNC, onStoreChange);
+    window.removeEventListener('storage', onStoreChange);
+  };
+}
+
+function getSnapshotStoredCves(): string[] {
+  const lista = leerCvesStorageMixto();
+  const key = lista.join(',');
+  if (key !== cacheStoredCvesKey) {
+    cacheStoredCvesKey = key;
+    cacheStoredCvesArr = lista;
+  }
+  return cacheStoredCvesArr;
+}
+
+function getServerSnapshotStoredCves(): string[] {
+  return VACIO_STORED_CVES;
+}
+
 function guardarCvesEnStorage(nextCves: string[]) {
   if (typeof window === 'undefined') return;
+  const limpio = Array.from(new Set(nextCves.map(padCve).filter(Boolean))).slice(0, 3);
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY_DESCUBRIDOR);
-    const parsed = raw ? JSON.parse(raw) : {};
-    const limpio = Array.from(new Set(nextCves.map(padCve).filter(Boolean))).slice(0, 3);
+    const estadoActual = leerEstadoDescubridorGlobal();
+    window.sessionStorage.setItem(
+      STORAGE_KEY_DESCUBRIDOR,
+      JSON.stringify({ ...estadoActual, carrerasCompararCves: limpio })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+  try {
+    const rawLocal = window.localStorage.getItem(STORAGE_KEY_DESCUBRIDOR);
+    const parsed = rawLocal ? JSON.parse(rawLocal) : {};
     window.localStorage.setItem(
       STORAGE_KEY_DESCUBRIDOR,
       JSON.stringify({ ...parsed, carrerasCompararCves: limpio })
     );
-    window.dispatchEvent(new Event(EVENTO_VERSUS_SYNC));
   } catch {
     // ignore storage quota errors
   }
+  window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: limpio }));
 }
 
 function MarkerSvg({
@@ -191,68 +237,60 @@ function MarkerSvg({
   );
 }
 
-function CompararQuerySync({
-  certificadasSet,
-  onHydrate
-}: {
-  certificadasSet: Set<string>;
-  onHydrate: (params: { cves: string[]; region: RegionClave; genero: CodigoGenero }) => void;
-}) {
-  const searchParams = useSearchParams();
-
-  useEffect(() => {
-    const cvesParam = searchParams.get('cves') ?? searchParams.get('comparar') ?? searchParams.get('carreras');
-    const regParam = searchParams.get('region');
-    const genParam = searchParams.get('genero');
-
-    const region = regParam ? normalizarRegion(regParam) : 'nacional';
-    const genero = parseGeneroQuery(genParam);
-
-    let cves: string[] = [];
-    if (cvesParam !== null) {
-      cves = Array.from(
-        new Set(
-          cvesParam
-            .split(',')
-            .map(s => padCve(s.trim()))
-            .filter(c => c.length > 0 && (certificadasSet.size === 0 || certificadasSet.has(c)))
-        )
-      ).slice(0, 3);
-    } else {
-      const estado = leerEstadoDescubridorGlobal();
-      cves = Array.from(
-        new Set(
-          (estado.carrerasCompararCves || [])
-            .map(padCve)
-            .filter(c => c.length > 0 && (certificadasSet.size === 0 || certificadasSet.has(c)))
-        )
-      ).slice(0, 3);
-    }
-
-    onHydrate({ cves, region, genero });
-  }, [searchParams, certificadasSet, onHydrate]);
-
-  return null;
+export interface CompararClientProps {
+  resumenInicial: NavbarResumenPayload;
+  versionCorte: string;
+  cvesIniciales: string[];
+  regionInicial: RegionClave;
+  generoInicial: CodigoGenero;
+  tieneCvesEnUrl: boolean;
+  datosVersusIniciales?: Record<string, CarreraVersusApiData>;
+  pilaresMediosIniciales?: Record<number, Record<string, Record<ClavePilarDataROI, number>>> | null;
 }
 
-export default function CompararClient({ resumenInicial }: { resumenInicial: NavbarResumenPayload }) {
+export default function CompararClient({
+  resumenInicial,
+  versionCorte,
+  cvesIniciales,
+  regionInicial,
+  generoInicial,
+  tieneCvesEnUrl,
+  datosVersusIniciales,
+  pilaresMediosIniciales
+}: CompararClientProps) {
   const router = useRouter();
   const [resumen, setResumen] = useState<NavbarResumenPayload>(resumenInicial);
-  const [cvesSeleccionadas, setCvesSeleccionadas] = useState<string[]>([]);
-  const [regionActiva, setRegionActiva] = useState<RegionClave>('nacional');
-  const [generoActivo, setGeneroActivo] = useState<CodigoGenero>(0);
+  const storedCves = useSyncExternalStore(
+    subscribeStoredCves,
+    getSnapshotStoredCves,
+    getServerSnapshotStoredCves
+  );
+  const [cvesManuales, setCvesManuales] = useState<string[] | null>(tieneCvesEnUrl ? cvesIniciales : null);
+  const [regionActiva, setRegionActiva] = useState<RegionClave>(regionInicial);
+  const [generoActivo, setGeneroActivo] = useState<CodigoGenero>(generoInicial);
   const [busqueda, setBusqueda] = useState('');
-  const [selectorAbierto, setSelectorAbierto] = useState(true);
-  const [hidratado, setHidratado] = useState(false);
+  const [selectorOverride, setSelectorOverride] = useState<boolean | null>(
+    tieneCvesEnUrl ? cvesIniciales.length < 2 : null
+  );
 
-  const [datosVersus, setDatosVersus] = useState<Record<string, CarreraVersusApiData>>({});
+  const initialLoadedKey =
+    cvesIniciales.length >= 2 &&
+    datosVersusIniciales &&
+    cvesIniciales.every(c => Boolean(datosVersusIniciales[c]))
+      ? `${[...cvesIniciales].sort().join(',')}|0`
+      : '';
+
+  const [datosVersus, setDatosVersus] = useState<Record<string, CarreraVersusApiData>>(
+    () => datosVersusIniciales || {}
+  );
   const [pilaresMediosPorRegSexo, setPilaresMediosPorRegSexo] = useState<
     Record<number, Record<string, Record<ClavePilarDataROI, number>>> | null
-  >(null);
-  const [cargando, setCargando] = useState(false);
-  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  >(() => pilaresMediosIniciales || null);
+  const [loadedKey, setLoadedKey] = useState<string>(initialLoadedKey);
+  const [errorState, setErrorState] = useState<{ key: string; msg: string } | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [enlaceCopiado, setEnlaceCopiado] = useState(false);
+  const selfDispatchRef = useRef(false);
 
   const certificadasSet = useMemo(
     () => new Set(resumen.certificadasCves.map(padCve)),
@@ -276,11 +314,26 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       );
   }, [resumen.catalogo, certificadasSet]);
 
+  const cvesSeleccionadas = useMemo(() => {
+    if (cvesManuales !== null) return cvesManuales;
+    return storedCves
+      .map(padCve)
+      .filter(c => c.length > 0 && (certificadasSet.size === 0 || certificadasSet.has(c)))
+      .slice(0, 3);
+  }, [cvesManuales, storedCves, certificadasSet]);
+
+  const selectorAbierto = selectorOverride !== null ? selectorOverride : cvesSeleccionadas.length < 2;
+  const reqKey = cvesSeleccionadas.length >= 2 ? `${[...cvesSeleccionadas].sort().join(',')}|${reloadTick}` : '';
+  const errorCarga = errorState && errorState.key === reqKey ? errorState.msg : null;
+  const cargando = cvesSeleccionadas.length >= 2 && loadedKey !== reqKey && errorCarga === null;
+
   const sincronizarUrlYEstado = useCallback(
     (nextCves: string[], nextRegion: RegionClave, nextGenero: CodigoGenero) => {
       const limpias = Array.from(new Set(nextCves.map(padCve).filter(Boolean))).slice(0, 3);
-      setCvesSeleccionadas(limpias);
+      setCvesManuales(limpias);
+      selfDispatchRef.current = true;
       guardarCvesEnStorage(limpias);
+      selfDispatchRef.current = false;
 
       const qs = new URLSearchParams();
       if (limpias.length > 0) qs.set('cves', limpias.join(','));
@@ -292,35 +345,20 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
     [router]
   );
 
-  const handleHydrate = useCallback(
-    ({ cves, region, genero }: { cves: string[]; region: RegionClave; genero: CodigoGenero }) => {
-      setCvesSeleccionadas(cves);
-      setRegionActiva(region);
-      setGeneroActivo(genero);
-      setSelectorAbierto(cves.length < 2);
-      setHidratado(true);
-    },
-    []
-  );
-
   useEffect(() => {
-    const onStorageSync = () => {
-      const estado = leerEstadoDescubridorGlobal();
-      const limpias = Array.from(
-        new Set(
-          (estado.carrerasCompararCves || [])
-            .map(padCve)
-            .filter(c => c.length > 0 && (certificadasSet.size === 0 || certificadasSet.has(c)))
-        )
-      ).slice(0, 3);
-      setCvesSeleccionadas(limpias);
+    const onExternalSync = () => {
+      if (selfDispatchRef.current) return;
+      setCvesManuales(null);
+      setSelectorOverride(null);
     };
 
     const onDatosActualizados = async () => {
       const nextTick = Date.now();
       setReloadTick(nextTick);
       try {
-        const res = await fetch(`/api/datos/navbar?v=${nextTick}`, { cache: 'no-store' });
+        const res = await fetch(`/api/datos/navbar?corte=${encodeURIComponent(versionCorte)}&v=${nextTick}`, {
+          cache: 'no-store'
+        });
         if (res.ok) {
           const json = await res.json();
           setResumen(json);
@@ -330,27 +368,21 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       }
     };
 
-    window.addEventListener(EVENTO_VERSUS_SYNC, onStorageSync);
+    window.addEventListener(EVENTO_VERSUS_SYNC, onExternalSync);
     window.addEventListener(EVENTO_DATOS_ACTUALIZADOS, onDatosActualizados);
     return () => {
-      window.removeEventListener(EVENTO_VERSUS_SYNC, onStorageSync);
+      window.removeEventListener(EVENTO_VERSUS_SYNC, onExternalSync);
       window.removeEventListener(EVENTO_DATOS_ACTUALIZADOS, onDatosActualizados);
     };
-  }, [certificadasSet]);
+  }, [versionCorte]);
 
   useEffect(() => {
-    if (!hidratado) return;
-    if (cvesSeleccionadas.length < 2) {
-      setCargando(false);
-      setErrorCarga(null);
-      return;
-    }
+    if (cvesSeleccionadas.length < 2) return;
+    const sortedKey = `${[...cvesSeleccionadas].sort().join(',')}|${reloadTick}`;
+    if (sortedKey === loadedKey) return;
 
     let cancelado = false;
-    setCargando(true);
-    setErrorCarga(null);
-
-    const url = `/api/datos/versus?cves=${encodeURIComponent(cvesSeleccionadas.join(','))}${reloadTick > 0 ? `&v=${reloadTick}` : ''}`;
+    const url = `/api/datos/versus?cves=${encodeURIComponent(cvesSeleccionadas.join(','))}&corte=${encodeURIComponent(versionCorte)}${reloadTick > 0 ? `&v=${reloadTick}` : ''}`;
     fetch(url, reloadTick > 0 ? { cache: 'no-store' } : undefined)
       .then(async res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -360,29 +392,32 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         if (cancelado) return;
         setDatosVersus(json.carreras || {});
         setPilaresMediosPorRegSexo(json.pilaresMediosPorRegSexo || null);
-        setCargando(false);
+        setLoadedKey(sortedKey);
+        setErrorState(null);
       })
       .catch(err => {
         if (cancelado) return;
-        setErrorCarga(err instanceof Error ? err.message : 'Error al consultar datos comparativos');
-        setCargando(false);
+        setErrorState({
+          key: sortedKey,
+          msg: err instanceof Error ? err.message : 'Error al consultar datos comparativos'
+        });
       });
 
     return () => {
       cancelado = true;
     };
-  }, [hidratado, cvesSeleccionadas, reloadTick]);
+  }, [cvesSeleccionadas, reloadTick, loadedKey, versionCorte]);
 
   const toggleCarrera = (cveRaw: string) => {
     const cve = padCve(cveRaw);
     if (cvesSeleccionadas.includes(cve)) {
       const next = cvesSeleccionadas.filter(c => c !== cve);
       sincronizarUrlYEstado(next, regionActiva, generoActivo);
-      if (next.length < 2) setSelectorAbierto(true);
+      if (next.length < 2) setSelectorOverride(true);
     } else if (cvesSeleccionadas.length < 3) {
       const next = [...cvesSeleccionadas, cve];
       sincronizarUrlYEstado(next, regionActiva, generoActivo);
-      if (next.length >= 2) setSelectorAbierto(false);
+      if (next.length >= 2) setSelectorOverride(false);
     }
   };
 
@@ -759,8 +794,9 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
     }
   };
 
-  const exportarPDF = () => {
+  const exportarPDF = async () => {
     if (perfilesComparados.length < 2) return;
+    const { descargarComparativaVersusPDF } = await import('@/lib/pdfReportGenerator');
     descargarComparativaVersusPDF({
       regionNombre: REGIONES_META[regionActiva].nombre,
       regionCorto: regionActiva === 'nacional' ? 'Nacional' : REGIONES_META[regionActiva].corto,
@@ -801,8 +837,9 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
     });
   };
 
-  const exportarExcel = () => {
+  const exportarExcel = async () => {
     if (perfilesComparados.length < 2) return;
+    const { descargarLibroExcelXLSX } = await import('@/lib/exportWriters');
     const regionTxt = REGIONES_META[regionActiva].corto;
     const perfilTxt = generoActivo === 0 ? 'Todos' : generoActivo === 1 ? 'Hombres' : 'Mujeres';
     const headers: string[] = [
@@ -811,25 +848,25 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
       'Región',
       'Perfil',
       'Estatus_Muestra',
-      'Score DataROI (0-100)',
-      'Sueldo Mensual (MXN)',
-      'Canastas Básicas Urbanas',
-      'Salario Joven 22-29 (MXN)',
-      'Prima vs Prepa (%)',
-      'ROI Pública',
-      'Empleo Estable con Prestaciones (%)',
-      'Formalidad Oficial INEGI (%)',
+      'Calificación DataROI (0-100)',
+      'Salario mensual (MXN)',
+      'Canastas básicas urbanas',
+      'Salario joven 22-29 (MXN)',
+      'Prima vs. Prepa (%)',
+      'ROI pública',
+      'Empleo estable (entre asalariados) (%)',
+      'Formalidad oficial INEGI (%)',
       'Ocupación (%)',
       'Admisión ANUIES (%)',
       'Titulación ANUIES (%)',
-      'Índice Carga Oculta (0-100)',
-      'Costos Ocultos Estándar',
-      'Costos Ocultos Supervivencia',
+      'Índice carga de gastos (0-100)',
+      'Gastos ocultos estándar',
+      'Gastos ocultos supervivencia',
       'Riesgo frente a IA (%)',
-      'Tipo Exposición IA',
-      'Teletrabajo ENOE (%)',
-      'Carga Hogar (h/sem)',
-      'Cambio Real Post-Pandemia (%)',
+      'Exposición ante IA',
+      'Trabajo desde casa ENOE (%)',
+      'Carga hogar (h/sem)',
+      'Cambio real pospandemia (%)',
       ...PILARES_DATAROI_DEF.map(p => `${p.label} (/100)`)
     ];
     const rows: ValorCeldaExcel[][] = perfilesComparados.map(p => {
@@ -857,7 +894,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         p.costosOcultosEstandarTxt ?? 'N/D',
         p.costosOcultosSupervivenciaTxt ?? 'N/D',
         p.riesgoIA,
-        p.tipoExposicionIA,
+        etiquetaExposicionIAHumana(p.tipoExposicionIA),
         valReg(p.homeOfficePct),
         valReg(p.hrsHogar),
         valReg(p.cambioRealPct),
@@ -875,8 +912,9 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
     ]);
   };
 
-  const exportarCSV = () => {
+  const exportarCSV = async () => {
     if (perfilesComparados.length < 2) return;
+    const { descargarCSVEstilizado } = await import('@/lib/exportWriters');
     const regionTxt = REGIONES_META[regionActiva].corto;
     const perfilTxt = generoActivo === 0 ? 'Todos' : generoActivo === 1 ? 'Hombres' : 'Mujeres';
     const headers = [
@@ -931,7 +969,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
         p.costosOcultosEstandarTxt ?? 'N/D',
         p.costosOcultosSupervivenciaTxt ?? 'N/D',
         p.riesgoIA,
-        p.tipoExposicionIA,
+        etiquetaExposicionIAHumana(p.tipoExposicionIA),
         valReg(p.homeOfficePct),
         valReg(p.hrsHogar),
         valReg(p.cambioRealPct),
@@ -945,9 +983,6 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
 
   return (
     <main className="min-h-screen bg-[#f8fafc] text-slate-900 pb-14 print:min-h-0 print:pb-0">
-      <Suspense fallback={null}>
-        <CompararQuerySync certificadasSet={certificadasSet} onHydrate={handleHydrate} />
-      </Suspense>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* Header ejecutivo */}
@@ -956,14 +991,14 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-semibold">
                 <Link href="/" className="inline-flex items-center gap-1 hover:text-blue-600 transition-colors">
-                  <ArrowLeft className="w-3.5 h-3.5" /> Catálogo Nacional
+                  <ArrowLeft className="w-3.5 h-3.5" /> Catálogo nacional
                 </Link>
                 <span>/</span>
-                <span className="text-slate-900 font-bold">Comparativa Cara a Cara</span>
+                <span className="text-slate-900 font-bold">Comparativa cara a cara</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-950 flex items-center gap-2.5">
                 <Scale className="w-6 h-6 text-blue-600 shrink-0" />
-                <span>Comparador Ejecutivo de Carreras (Versus)</span>
+                <span>Comparador de carreras frente a frente</span>
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 max-w-2xl inline-flex flex-wrap items-center gap-1.5">
                 <span>
@@ -989,7 +1024,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                   onClick={exportarPDF}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[36px] rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" /> PDF Ejecutivo
+                  <Download className="w-3.5 h-3.5" /> Descargar PDF
                 </button>
                 <button
                   type="button"
@@ -1037,7 +1072,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
 
               <button
                 type="button"
-                onClick={() => setSelectorAbierto(prev => !prev)}
+                onClick={() => setSelectorOverride(!selectorAbierto)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1098,7 +1133,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                     aria-label="Buscar carrera u oficio"
                     value={busqueda}
                     onChange={e => setBusqueda(e.target.value)}
-                    placeholder="Buscar carrera (ej. médico, programación, 061300)..."
+                    placeholder="Buscar carrera (ej. médico, programación, 061300)…"
                     className="w-full min-h-[38px] pl-9 pr-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 placeholder-slate-500 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                   />
                 </div>
@@ -1141,7 +1176,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                       type="button"
                       onClick={() => toggleCarrera(cve)}
                       disabled={deshabilitada}
-                      className={`text-left px-3 py-2 min-h-[36px] rounded-xl border text-xs transition-all flex items-center justify-between gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                      className={`text-left px-3 py-2 min-h-[36px] rounded-xl border text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         seleccionada
                           ? `${pal?.pillSoftClass} font-bold ring-1 ${pal?.ringClass}`
                           : 'bg-white border-slate-200 text-slate-700 hover:border-blue-300 hover:bg-blue-50/30 font-semibold'
@@ -1176,7 +1211,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
             <p className="text-xs sm:text-sm text-slate-600 max-w-xl mx-auto">
               Usa el selector superior o explora el{' '}
               <Link href="/descubrir" className="font-bold text-blue-600 underline">
-                Descubridor de Carreras
+                Descubridor de carreras
               </Link>{' '}
               para encontrar las carreras que mejor te convengan con datos de ENOE y ANUIES.
             </p>
@@ -1259,25 +1294,25 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                   <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100 text-xs">
                     <div className="bg-slate-50 rounded-xl p-2.5">
                       <p className="text-[11px] font-bold text-slate-600 uppercase">Salario mensual</p>
-                      <p className="text-base font-black text-slate-900">{formatoMoneda(p.sueldo)}</p>
+                      <p className="text-base font-black text-slate-900 tabular-nums">{formatoMoneda(p.sueldo)}</p>
                     </div>
                     <div className="bg-slate-50 rounded-xl p-2.5">
-                      <p className="text-[11px] font-bold text-slate-600 uppercase">ROI Pública</p>
+                      <p className="text-[11px] font-bold text-slate-600 uppercase">ROI pública</p>
                       <p className="text-base font-black text-slate-900">{p.roiPublicaTxt}</p>
                     </div>
                     <div className="bg-slate-50 rounded-xl p-2.5">
                       <p className="text-[11px] font-bold text-slate-600 uppercase inline-flex items-center gap-1">
-                        <span>Empleo Estable</span>
+                        <span>Empleo estable</span>
                         <MicroAyuda termino="empleo_estable" />
                       </p>
-                      <p className="text-sm font-black text-slate-900">{p.calidadEstablePct.toFixed(1)}%</p>
+                      <p className="text-sm font-black text-slate-900 tabular-nums">{p.calidadEstablePct.toFixed(1)}%</p>
                     </div>
                     <div className="bg-slate-50 rounded-xl p-2.5">
                       <p className="text-[11px] font-bold text-slate-600 uppercase inline-flex items-center gap-1">
                         <span>Saturación ANUIES</span>
                         <MicroAyuda termino="saturacion" />
                       </p>
-                      <p className="text-sm font-black text-slate-900">{p.saturacionPct}%</p>
+                      <p className="text-sm font-black text-slate-900 tabular-nums">{p.saturacionPct}%</p>
                     </div>
                   </div>
 
@@ -1296,7 +1331,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <h2 className="text-base sm:text-lg font-black text-slate-950">
-                    Desempeño en los 6 Pilares DataROI (0–100)
+                    Desempeño en los 6 pilares DataROI (0–100)
                   </h2>
                   <p className="text-xs text-slate-600 mt-0.5">
                     {(() => {
@@ -1397,7 +1432,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                                 <div className="relative h-5 flex items-center px-1.5">
                                   <div className="w-full h-2.5 rounded-full bg-slate-200/90 relative overflow-visible">
                                     <div
-                                      className="h-2.5 rounded-full transition-all"
+                                      className="h-2.5 rounded-full transition-[width]"
                                       style={{
                                         width: `${pt.valor}%`,
                                         backgroundColor: pt.paleta.hex,
@@ -1420,7 +1455,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                                     )}
                                     <div
                                       title={`${pt.nombre}: ${pt.valor}/100`}
-                                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 transition-all"
+                                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 transition-[left]"
                                       style={{ left: `${pt.valor}%` }}
                                     >
                                       <MarkerSvg forma={pt.paleta.forma} color={pt.paleta.hex} size={13} />
@@ -1457,132 +1492,25 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
             <section className="print-avoid-break bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
               <div>
                 <h2 className="text-base sm:text-lg font-black text-slate-950">
-                  Comparativo Salarial por Macro-Región (MXN/mes)
+                  Comparativo salarial por macrorregión (MXN/mes)
                 </h2>
                 <p className="text-xs text-slate-600">
                   Sueldo consolidado en las 5 regiones económicas de México según el perfil seleccionado.
                 </p>
               </div>
               <div className="w-full h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={datosBarrasRegionales} margin={{ top: 10, right: 12, left: 2, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis
-                      dataKey="region"
-                      interval={0}
-                      tickFormatter={(val: string) =>
-                        val === 'Bajío-Occ.' ? 'Bajío' : val === 'Sur-Sureste' ? 'Sur' : val
-                      }
-                      tick={{ fontSize: 10.5, fill: '#475569', fontWeight: 700 }}
-                    />
-                    <YAxis
-                      width={46}
-                      domain={[0, techoYRegionales]}
-                      ticks={ticksYRegionales}
-                      tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`}
-                      tick={{ fontSize: 11, fill: '#475569' }}
-                    />
-                    <RechartsTooltip
-                      content={({ active, payload, label }) => {
-                        if (!active || !payload || payload.length === 0) return null;
-                        const row = payload[0]?.payload as Record<string, string | number | boolean> | undefined;
-                        return (
-                          <div className="bg-slate-900/95 text-white p-2.5 rounded-xl border border-slate-700 shadow-xl text-xs space-y-1 max-w-[230px]">
-                            <p className="font-black text-blue-300">{String(label || '')}</p>
-                            {perfilesComparados.map(car => {
-                              const sinDato = Boolean(row?.[`sinDato_${car.cve}`]);
-                              const valorNum = Number(row?.[car.cve] || 0);
-                              return (
-                                <div key={car.cve} className="flex items-center justify-between gap-2 text-[11px]">
-                                  <span className="inline-flex items-center gap-1.5 text-slate-200 truncate">
-                                    <MarkerSvg forma={car.paleta.forma} color={car.paleta.hex} size={10} />
-                                    <span className="truncate">{car.nombreCorto}</span>
-                                  </span>
-                                  <strong className={`font-black shrink-0 ${sinDato ? 'text-amber-300' : 'text-white'}`}>
-                                    {sinDato ? 'Sin dato suficiente' : formatoMoneda(valorNum)}
-                                  </strong>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        );
-                      }}
-                    />
-                    <Legend
-                      content={() => (
-                        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-2 text-xs font-bold text-slate-700">
-                          {perfilesComparados.map(p => (
-                            <span key={p.cve} className="inline-flex items-center gap-1.5">
-                              <MarkerSvg forma={p.paleta.forma} color={p.paleta.hex} size={11} />
-                              <span>{p.nombreCorto}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    />
-                    {perfilesComparados.map(p => (
-                      <Bar
-                        key={p.cve}
-                        dataKey={p.cve}
-                        name={p.cve}
-                        fill={p.paleta.hex}
-                        shape={(barProps: unknown) => {
-                          const b = barProps as {
-                            x?: number;
-                            y?: number;
-                            width?: number;
-                            height?: number;
-                            fill?: string;
-                            payload?: Record<string, string | number | boolean>;
-                          };
-                          const bx = Number(b.x ?? 0);
-                          const by = Number(b.y ?? 0);
-                          const bw = Math.max(4, Number(b.width ?? 0));
-                          const bh = Math.max(0, Number(b.height ?? 0));
-                          const sinDato = Boolean(b.payload?.[`sinDato_${p.cve}`]) || bh <= 0;
-                          if (sinDato) {
-                            const baselineY = by + bh;
-                            return (
-                              <g>
-                                <rect
-                                  x={bx + 1}
-                                  y={baselineY - 22}
-                                  width={Math.max(4, bw - 2)}
-                                  height={20}
-                                  rx={4}
-                                  fill="#F8FAFC"
-                                  stroke={b.fill || p.paleta.hex}
-                                  strokeWidth={1.2}
-                                  strokeDasharray="3 2"
-                                />
-                                <text
-                                  x={bx + bw / 2}
-                                  y={baselineY - 9}
-                                  textAnchor="middle"
-                                  fontSize={8.5}
-                                  fontWeight={700}
-                                  fill="#64748B"
-                                >
-                                  {bw < 34 ? '—' : 'Sin dato'}
-                                </text>
-                              </g>
-                            );
-                          }
-                          return (
-                            <rect
-                              x={bx}
-                              y={by}
-                              width={bw}
-                              height={bh}
-                              rx={6}
-                              fill={b.fill || p.paleta.hex}
-                            />
-                          );
-                        }}
-                      />
-                    ))}
-                  </BarChart>
-                </ResponsiveContainer>
+                <CompararBarrasRegionalesChart
+                  datosBarrasRegionales={datosBarrasRegionales}
+                  techoYRegionales={techoYRegionales}
+                  ticksYRegionales={ticksYRegionales}
+                  perfilesComparados={perfilesComparados.map(p => ({
+                    cve: p.cve,
+                    nombreCorto: p.nombreCorto,
+                    paleta: { hex: p.paleta.hex, forma: p.paleta.forma }
+                  }))}
+                  formatoMoneda={formatoMoneda}
+                  renderMarker={(forma, color, size) => <MarkerSvg forma={forma} color={color} size={size} />}
+                />
               </div>
               {regionesSinMuestraNota.length > 0 && (
                 <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 leading-snug">
@@ -1600,11 +1528,11 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
               <div className="p-5 border-b border-slate-100 flex items-center gap-2">
                 <Trophy className="w-5 h-5 text-amber-500" />
                 <h2 className="text-base sm:text-lg font-black text-slate-950">
-                  Matriz Ejecutiva de Ganadores por Indicador
+                  Resumen por indicador
                 </h2>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-xs tabular-nums">
                   <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold">
                     <tr>
                       <th className="px-4 py-3">Indicador</th>
@@ -1627,40 +1555,40 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                         mayorMejor: true
                       },
                       {
-                        label: 'Sueldo Mensual Consolidado',
+                        label: 'Salario mensual promedio',
                         vals: perfilesComparados.map(p => p.sueldo) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => formatoMoneda(p.sueldo),
                         mayorMejor: true
                       },
                       {
-                        label: 'Canastas Básicas Urbanas (INEGI)',
+                        label: 'Canastas básicas urbanas (INEGI)',
                         vals: perfilesComparados.map(p => p.canastasBasicas) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) =>
-                          p.canastasBasicas !== null ? `${p.canastasBasicas} canastas` : 'Sin dato suficiente',
+                          p.canastasBasicas !== null ? `${p.canastasBasicas.toFixed(1)} canastas` : 'Sin dato suficiente',
                         mayorMejor: true
                       },
                       {
-                        label: 'Salario Joven (22–29 años)',
+                        label: 'Salario joven (22–29 años)',
                         vals: perfilesComparados.map(p => p.sueldoJoven22_29) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) =>
                           p.sueldoJoven22_29 !== null ? formatoMoneda(p.sueldoJoven22_29) : 'Sin dato suficiente',
                         mayorMejor: true
                       },
                       {
-                        label: 'Prima Salarial vs. Preparatoria',
+                        label: 'Prima salarial vs. preparatoria',
                         vals: perfilesComparados.map(p => p.primaVsPrepaPct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) =>
                           `${p.primaVsPrepaPct >= 0 ? '+' : ''}${p.primaVsPrepaPct.toFixed(1)}%`,
                         mayorMejor: true
                       },
                       {
-                        label: 'Empleo Estable (entre asalariados)',
+                        label: 'Empleo estable (entre asalariados)',
                         vals: perfilesComparados.map(p => p.calidadEstablePct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.calidadEstablePct.toFixed(1)}%`,
                         mayorMejor: true
                       },
                       {
-                        label: 'Formalidad Oficial INEGI',
+                        label: 'Formalidad oficial INEGI',
                         vals: perfilesComparados.map(p => p.formalidadPct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.formalidadPct.toFixed(1)}%`,
                         mayorMejor: true
@@ -1686,7 +1614,7 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                         mayorMejor: true
                       },
                       {
-                        label: 'Costos Ocultos (Estándar / Supervivencia)',
+                        label: 'Gastos ocultos (estándar / supervivencia)',
                         vals: perfilesComparados.map(p => p.indiceCargaOculta) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) =>
                           p.costosOcultosEstandarTxt && p.costosOcultosSupervivenciaTxt
@@ -1697,15 +1625,8 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                       {
                         label: 'Exposición frente a IA en México',
                         vals: perfilesComparados.map(p => p.riesgoIA) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) => {
-                          const etiq =
-                            p.tipoExposicionIA === 'resiliente'
-                              ? 'Bajo riesgo'
-                              : p.tipoExposicionIA === 'automatizacion'
-                                ? 'Automatizable'
-                                : 'Asistida por IA';
-                          return `${etiq} (${p.riesgoIA}/100 riesgo)`;
-                        },
+                        fmt: (p: (typeof perfilesComparados)[number]) =>
+                          `${etiquetaExposicionIAHumana(p.tipoExposicionIA)} (${p.riesgoIA}/100 riesgo)`,
                         mayorMejor: false
                       },
                       {
@@ -1715,13 +1636,13 @@ export default function CompararClient({ resumenInicial }: { resumenInicial: Nav
                         mayorMejor: true
                       },
                       {
-                        label: 'Doble Jornada Hogar (hrs/sem)',
+                        label: 'Doble jornada hogar (hrs/sem)',
                         vals: perfilesComparados.map(p => p.hrsHogar) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) => `${p.hrsHogar.toFixed(1)} hrs`,
                         mayorMejor: false
                       },
                       {
-                        label: 'Tendencia Real Post-Pandemia',
+                        label: 'Tendencia real pospandemia',
                         vals: perfilesComparados.map(p => p.cambioRealPct) as (number | null)[],
                         fmt: (p: (typeof perfilesComparados)[number]) =>
                           `${p.cambioRealPct >= 0 ? '+' : ''}${p.cambioRealPct.toFixed(1)}%`,

@@ -77,12 +77,12 @@ export default function PrestacionesBarrerasSection({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
+      <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between">
         <div>
           <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
             <h3 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
               <Award className="w-5 h-5 text-blue-600" aria-hidden="true" />
-              Escalera de Prestaciones
+              Escalera de prestaciones
             </h3>
 
             {satPrepaActivo && (
@@ -91,7 +91,7 @@ export default function PrestacionesBarrerasSection({
                   type="button"
                   aria-pressed={!comparandoContraPrepa}
                   onClick={() => setRefPrestaciones('licenciatura')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all active:scale-95 cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-colors active:scale-95 cursor-pointer ${
                     !comparandoContraPrepa ? 'bg-slate-900 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -101,7 +101,7 @@ export default function PrestacionesBarrerasSection({
                   type="button"
                   aria-pressed={comparandoContraPrepa}
                   onClick={() => setRefPrestaciones('preparatoria')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all active:scale-95 cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-colors active:scale-95 cursor-pointer ${
                     comparandoContraPrepa ? 'bg-amber-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -156,7 +156,7 @@ export default function PrestacionesBarrerasSection({
 
                   <div className="w-full bg-slate-100 h-3.5 rounded-full relative overflow-visible border border-slate-200/60">
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${colorBarraPrestacion}`}
+                      className={`h-full rounded-full transition-[width] duration-500 ${colorBarraPrestacion}`}
                       style={{ width: `${Math.max(2, Math.min(100, item.valor))}%` }}
                     />
                     <MarcadorMediaVectorial
@@ -197,7 +197,7 @@ export default function PrestacionesBarrerasSection({
         </div>
       </div>
 
-      <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between">
+      <div className="lg:col-span-6 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between">
         <div>
           <div className="flex flex-wrap items-start justify-between gap-2 mb-2.5">
             <div>

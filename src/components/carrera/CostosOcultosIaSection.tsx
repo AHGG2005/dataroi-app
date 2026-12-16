@@ -40,7 +40,7 @@ export default function CostosOcultosIaSection({
         : 'bg-rose-50 text-rose-800 border-rose-200';
   const etiquetaIA =
     costoOculto?.categoria_riesgo_ia ||
-    (riesgoIA <= 20 ? 'Bajo Riesgo' : riesgoIA <= 45 ? 'Riesgo Moderado' : riesgoIA <= 60 ? 'Riesgo Elevado' : 'Alto Riesgo');
+    (riesgoIA <= 20 ? 'Bajo riesgo' : riesgoIA <= 45 ? 'Riesgo moderado' : riesgoIA <= 60 ? 'Riesgo elevado' : 'Alto riesgo');
   const parrafosIA = splitParrafos(
     costoOculto?.justificacion_ia_mx ||
       'Evaluación de exposición tecnológica calibrada para el mercado laboral mexicano.'
@@ -56,7 +56,7 @@ export default function CostosOcultosIaSection({
                 <div className="flex items-center gap-2">
                   <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
                     <Wallet className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
-                    <span>Radiografía de Costos Ocultos en México (2026)</span>
+                    <span>Gastos reales durante la carrera en México (2026)</span>
                   </h2>
                   <MicroAyuda termino="costos_ocultos" />
                 </div>
@@ -73,21 +73,21 @@ export default function CostosOcultosIaSection({
                       ? 'bg-amber-50 text-amber-800 border-amber-200'
                       : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                 }`}>
-                  Carga Oculta {costoOculto.indice_carga_oculta}/100 · {costoOculto.categoria_carga}
+                  Carga de gastos {costoOculto.indice_carga_oculta}/100 · {costoOculto.categoria_carga}
                 </span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
               <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
-                <span className="text-[11px] font-bold text-slate-600 block">Inversión Inicial</span>
+                <span className="text-[11px] font-bold text-slate-600 block">Inversión inicial</span>
                 <strong className="text-sm font-black text-slate-900 mt-0.5 block">
                   {formatoMonedaCorta(costoOculto.inversion_inicial_min_mxn)}–{formatoMonedaCorta(costoOculto.inversion_inicial_max_mxn)}
                 </strong>
                 <span className="text-[10.5px] text-slate-500">Equipo base</span>
               </div>
               <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
-                <span className="text-[11px] font-bold text-slate-600 block">Gasto Semestral</span>
+                <span className="text-[11px] font-bold text-slate-600 block">Gasto semestral</span>
                 <strong className="text-sm font-black text-slate-900 mt-0.5 block">
                   {formatoMonedaCorta(costoOculto.gasto_semestral_min_mxn)}–{formatoMonedaCorta(costoOculto.gasto_semestral_max_mxn)}
                 </strong>
@@ -95,7 +95,7 @@ export default function CostosOcultosIaSection({
               </div>
               <div className={`p-3 rounded-xl border shadow-2xs ${modoGastoOculto === 'estandar' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-900 border-slate-200/80'}`}>
                 <span className={`text-[11px] font-bold block ${modoGastoOculto === 'estandar' ? 'text-blue-300' : 'text-slate-600'}`}>
-                  Total Estándar
+                  Total estándar
                 </span>
                 <strong className="text-sm font-black mt-0.5 block">
                   {formatoMonedaCorta(costoOcultoCalc.estMin)}–{formatoMonedaCorta(costoOcultoCalc.estMax)}
@@ -194,10 +194,10 @@ export default function CostosOcultosIaSection({
                 <h3 className="hidden print:block font-black text-slate-900 text-xs mb-1.5">Qué vas a necesitar</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {([
-                    { titulo: 'Tecnología y Software', items: splitListaPipe(costoOculto.req_tecnologia_software), fallback: 'Sin requerimientos especializados.', colorTitulo: 'text-blue-800' },
-                    { titulo: 'Materiales e Instrumental', items: splitListaPipe(costoOculto.req_materiales_instrumental), fallback: 'Bibliografía y materiales estándar.', colorTitulo: 'text-slate-800' },
-                    { titulo: 'Uniformes y Bioseguridad', items: splitListaPipe(costoOculto.req_uniformes_epp_bioseguridad), fallback: 'No requiere equipo de protección específico.', colorTitulo: 'text-slate-800' },
-                    { titulo: 'Prácticas y Salidas de Campo', items: splitListaPipe(costoOculto.req_practicas_salidas_otros), fallback: 'Sin gastos extraordinarios de campo.', colorTitulo: 'text-slate-800' }
+                    { titulo: 'Tecnología y software', items: splitListaPipe(costoOculto.req_tecnologia_software), fallback: 'Sin requerimientos especializados.', colorTitulo: 'text-blue-800' },
+                    { titulo: 'Materiales e instrumental', items: splitListaPipe(costoOculto.req_materiales_instrumental), fallback: 'Bibliografía y materiales estándar.', colorTitulo: 'text-slate-800' },
+                    { titulo: 'Uniformes y bioseguridad', items: splitListaPipe(costoOculto.req_uniformes_epp_bioseguridad), fallback: 'No requiere equipo de protección específico.', colorTitulo: 'text-slate-800' },
+                    { titulo: 'Prácticas y salidas de campo', items: splitListaPipe(costoOculto.req_practicas_salidas_otros), fallback: 'Sin gastos extraordinarios de campo.', colorTitulo: 'text-slate-800' }
                   ]).map(bloque => {
                     const esNoAplica = bloque.items.length === 1 && /^No requiere\b/i.test(bloque.items[0]);
                     return (
@@ -288,7 +288,7 @@ export default function CostosOcultosIaSection({
 
         <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${
+            className={`h-full rounded-full transition-[width] duration-500 ${
               riesgoIA <= 40
                 ? 'bg-emerald-600'
                 : riesgoIA <= 60

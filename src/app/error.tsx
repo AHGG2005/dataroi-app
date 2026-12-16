@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { AlertTriangle, RefreshCw, ArrowLeft } from 'lucide-react';
 
 export default function ErrorBoundary({
-  error,
   reset,
   retry
 }: {
@@ -47,7 +46,7 @@ export default function ErrorBoundary({
             href="/"
             className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Ir al Catálogo
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Ir al catálogo
           </Link>
         </div>
       </div>

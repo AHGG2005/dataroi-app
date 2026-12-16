@@ -62,16 +62,16 @@ export function construirHojasFichaCarrera(params: ParamsExportacionFicha) {
   const lugaresActivos = lugaresRankingPorRegSexo[`${regionActiva}_${codigoSexo}`];
 
   const filasHoja1: ValorCeldaExcel[][] = [
-    [{ v: 'Nombre de la Licenciatura Auditada', s: 'bold' }, { v: `${ctx.nombreEjecutivoCarrera} (CVE: ${cve_carrera})`, s: 'section' }, carreraInfo.nombre_carrera],
-    ['Corte Oficial Activo', { v: metaPipeline.etiqueta_corte, s: 'bold' }, `Serie histórica ENOE ${ventanas.rangoTexto} (${metaPipeline.etiqueta_pesos_base})`],
+    [{ v: 'Licenciatura', s: 'bold' }, { v: `${ctx.nombreEjecutivoCarrera} (CVE: ${cve_carrera})`, s: 'section' }, carreraInfo.nombre_carrera],
+    ['Corte oficial activo', { v: metaPipeline.etiqueta_corte, s: 'bold' }, `Serie histórica ENOE ${ventanas.rangoTexto} (${metaPipeline.etiqueta_pesos_base})`],
     [
-      { v: 'Calificación Integral DataROI (0–100)', s: 'bold' },
+      { v: 'Calificación integral DataROI (0–100)', s: 'bold' },
       { v: `${ctx.scoreEnteroActual} / 100 pts (Grado ${ctx.semaforoScoreActual.grado} · ${ctx.semaforoScoreActual.etiqueta})`, s: ctx.semaforoScoreActual.grado === 'A' ? 'winner' : ctx.semaforoScoreActual.grado === 'C' ? 'warning' : 'gold' },
-      `Ponderación de 6 Pilares: Retorno ${ctx.evalScoreActual.pilares.retornoSalarial}, Empleo ${ctx.evalScoreActual.pilares.empleabilidad}, Empleo Estable ${ctx.evalScoreActual.pilares.calidadOIT}, Mérito ${ctx.evalScoreActual.pilares.meritocracia}, Futuro ${ctx.evalScoreActual.pilares.blindajeFuturo}, Estabilidad ${ctx.evalScoreActual.pilares.estabilidadVida}`
+      `Ponderación de 6 pilares: Retorno ${ctx.evalScoreActual.pilares.retornoSalarial}, Empleo ${ctx.evalScoreActual.pilares.empleabilidad}, Empleo estable ${ctx.evalScoreActual.pilares.calidadOIT}, Mérito ${ctx.evalScoreActual.pilares.meritocracia}, Protección IA ${ctx.evalScoreActual.pilares.blindajeFuturo}, Estabilidad ${ctx.evalScoreActual.pilares.estabilidadVida}`
     ],
-    ['Macro-Región y Perspectiva de Género', { v: `${REGIONES_META[regionActiva].nombre} (${ctx.etiquetaGeneroActual})`, s: 'bold' }, REGIONES_META[regionActiva].estados],
-    ['Muestra Física Certificada INEGI', { v: `${ctx.nEncuestadosActivos.toLocaleString('es-MX')} profesionistas encuestados`, s: 'bold' }, `En el mercado laboral: ${ctx.peaTotal.toLocaleString('es-MX')} profesionistas (${ctx.ocupadosCount.toLocaleString('es-MX')} ocupados)`],
-    [`Salario Mensual Consolidado (${metaPipeline.etiqueta_pesos_base})`, { v: `${formatoMoneda(ctx.sueldoParaRadar)} MXN / mes`, s: 'winner' }, `Media dinámica de todas las licenciaturas en esta región: ${formatoMoneda(ctx.mediaMercadoActiva.sueldoLicMedio)} / mes`],
+    ['Macrorregión y sexo', { v: `${REGIONES_META[regionActiva].nombre} (${ctx.etiquetaGeneroActual})`, s: 'bold' }, REGIONES_META[regionActiva].estados],
+    ['Muestra ENOE INEGI', { v: `${ctx.nEncuestadosActivos.toLocaleString('es-MX')} profesionistas encuestados`, s: 'bold' }, `En el mercado laboral: ${ctx.peaTotal.toLocaleString('es-MX')} profesionistas (${ctx.ocupadosCount.toLocaleString('es-MX')} ocupados)`],
+    [`Salario mensual promedio (${metaPipeline.etiqueta_pesos_base})`, { v: `${formatoMoneda(ctx.sueldoParaRadar)} MXN / mes`, s: 'winner' }, `Media dinámica de todas las licenciaturas en esta región: ${formatoMoneda(ctx.mediaMercadoActiva.sueldoLicMedio)} / mes`],
     ...(ctx.sueldoP50Carrera != null && ctx.sueldoP50Carrera > 0 ? [[
       'Mediana Salarial (P50) y Rango Medio (P25–P75)',
       { v: `Mediana ${formatoMoneda(ctx.sueldoP50Carrera)} MXN / mes`, s: 'bold' as EstiloCeldaExcel },
@@ -110,7 +110,7 @@ export function construirHojasFichaCarrera(params: ParamsExportacionFicha) {
       `Oferta Pública: ${ctx.embudoAnuiesRegion.pctMatriculaPublica != null ? `${ctx.embudoAnuiesRegion.pctMatriculaPublica}%` : 'Sin registro'} (Anuario Estadístico ANUIES)`
     ] as ValorCeldaExcel[]] : []),
     ...(costoOculto && ctx.costoOcultoCalc ? [[
-      'Radiografía de Costos Ocultos (2026)',
+      'Gastos reales durante la carrera en México (2026)',
       { v: `Índice ${costoOculto.indice_carga_oculta}/100 (${costoOculto.categoria_carga}) · Estándar: ${formatoMoneda(ctx.costoOcultoCalc.estMin)}–${formatoMoneda(ctx.costoOcultoCalc.estMax)}`, s: (costoOculto.indice_carga_oculta >= 70 ? 'warning' : 'bold') as EstiloCeldaExcel },
       `Modo Supervivencia: ${formatoMoneda(ctx.costoOcultoCalc.supMin)}–${formatoMoneda(ctx.costoOcultoCalc.supMax)} (-${ctx.costoOcultoCalc.ahorroPct}%)`
     ] as ValorCeldaExcel[]] : []),
@@ -233,7 +233,7 @@ export function construirHojasFichaCarrera(params: ParamsExportacionFicha) {
     filaBench('4. Escalera de Prestaciones', 'Seguro Médico Privado (SGMM)', ctx.pSgmm, benchContextual.pct_sgmm, ctx.satPrepaActivo?.pct_sgmm ?? 'N/D', '% de cobertura', true, 2.0, lugaresActivos?.pct_sgmm ?? '#1'),
     filaBench('5. Barreras y Modalidad', 'Índice de Privilegio (Estrato Origen 1–4)', ctx.social.estrato, benchContextual.indice_privilegio, ctx.satPrepaActivo?.indice_privilegio ?? 'N/D', 'Escala INEGI 1 a 4', false, 0.12, lugaresActivos?.indice_privilegio ?? '#1'),
     filaBench('5. Barreras y Modalidad', 'Ingreso por Redes Familiares (Nepotismo)', ctx.social.nepotismo, benchContextual.pct_nepotismo, ctx.satPrepaActivo?.pct_nepotismo ?? 'N/D', '% por contactos', false, 3.0, lugaresActivos?.pct_nepotismo ?? '#1'),
-    filaBench('5. Barreras y Modalidad', 'Índice de Ascensor Meritocrático', ctx.social.scoreMovilidad, ctx.mediaMercadoActiva.meritocraciaMedia, 'N/A', `% (${ctx.social.cuadrante.nombre})`, true, 2.5, 'Modelo Chetty/CEEY'),
+    filaBench('5. Barreras y Modalidad', 'Índice de mérito y movilidad', ctx.social.scoreMovilidad, ctx.mediaMercadoActiva.meritocraciaMedia, 'N/A', `% (${ctx.social.cuadrante.nombre})`, true, 2.5, 'Modelo Chetty/CEEY'),
     filaBench('5. Barreras y Modalidad', 'Pluriempleo (Segundo Trabajo)', ctx.pPluriempleo, benchContextual.pct_pluriempleo, ctx.satPrepaActivo?.pct_pluriempleo ?? 'N/D', '% con 2+ empleos', false, 2.0, lugaresActivos?.pct_pluriempleo ?? '#1'),
     filaBench('5. Barreras y Modalidad', 'Migración Forzada (Desarraigo)', ctx.pDesarraigo, benchContextual.pct_desarraigo, ctx.satPrepaActivo?.pct_desarraigo ?? 'N/D', '% que emigró de estado', false, 1.5, lugaresActivos?.pct_desarraigo ?? '#1'),
     filaBench('5. Barreras y Modalidad', 'Trabajo Doméstico No Remunerado', ctx.hrsHogarActiva, benchContextual.hrs_hogar, ctx.satPrepaActivo?.hrs_hogar_activa ?? 'N/D', 'Horas / semana', false, 1.8, lugaresActivos?.hrs_hogar ?? '#1'),
@@ -286,8 +286,8 @@ export function construirHojasFichaCarrera(params: ParamsExportacionFicha) {
       ];
     }),
     ...ctx.diagnosticoEjecutivo.topPros.map((pro, idx) => [
-      { v: `Fortaleza Comprobada #${idx + 1}`, s: 'winner' as const },
-      'Ventaja Competitiva Auditada',
+      { v: `Lo que juega a favor #${idx + 1}`, s: 'winner' as const },
+      'Ventaja en esta celda',
       `${ctx.regionCortoUI} (${ctx.etiquetaGeneroActual})`,
       pro
     ]),
@@ -437,7 +437,7 @@ export function construirPayloadPDFCarrera(params: ParamsExportacionFicha): Repo
 
 const CABECERAS_HOJA2_BENCHMARK = [
   'Categoria',
-  'Indicador_Auditado',
+  'Indicador',
   'Valor_Carrera',
   'Media_Contextual_Region',
   'Ref_Solo_Preparatoria',
@@ -453,10 +453,10 @@ export function exportarFichaCarreraExcel(params: ParamsExportacionFicha): void 
   descargarLibroExcelXLSX(
     `DataROI_Ficha_${cve_carrera}_${regionActiva}_${modoGenero}_${corteSlug}.xlsx`,
     [
-      { nombre: '1_Ficha_Ejecutiva_y_ROI', cabeceras: ['Concepto_Ejecutivo', 'Valor_en_Esta_Carrera', 'Contexto_y_Explicacion_Metodologica'], filas: filasHoja1 },
+      { nombre: '1_Ficha_y_ROI', cabeceras: ['Concepto', 'Valor_en_Esta_Carrera', 'Contexto_y_Explicacion_Metodologica'], filas: filasHoja1 },
       { nombre: '2_Benchmark_vs_Media_y_Prepa', cabeceras: CABECERAS_HOJA2_BENCHMARK, filas: filasHoja2 },
-      { nombre: '3_Mejor_Region_para_Ejercer', cabeceras: ['Macro_Region', 'Entidades_Incluidas', 'Estatus_Muestra', 'Score_DataROI_0_100', 'Salario_Carrera_MXN', 'Salario_Prepa_MXN', 'Prima_Salarial_Pct', 'ROI_Univ_Publica', 'ROI_Univ_Privada_Media', 'Empleo_Estable_Pct', 'Formalidad_Oficial_INEGI_Pct', 'Dif_Formalidad_vs_Prepa_Pts', 'Sector_Empleador_Dominante', 'Nepotismo_Pct', 'Estrato_Origen_1_4'], filas: filasHoja3 },
-      { nombre: `4_Serie_${ventanas.anioMin}_${ventanas.anioMax}_y_Hallazgos`, cabeceras: ['Periodo_o_Clasificacion', 'Salario_Licenciatura_o_Tipo', 'Base_Prepa_o_Contexto', 'Detalle_Ejecutivo_Auditado'], filas: filasHoja4 }
+      { nombre: '3_Mejor_Region_para_Ejercer', cabeceras: ['Macro_Region', 'Entidades_Incluidas', 'Estatus_Muestra', 'Calificacion_DataROI_0_100', 'Salario_Carrera_MXN', 'Salario_Prepa_MXN', 'Prima_Salarial_Pct', 'ROI_Univ_Publica', 'ROI_Univ_Privada_Media', 'Empleo_Estable_Pct', 'Formalidad_Oficial_INEGI_Pct', 'Dif_Formalidad_vs_Prepa_Pts', 'Sector_Empleador_Dominante', 'Nepotismo_Pct', 'Estrato_Origen_1_4'], filas: filasHoja3 },
+      { nombre: `4_Serie_${ventanas.anioMin}_${ventanas.anioMax}_y_Hallazgos`, cabeceras: ['Periodo_o_Clasificacion', 'Salario_Licenciatura_o_Tipo', 'Base_Prepa_o_Contexto', 'Detalle_del_Corte'], filas: filasHoja4 }
     ]
   );
 }

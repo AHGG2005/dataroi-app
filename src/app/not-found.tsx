@@ -29,7 +29,7 @@ export default function NotFound() {
             href="/"
             className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Catálogo Nacional
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Catálogo nacional
           </Link>
           <Link
             href="/descubrir"
