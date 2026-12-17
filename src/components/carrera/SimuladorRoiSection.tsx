@@ -88,7 +88,6 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
     pctSliderSemestres,
     pctSliderTitulacion,
     costosRoi,
-    inversionDirectaBolsillo,
     gananciaNeta10Anios,
     gananciaNeta10AniosMincer,
     aniosRetornoEconomicoMincer,
@@ -140,7 +139,7 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
               { id: 'privada_media' as TipoUniversidadROI, titulo: 'Priv. media', anios: aniosArqPrivMedia, inv: invArqPrivMedia },
               { id: 'privada_elite' as TipoUniversidadROI, titulo: 'Priv. élite', anios: aniosArqPrivElite, inv: invArqPrivElite }
             ]).map((esc) => {
-              const activo = tipoUniROI === esc.id && !gavetaROIAbierta;
+              const activo = tipoUniROI === esc.id;
               return (
                 <button
                   key={esc.id}
@@ -168,53 +167,52 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
           </div>
 
           {costoOcultoCalc && (
-            <div className="no-print pt-3.5 border-t border-slate-100 space-y-2">
+            <div className="no-print pt-3 border-t border-slate-100 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-black text-slate-700 inline-flex items-center gap-1.5">
-                  <span>Gasto operativo:</span>
+                  <span>Gasto operativo</span>
                   <MicroAyuda termino="costos_ocultos" placement="bottom" align="left" />
                 </span>
-                <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200" role="group" aria-label="Modo de gasto operativo">
-                  <button
-                    type="button"
-                    aria-pressed={modoGastoOculto === 'estandar'}
-                    onClick={() => onChangeModoGastoOculto('estandar')}
-                    className={`px-2.5 py-1 min-h-[28px] rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      modoGastoOculto === 'estandar'
-                        ? 'bg-slate-900 text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Estándar
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={modoGastoOculto === 'supervivencia'}
-                    onClick={() => onChangeModoGastoOculto('supervivencia')}
-                    className={`px-2.5 py-1 min-h-[28px] rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      modoGastoOculto === 'supervivencia'
-                        ? 'bg-emerald-700 text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Modo supervivencia (-{costoOcultoCalc.ahorroPct}%)
-                  </button>
-                </div>
+                <a
+                  href="#costos-ocultos-carrera"
+                  className="text-[11px] font-bold text-blue-700 hover:underline whitespace-nowrap"
+                >
+                  Ver desglose abajo ↓
+                </a>
               </div>
-              <p className="text-[11px] text-slate-600 leading-snug">
-                Estándar considera equipo nuevo y tarifas regulares. Modo supervivencia considera equipo usado o reacondicionado, software libre, préstamos escolares y compras en grupo.
-              </p>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-                <span>
-                  Rango real: <strong className="text-slate-900 font-black tabular-nums">{formatoMoneda(costoOcultoCalc.rangoMin)}–{formatoMoneda(costoOcultoCalc.rangoMax)}</strong>
-                </span>
-                <span>
-                  Usado en el cálculo: <strong className="text-blue-700 font-black tabular-nums">{formatoMoneda(costoOperativoROI)}</strong>
-                </span>
+              <div
+                className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200"
+                role="group"
+                aria-label="Modo de gasto operativo"
+              >
+                <button
+                  type="button"
+                  aria-pressed={modoGastoOculto === 'estandar'}
+                  onClick={() => onChangeModoGastoOculto('estandar')}
+                  className={`px-2.5 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold transition-colors cursor-pointer tabular-nums ${
+                    modoGastoOculto === 'estandar'
+                      ? 'bg-slate-900 text-white shadow-2xs'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  Estándar ({formatoMonedaCorta(costoOcultoCalc.medioEstandar)})
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={modoGastoOculto === 'supervivencia'}
+                  onClick={() => onChangeModoGastoOculto('supervivencia')}
+                  className={`px-2.5 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold transition-colors cursor-pointer tabular-nums ${
+                    modoGastoOculto === 'supervivencia'
+                      ? 'bg-emerald-700 text-white shadow-2xs'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  Supervivencia (-{costoOcultoCalc.ahorroPct}% · {formatoMonedaCorta(costoOcultoCalc.medioSupervivencia)})
+                </button>
               </div>
               {costoOcultoCalc.esParaguas && (
                 <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5 leading-snug">
-                  Esta categoría agrupa varias especialidades con gastos muy distintos; el cálculo usa la ruta más común. Revisa el rango completo abajo.
+                  Categoría paraguas con varias ramas; el cálculo usa la ruta más común. Revisa el rango completo abajo.
                 </p>
               )}
             </div>
@@ -322,7 +320,7 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
           )}
         </div>
 
-        {/* Columna derecha (lg:col-span-7): Resultados, composición, métricas 10 años y VPN/TIR 30 años */}
+        {/* Columna derecha (lg:col-span-7): Resultados, composición y métricas 10 años */}
         <div className="lg:col-span-7 space-y-4 lg:border-l lg:border-slate-100 lg:pl-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
@@ -350,17 +348,22 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
           />
 
           <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div>
-              <span className="text-[11px] text-slate-600 block">Inversión directa de bolsillo:</span>
-              <strong className="text-slate-900 font-black tabular-nums">{formatoMoneda(inversionDirectaBolsillo)} MXN</strong>
-            </div>
-            <div>
-              <span className="text-[11px] text-slate-600 block">Ganancia neta (10 años):</span>
-              <strong className={`font-black tabular-nums ${gananciaNeta10Anios >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+            <div className="bg-slate-50/80 px-3 py-2.5 rounded-xl border border-slate-200/70">
+              <span className="text-[11px] text-slate-600 block">Ganancia neta a 10 años (bolsillo)</span>
+              <strong className={`text-sm font-black tabular-nums block mt-0.5 ${gananciaNeta10Anios >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                 {gananciaNeta10Anios >= 0 ? `+${formatoMoneda(gananciaNeta10Anios)}` : formatoMoneda(gananciaNeta10Anios)}
               </strong>
             </div>
-            <div className="sm:col-span-2 pt-2.5 border-t border-slate-100 space-y-1 text-[11px]">
+            <div className="bg-slate-50/80 px-3 py-2.5 rounded-xl border border-slate-200/70">
+              <span className="text-[11px] text-slate-600 block">Retorno con costo de oportunidad</span>
+              <strong className="text-sm font-black text-slate-900 tabular-nums block mt-0.5">
+                {aniosRetornoEconomicoMincer === null ? 'Sin retorno positivo' : formatearAniosROI(aniosRetornoEconomicoMincer)}
+              </strong>
+              <span className="text-[10.5px] text-slate-500 block">
+                Incl. {formatoMoneda(costoOportunidadNeto)} no percibidos
+              </span>
+            </div>
+            <div className="sm:col-span-2 pt-1 space-y-1 text-[11px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-700 font-medium inline-flex items-center gap-1.5">
                   <span>Balance económico neto con costo de oportunidad (10 años):</span>
@@ -373,59 +376,56 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
               <p className="text-[11px] text-slate-600 leading-snug">
                 Suma lo que pagas de estudios más el ingreso de preparatoria que dejas de percibir mientras estudias.
               </p>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-600">
-                  Retorno con costo de oportunidad (incl. {formatoMoneda(costoOportunidadNeto)} no percibidos):
-                </span>
-                <strong className="text-slate-800 font-black shrink-0 tabular-nums">
-                  {aniosRetornoEconomicoMincer === null ? 'Negativo' : formatearAniosROI(aniosRetornoEconomicoMincer)}
-                </strong>
-              </div>
             </div>
           </div>
+        </div>
+      </div>
 
-          <div className="no-print pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              aria-expanded={analisisAvanzadoAbierto}
-              onClick={() => setAnalisisAvanzadoAbierto(prev => !prev)}
-              className="w-full px-3 py-2 min-h-[36px] rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-100 flex items-center justify-between text-xs font-black text-slate-800 transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <TrendingUp className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
-                Análisis financiero avanzado (VPN y TIR a 30 años vs. CETES)
+      {/* Acordeón VPN y TIR a 30 años a 12 columnas (ancho completo, cero huecos blancos) */}
+      <div className="no-print pt-4 border-t border-slate-100">
+        <button
+          type="button"
+          aria-expanded={analisisAvanzadoAbierto}
+          onClick={() => setAnalisisAvanzadoAbierto(prev => !prev)}
+          className="w-full px-4 py-2.5 min-h-[40px] rounded-xl border border-slate-200/90 bg-slate-50/80 hover:bg-slate-100 flex items-center justify-between text-xs font-black text-slate-800 transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-blue-600 shrink-0" aria-hidden="true" />
+            <span>Análisis financiero avanzado (VPN y TIR a 30 años vs. CETES)</span>
+          </span>
+          <ChevronDown className={`w-4 h-4 text-slate-600 shrink-0 transition-transform ${analisisAvanzadoAbierto ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+
+        {analisisAvanzadoAbierto && (
+          <div className="mt-3 p-4 rounded-xl border border-slate-200/80 space-y-4 text-[11px] bg-slate-50/60">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/70">
+              <span className="font-bold text-slate-700">
+                Tasa real de descuento anual (CETES / costo de oportunidad del capital):
               </span>
-              <ChevronDown className={`w-4 h-4 text-slate-600 transition-transform ${analisisAvanzadoAbierto ? 'rotate-180' : ''}`} aria-hidden="true" />
-            </button>
-
-            {analisisAvanzadoAbierto && (
-              <div className="mt-2.5 px-3.5 pb-3.5 pt-3 rounded-xl border border-slate-200/80 space-y-3 text-[11px] bg-slate-50/60">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-slate-700">
-                    Tasa real de descuento (CETES / costo capital):
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <div className="min-h-[32px] w-28 flex items-center">
-                      <input
-                        type="range"
-                        aria-label="Tasa real de descuento anual"
-                        min={2.0}
-                        max={8.0}
-                        step={0.5}
-                        value={tasaDescuentoRealPct}
-                        onChange={(e) => onChangeTasaDescuentoRealPct(Number(e.target.value))}
-                        style={{
-                          background: `linear-gradient(to right, #2563EB 0%, #2563EB ${pctTasaDescuento}%, #E2E8F0 ${pctTasaDescuento}%, #E2E8F0 100%)`
-                        }}
-                        className="w-full h-2 rounded-full appearance-none cursor-pointer accent-blue-600"
-                      />
-                    </div>
-                    <span className="font-black text-blue-700 w-10 text-right tabular-nums">{tasaDescuentoRealPct.toFixed(1)}%</span>
-                  </div>
+              <div className="flex items-center gap-2.5">
+                <div className="min-h-[32px] w-36 flex items-center">
+                  <input
+                    type="range"
+                    aria-label="Tasa real de descuento anual"
+                    min={2.0}
+                    max={8.0}
+                    step={0.5}
+                    value={tasaDescuentoRealPct}
+                    onChange={(e) => onChangeTasaDescuentoRealPct(Number(e.target.value))}
+                    style={{
+                      background: `linear-gradient(to right, #2563EB 0%, #2563EB ${pctTasaDescuento}%, #E2E8F0 ${pctTasaDescuento}%, #E2E8F0 100%)`
+                    }}
+                    className="w-full h-2 rounded-full appearance-none cursor-pointer accent-blue-600"
+                  />
                 </div>
+                <span className="font-black text-blue-700 w-10 text-right tabular-nums">{tasaDescuentoRealPct.toFixed(1)}%</span>
+              </div>
+            </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <div className="bg-white p-2.5 rounded-lg border border-slate-200/80 min-w-0">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-5 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-3 gap-2">
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 min-w-0">
                     <span className="text-[11px] text-slate-600 font-bold inline-flex items-center gap-1">
                       <span>VPN (30 años)</span>
                       <MicroAyuda termino="vpn" />
@@ -434,7 +434,7 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
                       {analisisFinanciero30A.vpn30Anios >= 0 ? `+${formatoMoneda(analisisFinanciero30A.vpn30Anios)}` : formatoMoneda(analisisFinanciero30A.vpn30Anios)}
                     </strong>
                   </div>
-                  <div className="bg-white p-2.5 rounded-lg border border-slate-200/80 min-w-0">
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 min-w-0">
                     <span className="text-[11px] text-slate-600 font-bold inline-flex items-center gap-1">
                       <span>TIR real anual</span>
                       <MicroAyuda termino="tir" />
@@ -447,8 +447,8 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
                       {analisisFinanciero30A.tirAnualPct !== null ? `${analisisFinanciero30A.tirAnualPct}%` : 'Negativa'}
                     </strong>
                   </div>
-                  <div className="bg-white p-2.5 rounded-lg border border-slate-200/80 min-w-0">
-                    <span className="text-[11px] text-slate-600 font-bold block">Recuperación ajustada al tiempo</span>
+                  <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 min-w-0">
+                    <span className="text-[11px] text-slate-600 font-bold block">Payback ajustado</span>
                     <strong className="text-xs font-black text-slate-900 block mt-0.5 tabular-nums">
                       {analisisFinanciero30A.paybackDescontado !== null
                         ? formatearAniosROI(analisisFinanciero30A.paybackDescontado)
@@ -459,7 +459,7 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2">
                   {[
                     {
                       titulo: 'Años 1–5 (22–29)',
@@ -480,32 +480,36 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
                       bono: analisisFinanciero30A.bonoMensualSenior
                     }
                   ].map(tramo => (
-                    <div key={tramo.titulo} className="bg-white px-2.5 py-2 rounded-lg border border-slate-200/80 min-w-0 space-y-1">
-                      <span className="text-[10.5px] font-bold text-slate-600 block">{tramo.titulo}</span>
-                      <span className="text-[11px] text-slate-600 block leading-snug tabular-nums">
-                        {formatoMoneda(tramo.sueldo)} vs. {formatoMonedaCorta(tramo.prepa)} Prepa
-                      </span>
-                      <strong className={`text-xs font-black block tabular-nums ${tramo.bono >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                    <div key={tramo.titulo} className="bg-white px-3 py-2 rounded-xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-extrabold text-slate-800 block">{tramo.titulo}</span>
+                        <span className="text-[11px] text-slate-600 block tabular-nums">
+                          {formatoMoneda(tramo.sueldo)} vs. {formatoMonedaCorta(tramo.prepa)} Prepa
+                        </span>
+                      </div>
+                      <strong className={`text-xs font-black tabular-nums ${tramo.bono >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                         {tramo.bono >= 0 ? `+${formatoMoneda(tramo.bono)}` : formatoMoneda(tramo.bono)}/mes
                       </strong>
                     </div>
                   ))}
                 </div>
+              </div>
 
+              <div className="lg:col-span-7">
                 <CurvaFlujoRoi30Anios
                   serie={analisisFinanciero30A.serieFlujoAcumulado}
                   paybackDescontado={analisisFinanciero30A.paybackDescontado}
                   vpn30Anios={analisisFinanciero30A.vpn30Anios}
                   tasaDescuentoPct={tasaDescuentoRealPct}
                 />
-
-                <p className="text-[11px] text-slate-600 leading-snug">
-                  Descuenta flujos futuros de 30 años (años 1 a 5 recién egresado 22–29, años 6 a 15 consolidado 30–40, años 16 a 30 senior 41+) ajustados por ocupación ({(100 - desempleoSeguro).toFixed(1)}%) e incluye costo de oportunidad durante {semestresROI} semestres.
-                </p>
               </div>
-            )}
+            </div>
+
+            <p className="text-[11px] text-slate-600 leading-snug pt-2 border-t border-slate-200/60">
+              Descuenta flujos futuros de 30 años (años 1 a 5 recién egresado 22–29, años 6 a 15 consolidado 30–40, años 16 a 30 senior 41+) ajustados por ocupación ({(100 - desempleoSeguro).toFixed(1)}%) e incluye costo de oportunidad durante {semestresROI} semestres.
+            </p>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

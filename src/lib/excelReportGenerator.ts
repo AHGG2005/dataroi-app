@@ -64,72 +64,175 @@ export function formatearNombreCarreraEjecutivo(cve: string, nombreOficial: stri
 export const STORAGE_KEY_DESCUBRIDOR = 'dataroi_descubridor_state_v2';
 export const EVENTO_VERSUS_SYNC = 'dataroi-versus-sync';
 
-export function leerEstadoDescubridorGlobal(): {
+export interface EstadoDescubridorGlobal {
   regionActiva: string;
   generoActivo: 0 | 1 | 2;
   sueldoMinimo: number;
   modoEvaluacion: 'calificacion' | 'afinidad';
   activos: string[];
   carrerasCompararCves: string[];
-} {
-  const fallback = {
+  modoVistaFiltros?: 'wizard' | 'colapsado' | 'expandido';
+}
+
+function normalizarCvesVersus(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const vistos = new Set<string>();
+  const resultado: string[] = [];
+  for (const item of raw) {
+    const limpio = String(item ?? '').trim();
+    if (!limpio) continue;
+    const cvePad = limpio.padStart(6, '0');
+    if (vistos.has(cvePad)) continue;
+    vistos.add(cvePad);
+    resultado.push(cvePad);
+    if (resultado.length >= 3) break;
+  }
+  return resultado;
+}
+
+function leerObjetoStorageSeguro(storage: Storage | undefined): Record<string, unknown> | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(STORAGE_KEY_DESCUBRIDOR);
+    if (raw === null || raw === '') return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function leerEstadoDescubridorGlobal(): EstadoDescubridorGlobal {
+  const fallback: EstadoDescubridorGlobal = {
     regionActiva: 'nacional',
-    generoActivo: 0 as 0 | 1 | 2,
+    generoActivo: 0,
     sueldoMinimo: 10500,
-    modoEvaluacion: 'calificacion' as 'calificacion' | 'afinidad',
-    activos: [] as string[],
-    carrerasCompararCves: [] as string[]
+    modoEvaluacion: 'calificacion',
+    activos: [],
+    carrerasCompararCves: []
   };
   if (typeof window === 'undefined') return fallback;
+
+  // Regla de precedencia estricta: si la clave existe en sessionStorage,
+  // su lista carrerasCompararCves es autoritativa incluso cuando es [].
+  // Solo se lee localStorage cuando la clave no existe en sessionStorage (nueva pestaña).
+  const sesObj = leerObjetoStorageSeguro(window.sessionStorage);
+  const baseObj = sesObj !== null ? sesObj : leerObjetoStorageSeguro(window.localStorage);
+  if (!baseObj) return fallback;
+
+  const modoVista =
+    baseObj.modoVistaFiltros === 'wizard' ||
+    baseObj.modoVistaFiltros === 'colapsado' ||
+    baseObj.modoVistaFiltros === 'expandido'
+      ? baseObj.modoVistaFiltros
+      : undefined;
+
+  return {
+    regionActiva: typeof baseObj.regionActiva === 'string' && baseObj.regionActiva ? baseObj.regionActiva : 'nacional',
+    generoActivo: baseObj.generoActivo === 1 || baseObj.generoActivo === 2 ? baseObj.generoActivo : 0,
+    sueldoMinimo: typeof baseObj.sueldoMinimo === 'number' && Number.isFinite(baseObj.sueldoMinimo) ? baseObj.sueldoMinimo : 10500,
+    modoEvaluacion: baseObj.modoEvaluacion === 'afinidad' ? 'afinidad' : 'calificacion',
+    activos: Array.isArray(baseObj.activos) ? baseObj.activos.map(a => String(a)).slice(0, 5) : [],
+    carrerasCompararCves: normalizarCvesVersus(baseObj.carrerasCompararCves),
+    ...(modoVista ? { modoVistaFiltros: modoVista } : {})
+  };
+}
+
+export function guardarCarrerasCompararGlobal(cves: string[]): string[] {
+  if (typeof window === 'undefined') return [];
+  const nuevaLista = normalizarCvesVersus(cves);
+  const sesObj = leerObjetoStorageSeguro(window.sessionStorage);
+  const locObj = leerObjetoStorageSeguro(window.localStorage);
+  const baseActual = sesObj ?? locObj ?? leerEstadoDescubridorGlobal();
+
+  const payloadSession: Record<string, unknown> = {
+    ...baseActual,
+    carrerasCompararCves: nuevaLista
+  };
+  const payloadLocal: Record<string, unknown> = {
+    ...(locObj ?? baseActual),
+    carrerasCompararCves: nuevaLista
+  };
+
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY_DESCUBRIDOR);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return {
-      regionActiva: parsed.regionActiva || 'nacional',
-      generoActivo: parsed.generoActivo === 1 || parsed.generoActivo === 2 ? parsed.generoActivo : 0,
-      sueldoMinimo: typeof parsed.sueldoMinimo === 'number' ? parsed.sueldoMinimo : 10500,
-      modoEvaluacion: parsed.modoEvaluacion === 'afinidad' ? 'afinidad' : 'calificacion',
-      activos: Array.isArray(parsed.activos) ? parsed.activos.slice(0, 5) : [],
-      carrerasCompararCves: Array.isArray(parsed.carrerasCompararCves)
-        ? parsed.carrerasCompararCves.map((c: unknown) => String(c).padStart(6, '0')).slice(0, 3)
-        : []
-    };
+    window.sessionStorage.setItem(STORAGE_KEY_DESCUBRIDOR, JSON.stringify(payloadSession));
   } catch {
-    return fallback;
+    // Ignorar errores de cuota o modo privado
+  }
+  try {
+    window.localStorage.setItem(STORAGE_KEY_DESCUBRIDOR, JSON.stringify(payloadLocal));
+  } catch {
+    // Ignorar errores de cuota o modo privado
+  }
+
+  try {
+    window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: nuevaLista }));
+  } catch {
+    // Ignorar si el entorno no soporta CustomEvent
+  }
+
+  return nuevaLista;
+}
+
+export const escribirCarrerasCompararGlobal = guardarCarrerasCompararGlobal;
+
+export function guardarPreferenciasDescubridorGlobal(prefs: {
+  regionActiva: string;
+  generoActivo: 0 | 1 | 2;
+  sueldoMinimo: number;
+  modoEvaluacion: 'calificacion' | 'afinidad';
+  activos: string[];
+  modoVistaFiltros: 'wizard' | 'colapsado' | 'expandido';
+}): void {
+  if (typeof window === 'undefined') return;
+  const sesObj = leerObjetoStorageSeguro(window.sessionStorage);
+  const locObj = leerObjetoStorageSeguro(window.localStorage);
+  const carrerasActuales = leerEstadoDescubridorGlobal().carrerasCompararCves;
+
+  const payloadSession: Record<string, unknown> = {
+    ...(sesObj ?? locObj ?? {}),
+    ...prefs,
+    carrerasCompararCves: carrerasActuales
+  };
+  const payloadLocal: Record<string, unknown> = {
+    ...(locObj ?? sesObj ?? {}),
+    ...prefs,
+    carrerasCompararCves: carrerasActuales
+  };
+
+  try {
+    window.sessionStorage.setItem(STORAGE_KEY_DESCUBRIDOR, JSON.stringify(payloadSession));
+  } catch {
+    // Ignorar errores en modo privado
+  }
+  try {
+    window.localStorage.setItem(STORAGE_KEY_DESCUBRIDOR, JSON.stringify(payloadLocal));
+  } catch {
+    // Ignorar errores en modo privado
   }
 }
 
 export function toggleCarreraComparadorGlobal(cve: string): string[] {
   if (typeof window === 'undefined') return [];
-  const cvePad = String(cve).trim().padStart(6, '0');
-  try {
-    const actual = leerEstadoDescubridorGlobal();
-    let nuevaLista = [...actual.carrerasCompararCves];
-    if (nuevaLista.includes(cvePad)) {
-      nuevaLista = nuevaLista.filter(item => item !== cvePad);
-    } else if (nuevaLista.length < 3) {
-      nuevaLista.push(cvePad);
-    }
-    const nuevoEstado = { ...actual, carrerasCompararCves: nuevaLista };
-    sessionStorage.setItem(STORAGE_KEY_DESCUBRIDOR, JSON.stringify(nuevoEstado));
-    window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: nuevaLista }));
-    return nuevaLista;
-  } catch {
-    return [];
+  const limpio = String(cve || '').trim();
+  if (!limpio) return [];
+  const cvePad = limpio.padStart(6, '0');
+  const actual = leerEstadoDescubridorGlobal();
+  let nuevaLista = [...actual.carrerasCompararCves];
+  if (nuevaLista.includes(cvePad)) {
+    nuevaLista = nuevaLista.filter(item => item !== cvePad);
+  } else if (nuevaLista.length < 3) {
+    nuevaLista.push(cvePad);
   }
+  return guardarCarrerasCompararGlobal(nuevaLista);
 }
 
 export function limpiarComparadorGlobal(): void {
   if (typeof window === 'undefined') return;
-  try {
-    const actual = leerEstadoDescubridorGlobal();
-    const nuevoEstado = { ...actual, carrerasCompararCves: [] };
-    sessionStorage.setItem(STORAGE_KEY_DESCUBRIDOR, JSON.stringify(nuevoEstado));
-    window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: [] }));
-  } catch {
-    // Ignorar errores en modo privado
-  }
+  guardarCarrerasCompararGlobal([]);
 }
 
 export type ClavePilarDataROI =

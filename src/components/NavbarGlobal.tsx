@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useRef, useMemo } from 'react';
+import React, { Suspense, useEffect, useState, useRef, useMemo, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -46,6 +46,38 @@ const MOSTRAR_NAV_ADMIN =
 
 const COLORES_BADGE_VERSUS = PALETA_SLOTS_VERSUS_ACCESIBLE;
 
+const VACIO_VERSUS_NAV: string[] = [];
+let cacheNavVersusKey = '';
+let cacheNavVersusArr: string[] = VACIO_VERSUS_NAV;
+
+function subscribeNavVersus(cb: () => void) {
+  if (typeof window === 'undefined') return () => {};
+  const onStorage = (e: StorageEvent) => {
+    if (!e.key || e.key === STORAGE_KEY_DESCUBRIDOR) cb();
+  };
+  window.addEventListener(EVENTO_VERSUS_SYNC, cb);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(EVENTO_VERSUS_SYNC, cb);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+function getSnapshotNavVersus(): string[] {
+  if (typeof window === 'undefined') return VACIO_VERSUS_NAV;
+  const lista = leerEstadoDescubridorGlobal().carrerasCompararCves || [];
+  const key = lista.join(',');
+  if (key !== cacheNavVersusKey) {
+    cacheNavVersusKey = key;
+    cacheNavVersusArr = lista;
+  }
+  return cacheNavVersusArr;
+}
+
+function getServerSnapshotNavVersus(): string[] {
+  return VACIO_VERSUS_NAV;
+}
+
 interface NavbarApiPayload {
   catalogo: DimCarreraRow[];
   totalCertificadas: number;
@@ -71,7 +103,11 @@ function NavbarContenido({ versionCorte, etiquetaCorteInicial }: NavbarGlobalPro
   const [busqueda, setBusqueda] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
 
-  const [cvesVersus, setCvesVersus] = useState<string[]>([]);
+  const cvesVersus = useSyncExternalStore(
+    subscribeNavVersus,
+    getSnapshotNavVersus,
+    getServerSnapshotNavVersus
+  );
   const [popoverAbierto, setPopoverAbierto] = useState(false);
   const [versusOverride, setVersusOverride] = useState<{
     searchKey: string;
@@ -135,13 +171,6 @@ function NavbarContenido({ versionCorte, etiquetaCorteInicial }: NavbarGlobalPro
   }, [reloadMetaTick, versionCorte]);
 
   useEffect(() => {
-    const syncVersus = () => {
-      const estado = leerEstadoDescubridorGlobal();
-      setCvesVersus(Array.isArray(estado.carrerasCompararCves) ? estado.carrerasCompararCves : []);
-    };
-    const onStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === STORAGE_KEY_DESCUBRIDOR) syncVersus();
-    };
     const onDatosActualizados = () => {
       setReloadMetaTick(Date.now());
     };
@@ -156,14 +185,9 @@ function NavbarContenido({ versionCorte, etiquetaCorteInicial }: NavbarGlobalPro
       router.push(qs.toString() ? `/comparar?${qs.toString()}` : '/comparar');
     };
 
-    syncVersus();
-    window.addEventListener(EVENTO_VERSUS_SYNC, syncVersus);
-    window.addEventListener('storage', onStorage);
     window.addEventListener(EVENTO_DATOS_ACTUALIZADOS, onDatosActualizados);
     window.addEventListener(EVENTO_ABRIR_MODAL_VERSUS, onAbrirVersus);
     return () => {
-      window.removeEventListener(EVENTO_VERSUS_SYNC, syncVersus);
-      window.removeEventListener('storage', onStorage);
       window.removeEventListener(EVENTO_DATOS_ACTUALIZADOS, onDatosActualizados);
       window.removeEventListener(EVENTO_ABRIR_MODAL_VERSUS, onAbrirVersus);
     };
@@ -522,7 +546,6 @@ function NavbarContenido({ versionCorte, etiquetaCorteInicial }: NavbarGlobalPro
                       type="button"
                       onClick={() => {
                         limpiarComparadorGlobal();
-                        setCvesVersus([]);
                       }}
                       className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:text-rose-700 cursor-pointer"
                     >
@@ -563,7 +586,7 @@ function NavbarContenido({ versionCorte, etiquetaCorteInicial }: NavbarGlobalPro
                           </span>
                           <button
                             type="button"
-                            onClick={() => setCvesVersus(toggleCarreraComparadorGlobal(cve))}
+                            onClick={() => toggleCarreraComparadorGlobal(cve)}
                             aria-label={`Quitar ${nombre}`}
                             className="p-0.5 rounded-full hover:bg-black/10 cursor-pointer"
                           >

@@ -59,10 +59,11 @@ export default function RielesBarrerasChart({
   }
 
   const sufijoDiff = esEscalaEstrato ? ' pts' : unidad;
+  const diffFmt = esEscalaEstrato ? diff.toFixed(2) : diff.toFixed(1);
   const textoValor = esEscalaEstrato ? `${valor.toFixed(2)} / 4` : `${valor.toFixed(1)}${unidad}`;
   const textoMin = esEscalaEstrato ? `${minRiel.toFixed(1)}` : `${Math.round(minRiel)}${unidad}`;
-  const textoMediaCtx = esEscalaEstrato ? `${mediaContextual.toFixed(2)}` : `${mediaContextual}${unidad}`;
-  const textoMediaNac = esEscalaEstrato ? `${mediaNacional.toFixed(2)}` : `${mediaNacional}${unidad}`;
+  const textoMediaCtx = esEscalaEstrato ? `${mediaContextual.toFixed(2)}` : `${mediaContextual.toFixed(1)}${unidad}`;
+  const textoMediaNac = esEscalaEstrato ? `${mediaNacional.toFixed(2)}` : `${mediaNacional.toFixed(1)}${unidad}`;
   const textoMax = esEscalaEstrato ? `${maxRiel.toFixed(1)}` : `${Math.round(maxRiel)}${unidad}`;
 
   const etiquetaMedia = esVistaRegional
@@ -81,8 +82,8 @@ export default function RielesBarrerasChart({
           <span className="text-[11px] text-slate-600 hidden sm:inline">{subtitulo}</span>
         </div>
         <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-          <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${colorBadge}`}>
-            {diff > 0 ? `+${diff}${sufijoDiff}` : `${diff}${sufijoDiff}`} vs. Media
+          <span className={`text-[11px] font-bold px-2 py-0.5 rounded tabular-nums ${colorBadge}`}>
+            {diff > 0 ? `+${diffFmt}${sufijoDiff}` : `${diffFmt}${sufijoDiff}`} vs. media
           </span>
           <span className="text-sm font-black text-slate-900 min-w-[4rem] text-right tabular-nums">
             {textoValor}

@@ -8,6 +8,7 @@ import {
   obtenerSemaforoScoreDataROI,
   formatearNombreCarreraEjecutivo,
   leerEstadoDescubridorGlobal,
+  guardarCarrerasCompararGlobal,
   PILARES_DATAROI_DEF,
   STORAGE_KEY_DESCUBRIDOR,
   EVENTO_VERSUS_SYNC,
@@ -47,6 +48,7 @@ import {
   DATAROI_VERSION_ACTUAL
 } from '@/lib/dataroiEngine';
 import MicroAyuda from '@/components/MicroAyuda';
+import CompararPilaresDumbbell from '@/components/charts/CompararPilaresDumbbell';
 
 const CompararBarrasRegionalesChart = dynamic(
   () => import('@/components/charts/CompararBarrasRegionalesChart'),
@@ -137,6 +139,22 @@ const SUGERENCIAS_CLAVES = ['061300', '091200', '042100', '041300', '071400', '0
 const formatoMoneda = (valor: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(valor || 0);
 
+function truncarPorPalabra(texto: string, maxLen = 34): string {
+  const limpio = String(texto || '').trim();
+  if (limpio.length <= maxLen) return limpio;
+  const palabras = limpio.split(/\s+/);
+  let acc = '';
+  for (const pal of palabras) {
+    const sig = acc ? `${acc} ${pal}` : pal;
+    if (sig.length > maxLen - 1) break;
+    acc = sig;
+  }
+  if (!acc) return `${palabras[0].slice(0, maxLen - 1)}…`;
+  acc = acc.replace(/\s+(?:y|e|o|u|de|del|la|las|el|los|en|con|para|por|a)$/i, '');
+  acc = acc.replace(/[,;:\-–]+$/, '').trim();
+  return `${acc}…`;
+}
+
 function obtenerSectorPrincipal(sat: SateliteCulturaRow | null | undefined): string {
   if (!sat) return 'Privado / Mixto';
   const sectores = [
@@ -152,35 +170,22 @@ const VACIO_STORED_CVES: string[] = [];
 let cacheStoredCvesKey = '';
 let cacheStoredCvesArr: string[] = VACIO_STORED_CVES;
 
-function leerCvesStorageMixto(): string[] {
-  if (typeof window === 'undefined') return VACIO_STORED_CVES;
-  try {
-    const ses = leerEstadoDescubridorGlobal().carrerasCompararCves || [];
-    if (ses.length > 0) return ses;
-    const rawLocal = window.localStorage.getItem(STORAGE_KEY_DESCUBRIDOR);
-    if (!rawLocal) return VACIO_STORED_CVES;
-    const parsed = JSON.parse(rawLocal);
-    if (Array.isArray(parsed?.carrerasCompararCves)) {
-      return parsed.carrerasCompararCves.map((c: unknown) => padCve(String(c))).filter(Boolean).slice(0, 3);
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return VACIO_STORED_CVES;
-}
-
 function subscribeStoredCves(onStoreChange: () => void) {
   if (typeof window === 'undefined') return () => {};
+  const onStorage = (e: StorageEvent) => {
+    if (!e.key || e.key === STORAGE_KEY_DESCUBRIDOR) onStoreChange();
+  };
   window.addEventListener(EVENTO_VERSUS_SYNC, onStoreChange);
-  window.addEventListener('storage', onStoreChange);
+  window.addEventListener('storage', onStorage);
   return () => {
     window.removeEventListener(EVENTO_VERSUS_SYNC, onStoreChange);
-    window.removeEventListener('storage', onStoreChange);
+    window.removeEventListener('storage', onStorage);
   };
 }
 
 function getSnapshotStoredCves(): string[] {
-  const lista = leerCvesStorageMixto();
+  if (typeof window === 'undefined') return VACIO_STORED_CVES;
+  const lista = leerEstadoDescubridorGlobal().carrerasCompararCves || [];
   const key = lista.join(',');
   if (key !== cacheStoredCvesKey) {
     cacheStoredCvesKey = key;
@@ -191,31 +196,6 @@ function getSnapshotStoredCves(): string[] {
 
 function getServerSnapshotStoredCves(): string[] {
   return VACIO_STORED_CVES;
-}
-
-function guardarCvesEnStorage(nextCves: string[]) {
-  if (typeof window === 'undefined') return;
-  const limpio = Array.from(new Set(nextCves.map(padCve).filter(Boolean))).slice(0, 3);
-  try {
-    const estadoActual = leerEstadoDescubridorGlobal();
-    window.sessionStorage.setItem(
-      STORAGE_KEY_DESCUBRIDOR,
-      JSON.stringify({ ...estadoActual, carrerasCompararCves: limpio })
-    );
-  } catch {
-    // ignore storage quota errors
-  }
-  try {
-    const rawLocal = window.localStorage.getItem(STORAGE_KEY_DESCUBRIDOR);
-    const parsed = rawLocal ? JSON.parse(rawLocal) : {};
-    window.localStorage.setItem(
-      STORAGE_KEY_DESCUBRIDOR,
-      JSON.stringify({ ...parsed, carrerasCompararCves: limpio })
-    );
-  } catch {
-    // ignore storage quota errors
-  }
-  window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: limpio }));
 }
 
 function MarkerSvg({
@@ -340,7 +320,7 @@ export default function CompararClient({
       const limpias = Array.from(new Set(nextCves.map(padCve).filter(Boolean))).slice(0, 3);
       setCvesManuales(limpias);
       selfDispatchRef.current = true;
-      guardarCvesEnStorage(limpias);
+      guardarCarrerasCompararGlobal(limpias);
       selfDispatchRef.current = false;
 
       if (typeof window !== 'undefined') {
@@ -359,8 +339,25 @@ export default function CompararClient({
   useEffect(() => {
     const onExternalSync = () => {
       if (selfDispatchRef.current) return;
+      const nextCves = leerEstadoDescubridorGlobal().carrerasCompararCves || [];
       setCvesManuales(null);
-      setSelectorOverride(null);
+      setSelectorOverride(nextCves.length < 2 ? true : null);
+
+      if (typeof window !== 'undefined') {
+        const qs = new URLSearchParams();
+        if (nextCves.length > 0) qs.set('cves', nextCves.slice(0, 3).join(','));
+        if (regionActiva !== 'nacional') qs.set('region', regionActiva);
+        if (generoActivo !== 0) qs.set('genero', String(generoActivo));
+        const queryStr = qs.toString();
+        const nextUrl = queryStr ? `/comparar?${queryStr}` : '/comparar';
+        window.history.replaceState(window.history.state, '', nextUrl);
+      }
+    };
+
+    const onStorageSync = (e: StorageEvent) => {
+      if (!e.key || e.key === STORAGE_KEY_DESCUBRIDOR) {
+        onExternalSync();
+      }
     };
 
     const onDatosActualizados = async () => {
@@ -380,12 +377,14 @@ export default function CompararClient({
     };
 
     window.addEventListener(EVENTO_VERSUS_SYNC, onExternalSync);
+    window.addEventListener('storage', onStorageSync);
     window.addEventListener(EVENTO_DATOS_ACTUALIZADOS, onDatosActualizados);
     return () => {
       window.removeEventListener(EVENTO_VERSUS_SYNC, onExternalSync);
+      window.removeEventListener('storage', onStorageSync);
       window.removeEventListener(EVENTO_DATOS_ACTUALIZADOS, onDatosActualizados);
     };
-  }, [versionCorte]);
+  }, [versionCorte, regionActiva, generoActivo]);
 
   useEffect(() => {
     if (cvesSeleccionadas.length < 2) return;
@@ -676,7 +675,7 @@ export default function CompararClient({
         paleta: PALETA_COLORBLIND[idx] || PALETA_COLORBLIND[0],
         nombre: nombreEj,
         nombreOficial: info?.nombre_carrera || nombreEj,
-        nombreCorto: nombreEj.length > 26 ? `${nombreEj.slice(0, 24)}…` : nombreEj,
+        nombreCorto: truncarPorPalabra(nombreEj, 34),
         sinMuestraContexto,
         sueldo: Math.round(sueldoActivo),
         sueldoJoven22_29,
@@ -749,20 +748,25 @@ export default function CompararClient({
     });
   }, [perfilesComparados]);
 
+  const sueldoPrepaNacional = useMemo(() => {
+    const prepaNac = benchPrepaMap.nacional || PREPA_FALLBACK_EMERGENCIA;
+    return Math.round(prepaNac.sueldo_prepa[generoActivo] || prepaNac.sueldo_prepa[0] || PREPA_FALLBACK_EMERGENCIA.sueldo_prepa[0]);
+  }, [benchPrepaMap, generoActivo]);
+
   const { ticksYRegionales, techoYRegionales } = useMemo(() => {
-    let maxVal = 20000;
+    let maxVal = Math.max(20000, sueldoPrepaNacional);
     perfilesComparados.forEach(p => {
       MACRO_REGIONES_5.forEach(reg => {
         const v = p.sueldosPorRegion[reg];
         if (v && v > maxVal) maxVal = v;
       });
     });
-    const techo = Math.max(25000, Math.ceil((maxVal * 1.1) / 5000) * 5000);
+    const techo = Math.max(25000, Math.ceil((maxVal * 1.14) / 5000) * 5000);
     const paso = techo >= 60000 ? 10000 : 5000;
     const ticks: number[] = [];
     for (let t = 0; t <= techo; t += paso) ticks.push(t);
     return { ticksYRegionales: ticks, techoYRegionales: techo };
-  }, [perfilesComparados]);
+  }, [perfilesComparados, sueldoPrepaNacional]);
 
   const regionesSinMuestraNota = useMemo(() => {
     if (perfilesComparados.length < 2) return [] as { nombre: string; regiones: string[] }[];
@@ -1303,22 +1307,22 @@ export default function CompararClient({
 
                   <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100 text-xs">
                     <div className="bg-slate-50 rounded-xl p-2.5">
-                      <p className="text-[11px] font-bold text-slate-600 uppercase">Salario mensual</p>
+                      <p className="text-[11px] font-bold text-slate-600">Salario mensual</p>
                       <p className="text-base font-black text-slate-900 tabular-nums">{formatoMoneda(p.sueldo)}</p>
                     </div>
                     <div className="bg-slate-50 rounded-xl p-2.5">
-                      <p className="text-[11px] font-bold text-slate-600 uppercase">ROI pública</p>
+                      <p className="text-[11px] font-bold text-slate-600">ROI pública</p>
                       <p className="text-base font-black text-slate-900">{p.roiPublicaTxt}</p>
                     </div>
                     <div className="bg-slate-50 rounded-xl p-2.5">
-                      <p className="text-[11px] font-bold text-slate-600 uppercase inline-flex items-center gap-1">
+                      <p className="text-[11px] font-bold text-slate-600 inline-flex items-center gap-1">
                         <span>Empleo estable</span>
                         <MicroAyuda termino="empleo_estable" />
                       </p>
                       <p className="text-sm font-black text-slate-900 tabular-nums">{p.calidadEstablePct.toFixed(1)}%</p>
                     </div>
                     <div className="bg-slate-50 rounded-xl p-2.5">
-                      <p className="text-[11px] font-bold text-slate-600 uppercase inline-flex items-center gap-1">
+                      <p className="text-[11px] font-bold text-slate-600 inline-flex items-center gap-1">
                         <span>Saturación ANUIES</span>
                         <MicroAyuda termino="saturacion" />
                       </p>
@@ -1336,167 +1340,26 @@ export default function CompararClient({
               ))}
             </section>
 
-            {/* Gráfico de 6 Pilares con carriles separados + promedio regional */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div>
-                  <h2 className="text-base sm:text-lg font-black text-slate-950">
-                    Desempeño en los 6 pilares DataROI (0–100)
-                  </h2>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    {(() => {
-                      const formas = perfilesComparados.map(p =>
-                        p.paleta.forma === 'circle'
-                          ? `${p.nombreCorto} (círculo azul)`
-                          : p.paleta.forma === 'square'
-                            ? `${p.nombreCorto} (cuadrado carmín)`
-                            : `${p.nombreCorto} (diamante naranja)`
-                      );
-                      const lista =
-                        formas.length <= 1
-                          ? formas[0] || ''
-                          : `${formas.slice(0, -1).join(', ')} y ${formas[formas.length - 1]}`;
-                      return `Comparación directa de ${lista} frente a la marca vertical de promedio en ${REGIONES_META[regionActiva].corto}.`;
-                    })()}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-bold">
-                  {perfilesComparados.map(p => (
-                    <span key={p.cve} className="inline-flex items-center gap-1.5 text-slate-800 whitespace-nowrap">
-                      <MarkerSvg forma={p.paleta.forma} color={p.paleta.hex} size={13} />
-                      <span>{p.nombreCorto}</span>
-                    </span>
-                  ))}
-                  {pilaresMediosActivos && (
-                    <span className="inline-flex items-center gap-1.5 text-slate-700 pl-2 border-l border-slate-200 whitespace-nowrap">
-                      <span className="w-0.5 h-3.5 bg-slate-800 inline-block shrink-0" aria-hidden="true" />
-                      <span>{regionActiva === 'nacional' ? 'Promedio nacional' : `Promedio ${REGIONES_META[regionActiva].corto}`}</span>
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {todasSinMuestra ? (
-                <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/70 p-6 text-center space-y-2">
-                  <AlertTriangle className="w-6 h-6 text-amber-600 mx-auto" />
-                  <p className="text-xs sm:text-sm font-bold text-amber-900">
-                    Ninguna de las carreras seleccionadas alcanza muestra estadística directa para este cruce región/perfil.
-                  </p>
-                  <p className="text-xs text-amber-800">
-                    Cambia a &ldquo;Todo México&rdquo; o selecciona &ldquo;Todos&rdquo; para comparar los 6 pilares completos.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3.5">
-                  {PILARES_DATAROI_DEF.map(pilar => {
-                    const puntos = perfilesComparados.map(p => ({
-                      cve: p.cve,
-                      nombre: p.nombreCorto,
-                      paleta: p.paleta,
-                      sinMuestra: p.sinMuestraContexto,
-                      valor: Math.max(0, Math.min(100, Math.round(p.pilares[pilar.key as ClavePilarDataROI] ?? 0)))
-                    }));
-                    const mediaPilarRaw = pilaresMediosActivos?.[pilar.key as ClavePilarDataROI];
-                    const mediaPilar =
-                      typeof mediaPilarRaw === 'number' && Number.isFinite(mediaPilarRaw)
-                        ? Math.max(0, Math.min(100, Math.round(mediaPilarRaw)))
-                        : null;
-
-                    return (
-                      <div key={pilar.key} className="print-avoid-break rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs sm:text-sm font-black text-slate-900">{pilar.label}</span>
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
-                              Peso {pilar.pesoPct}%
-                            </span>
-                            {mediaPilar !== null && (
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-800 whitespace-nowrap">
-                                {regionActiva === 'nacional' ? `Promedio nacional: ${mediaPilar}/100` : `Promedio regional: ${mediaPilar}/100`}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="space-y-2.5">
-                          {puntos.map(pt => (
-                            <div
-                              key={pt.cve}
-                              className="flex flex-col sm:grid sm:grid-cols-[156px_1fr_62px] sm:items-center gap-1 sm:gap-2.5"
-                            >
-                              <div className="flex items-center justify-between gap-2 sm:block min-w-0">
-                                <span className="text-[11px] font-bold text-slate-700 truncate block" title={pt.nombre}>
-                                  {pt.nombre}
-                                </span>
-                                <span className="sm:hidden text-xs font-black text-slate-900 tabular-nums shrink-0">
-                                  {pt.sinMuestra ? 'Sin dato' : `${pt.valor}/100`}
-                                </span>
-                              </div>
-
-                              {pt.sinMuestra ? (
-                                <div className="h-5 flex items-center text-[11px] font-semibold text-amber-800">
-                                  Sin dato suficiente en esta región
-                                </div>
-                              ) : (
-                                <div className="relative h-5 flex items-center px-1.5">
-                                  <div className="w-full h-2.5 rounded-full bg-slate-200/90 relative overflow-visible">
-                                    <div
-                                      className="h-2.5 rounded-full transition-[width]"
-                                      style={{
-                                        width: `${pt.valor}%`,
-                                        backgroundColor: pt.paleta.hex,
-                                        opacity: 0.35
-                                      }}
-                                    />
-                                    {[25, 50, 75].map(tick => (
-                                      <div
-                                        key={tick}
-                                        className="absolute top-0 bottom-0 w-px bg-slate-300/90"
-                                        style={{ left: `${tick}%` }}
-                                      />
-                                    ))}
-                                    {mediaPilar !== null && (
-                                      <div
-                                        title={regionActiva === 'nacional' ? `Promedio nacional: ${mediaPilar}/100` : `Promedio regional: ${mediaPilar}/100`}
-                                        className="absolute -top-1.5 -bottom-1.5 w-[2px] bg-slate-800 z-10 pointer-events-none"
-                                        style={{ left: `${mediaPilar}%` }}
-                                      />
-                                    )}
-                                    <div
-                                      title={`${pt.nombre}: ${pt.valor}/100`}
-                                      className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 transition-[left]"
-                                      style={{ left: `${pt.valor}%` }}
-                                    >
-                                      <MarkerSvg forma={pt.paleta.forma} color={pt.paleta.hex} size={13} />
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
-
-                              <span className="hidden sm:block text-xs font-black text-slate-900 text-right tabular-nums">
-                                {pt.sinMuestra ? 'Sin dato' : `${pt.valor}/100`}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <div className="grid grid-cols-1 sm:grid-cols-[156px_1fr_62px] gap-2.5 px-3.5">
-                    <span className="hidden sm:block" />
-                    <div className="flex justify-between text-[11px] font-mono text-slate-600 px-1.5">
-                      <span>0</span>
-                      <span>25</span>
-                      <span>50</span>
-                      <span>75</span>
-                      <span>100</span>
-                    </div>
-                    <span className="hidden sm:block" />
-                  </div>
-                </div>
-              )}
-            </section>
+            {/* Cleveland Dot Plot / Dumbbell unificado de 6 pilares en una sola tarjeta */}
+            <CompararPilaresDumbbell
+              perfilesComparados={perfilesComparados.map(p => ({
+                cve: p.cve,
+                nombre: p.nombre,
+                nombreCorto: p.nombreCorto,
+                sinMuestraContexto: p.sinMuestraContexto,
+                paleta: {
+                  hex: p.paleta.hex,
+                  forma: p.paleta.forma,
+                  nombre: p.paleta.nombre,
+                  pillSoftClass: p.paleta.pillSoftClass
+                },
+                pilares: p.pilares
+              }))}
+              pilaresMediosActivos={pilaresMediosActivos}
+              regionActiva={regionActiva}
+              regionCorto={REGIONES_META[regionActiva].corto}
+              todasSinMuestra={todasSinMuestra}
+            />
 
             {/* Gráfica regional 5 zonas */}
             <section className="print-avoid-break bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
@@ -1508,13 +1371,15 @@ export default function CompararClient({
                   Sueldo consolidado en las 5 regiones económicas de México según el perfil seleccionado.
                 </p>
               </div>
-              <div className="w-full h-72">
+              <div className="w-full h-72 sm:h-80">
                 <CompararBarrasRegionalesChart
                   datosBarrasRegionales={datosBarrasRegionales}
                   techoYRegionales={techoYRegionales}
                   ticksYRegionales={ticksYRegionales}
+                  sueldoPrepaNacional={sueldoPrepaNacional}
                   perfilesComparados={perfilesComparados.map(p => ({
                     cve: p.cve,
+                    nombre: p.nombre,
                     nombreCorto: p.nombreCorto,
                     paleta: { hex: p.paleta.hex, forma: p.paleta.forma }
                   }))}
@@ -1533,169 +1398,230 @@ export default function CompararClient({
               )}
             </section>
 
-            {/* Tabla comparativa de ganadores */}
+            {/* Tabla comparativa de ganadores agrupada en 3 bloques */}
             <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
               <div className="p-5 border-b border-slate-100 flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-amber-500" />
+                <Trophy className="w-5 h-5 text-amber-500" aria-hidden="true" />
                 <h2 className="text-base sm:text-lg font-black text-slate-950">
                   Resumen por indicador
                 </h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold">
+                  <thead className="bg-slate-50 text-slate-700 text-xs font-extrabold border-b border-slate-200/80">
                     <tr>
-                      <th className="px-4 py-3">Indicador</th>
+                      <th className="px-4 py-3 font-extrabold text-slate-700">Indicador</th>
                       {perfilesComparados.map(p => (
-                        <th key={p.cve} className="px-4 py-3 text-slate-900">
+                        <th key={p.cve} title={p.nombre} className="px-4 py-3 font-extrabold text-slate-900">
                           <span className="inline-flex items-center gap-1.5">
                             <MarkerSvg forma={p.paleta.forma} color={p.paleta.hex} size={11} />
-                            {p.nombreCorto}
+                            <span>{p.nombreCorto}</span>
                           </span>
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {[
+                    {([
                       {
-                        label: 'Calificación DataROI (0–100)',
-                        vals: perfilesComparados.map(p => p.score) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) => `${p.score} / 100`,
-                        mayorMejor: true
+                        titulo: 'Ingreso y retorno',
+                        filas: [
+                          {
+                            label: 'Calificación DataROI (0–100)',
+                            vals: perfilesComparados.map(p => p.score) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => <span>{p.score} / 100</span>,
+                            mayorMejor: true
+                          },
+                          {
+                            label: 'Salario mensual promedio',
+                            vals: perfilesComparados.map(p => p.sueldo) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => <span>{formatoMoneda(p.sueldo)}</span>,
+                            mayorMejor: true
+                          },
+                          {
+                            label: 'Canastas básicas urbanas (INEGI)',
+                            vals: perfilesComparados.map(p => p.canastasBasicas) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => (
+                              <span>{p.canastasBasicas !== null ? `${p.canastasBasicas.toFixed(1)} canastas` : 'Sin dato suficiente'}</span>
+                            ),
+                            mayorMejor: true
+                          },
+                          {
+                            label: 'Salario joven (22–29 años)',
+                            vals: perfilesComparados.map(p => p.sueldoJoven22_29) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => (
+                              <span>{p.sueldoJoven22_29 !== null ? formatoMoneda(p.sueldoJoven22_29) : 'Sin dato suficiente'}</span>
+                            ),
+                            mayorMejor: true
+                          },
+                          {
+                            label: 'Prima salarial vs. preparatoria',
+                            vals: perfilesComparados.map(p => p.primaVsPrepaPct) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => (
+                              <span>{`${p.primaVsPrepaPct >= 0 ? '+' : ''}${p.primaVsPrepaPct.toFixed(1)}%`}</span>
+                            ),
+                            mayorMejor: true
+                          }
+                        ]
                       },
                       {
-                        label: 'Salario mensual promedio',
-                        vals: perfilesComparados.map(p => p.sueldo) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) => formatoMoneda(p.sueldo),
-                        mayorMejor: true
+                        titulo: 'Empleo y trayectoria',
+                        filas: [
+                          {
+                            label: 'Empleo estable (entre asalariados)',
+                            vals: perfilesComparados.map(p => p.calidadEstablePct) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => <span>{p.calidadEstablePct.toFixed(1)}%</span>,
+                            mayorMejor: true
+                          },
+                          {
+                            label: 'Formalidad oficial INEGI',
+                            vals: perfilesComparados.map(p => p.formalidadPct) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => <span>{p.formalidadPct.toFixed(1)}%</span>,
+                            mayorMejor: true
+                          },
+                          {
+                            label: 'Tasa de empleo (personas ocupadas)',
+                            vals: perfilesComparados.map(p => p.ocupacionPct) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => <span>{p.ocupacionPct.toFixed(1)}%</span>,
+                            mayorMejor: true
+                          },
+                          {
+                            label: 'Admisión ANUIES (% aceptados)',
+                            vals: perfilesComparados.map(p => p.admisionAnuiesPct) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => (
+                              <span>{p.admisionAnuiesPct !== null ? `${p.admisionAnuiesPct.toFixed(1)}%` : 'Sin registro ANUIES'}</span>
+                            ),
+                            mayorMejor: true,
+                            mostrarGanador: false
+                          },
+                          {
+                            label: 'Titulación ANUIES (%)',
+                            vals: perfilesComparados.map(p => p.titulacionAnuiesPct) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => (
+                              <span>{p.titulacionAnuiesPct !== null ? `${p.titulacionAnuiesPct.toFixed(1)}%` : 'Sin registro ANUIES'}</span>
+                            ),
+                            mayorMejor: true
+                          },
+                          {
+                            label: 'Tendencia real pospandemia',
+                            vals: perfilesComparados.map(p => p.cambioRealPct) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => (
+                              <span>{`${p.cambioRealPct >= 0 ? '+' : ''}${p.cambioRealPct.toFixed(1)}%`}</span>
+                            ),
+                            mayorMejor: true
+                          }
+                        ]
                       },
                       {
-                        label: 'Canastas básicas urbanas (INEGI)',
-                        vals: perfilesComparados.map(p => p.canastasBasicas) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) =>
-                          p.canastasBasicas !== null ? `${p.canastasBasicas.toFixed(1)} canastas` : 'Sin dato suficiente',
-                        mayorMejor: true
-                      },
-                      {
-                        label: 'Salario joven (22–29 años)',
-                        vals: perfilesComparados.map(p => p.sueldoJoven22_29) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) =>
-                          p.sueldoJoven22_29 !== null ? formatoMoneda(p.sueldoJoven22_29) : 'Sin dato suficiente',
-                        mayorMejor: true
-                      },
-                      {
-                        label: 'Prima salarial vs. preparatoria',
-                        vals: perfilesComparados.map(p => p.primaVsPrepaPct) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) =>
-                          `${p.primaVsPrepaPct >= 0 ? '+' : ''}${p.primaVsPrepaPct.toFixed(1)}%`,
-                        mayorMejor: true
-                      },
-                      {
-                        label: 'Empleo estable (entre asalariados)',
-                        vals: perfilesComparados.map(p => p.calidadEstablePct) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) => `${p.calidadEstablePct.toFixed(1)}%`,
-                        mayorMejor: true
-                      },
-                      {
-                        label: 'Formalidad oficial INEGI',
-                        vals: perfilesComparados.map(p => p.formalidadPct) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) => `${p.formalidadPct.toFixed(1)}%`,
-                        mayorMejor: true
-                      },
-                      {
-                        label: 'Tasa de empleo (personas ocupadas)',
-                        vals: perfilesComparados.map(p => p.ocupacionPct) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) => `${p.ocupacionPct.toFixed(1)}%`,
-                        mayorMejor: true
-                      },
-                      {
-                        label: 'Admisión ANUIES (% aceptados)',
-                        vals: perfilesComparados.map(p => p.admisionAnuiesPct) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) =>
-                          p.admisionAnuiesPct !== null ? `${p.admisionAnuiesPct.toFixed(1)}%` : 'Sin registro ANUIES',
-                        mayorMejor: true,
-                        mostrarGanador: false
-                      },
-                      {
-                        label: 'Titulación ANUIES (%)',
-                        vals: perfilesComparados.map(p => p.titulacionAnuiesPct) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) =>
-                          p.titulacionAnuiesPct !== null ? `${p.titulacionAnuiesPct.toFixed(1)}%` : 'Sin registro ANUIES',
-                        mayorMejor: true
-                      },
-                      {
-                        label: 'Gastos ocultos (estándar / supervivencia)',
-                        vals: perfilesComparados.map(p => p.indiceCargaOculta) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) =>
-                          p.costosOcultosEstandarTxt && p.costosOcultosSupervivenciaTxt
-                            ? `Est: ${p.costosOcultosEstandarTxt} · Sup: ${p.costosOcultosSupervivenciaTxt} (Carga ${p.indiceCargaOculta}/100)`
-                            : 'Sin dato suficiente',
-                        mayorMejor: false
-                      },
-                      {
-                        label: 'Exposición frente a IA en México',
-                        vals: perfilesComparados.map(p => p.riesgoIA) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) =>
-                          `${etiquetaExposicionIAHumana(p.tipoExposicionIA)} (${p.riesgoIA}/100 riesgo)`,
-                        mayorMejor: false
-                      },
-                      {
-                        label: 'Trabajo desde casa',
-                        vals: perfilesComparados.map(p => p.homeOfficePct) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) => `${p.homeOfficePct.toFixed(1)}%`,
-                        mayorMejor: true
-                      },
-                      {
-                        label: 'Doble jornada hogar (hrs/sem)',
-                        vals: perfilesComparados.map(p => p.hrsHogar) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) => `${p.hrsHogar.toFixed(1)} hrs`,
-                        mayorMejor: false
-                      },
-                      {
-                        label: 'Tendencia real pospandemia',
-                        vals: perfilesComparados.map(p => p.cambioRealPct) as (number | null)[],
-                        fmt: (p: (typeof perfilesComparados)[number]) =>
-                          `${p.cambioRealPct >= 0 ? '+' : ''}${p.cambioRealPct.toFixed(1)}%`,
-                        mayorMejor: true
+                        titulo: 'Costos, IA y balance',
+                        filas: [
+                          {
+                            label: 'Gastos ocultos (estándar / supervivencia)',
+                            vals: perfilesComparados.map(p => p.indiceCargaOculta) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) =>
+                              p.costosOcultosEstandarTxt && p.costosOcultosSupervivenciaTxt ? (
+                                <div className="flex flex-col gap-1">
+                                  <span className="leading-snug">
+                                    Est: {p.costosOcultosEstandarTxt} · Sup: {p.costosOcultosSupervivenciaTxt}
+                                  </span>
+                                  {p.indiceCargaOculta !== null && (
+                                    <span className="inline-flex w-fit items-center px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200/80 text-[10.5px] font-bold text-slate-700">
+                                      Carga {p.indiceCargaOculta}/100
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span>Sin dato suficiente</span>
+                              ),
+                            mayorMejor: false,
+                            alinearArriba: true
+                          },
+                          {
+                            label: 'Exposición frente a IA en México',
+                            vals: perfilesComparados.map(p => p.riesgoIA) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => (
+                              <span>{`${etiquetaExposicionIAHumana(p.tipoExposicionIA)} (${p.riesgoIA}/100 riesgo)`}</span>
+                            ),
+                            mayorMejor: false
+                          },
+                          {
+                            label: 'Trabajo desde casa',
+                            vals: perfilesComparados.map(p => p.homeOfficePct) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => <span>{p.homeOfficePct.toFixed(1)}%</span>,
+                            mayorMejor: true
+                          },
+                          {
+                            label: 'Doble jornada hogar (hrs/sem)',
+                            vals: perfilesComparados.map(p => p.hrsHogar) as (number | null)[],
+                            render: (p: (typeof perfilesComparados)[number]) => <span>{p.hrsHogar.toFixed(1)} hrs</span>,
+                            mayorMejor: false
+                          }
+                        ]
                       }
-                    ].map((row: {
-                      label: string;
-                      vals: (number | null)[];
-                      fmt: (p: (typeof perfilesComparados)[number]) => string;
-                      mayorMejor: boolean;
-                      mostrarGanador?: boolean;
-                    }) => {
-                      const validos = row.vals.filter((v): v is number => v !== null && Number.isFinite(v));
-                      const mejorVal =
-                        row.mostrarGanador === false
-                          ? null
-                          : validos.length > 0
-                            ? (row.mayorMejor ? Math.max(...validos) : Math.min(...validos))
-                            : null;
-                      return (
-                        <tr key={row.label} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3 font-bold text-slate-700">{row.label}</td>
-                          {perfilesComparados.map((p, i) => {
-                            const valActual = row.vals[i];
-                            const esGanador = mejorVal !== null && valActual !== null && valActual === mejorVal;
-                            return (
-                              <td
-                                key={p.cve}
-                                className={`px-4 py-3 font-bold ${
-                                  esGanador ? 'text-emerald-700 bg-emerald-50/50' : 'text-slate-700'
-                                }`}
-                              >
-                                <span className="inline-flex items-center gap-1.5">
-                                  {row.fmt(p)}
-                                  {esGanador && <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
-                                </span>
-                              </td>
-                            );
-                          })}
+                    ] as Array<{
+                      titulo: string;
+                      filas: Array<{
+                        label: string;
+                        vals: (number | null)[];
+                        render: (p: (typeof perfilesComparados)[number]) => React.ReactNode;
+                        mayorMejor: boolean;
+                        mostrarGanador?: boolean;
+                        alinearArriba?: boolean;
+                      }>;
+                    }>).map(bloque => (
+                      <React.Fragment key={bloque.titulo}>
+                        <tr className="bg-slate-100/80 border-t border-slate-200/80">
+                          <td
+                            colSpan={perfilesComparados.length + 1}
+                            className="px-4 py-2 text-[11px] font-black text-slate-700 tracking-tight"
+                          >
+                            {bloque.titulo}
+                          </td>
                         </tr>
-                      );
-                    })}
+                        {bloque.filas.map(row => {
+                          const validos = row.vals.filter((v): v is number => v !== null && Number.isFinite(v));
+                          const mejorVal =
+                            row.mostrarGanador === false
+                              ? null
+                              : validos.length > 0
+                                ? (row.mayorMejor ? Math.max(...validos) : Math.min(...validos))
+                                : null;
+                          return (
+                            <tr key={row.label} className="hover:bg-slate-50/70">
+                              <td className="px-4 py-3 font-bold text-slate-700 align-top">{row.label}</td>
+                              {perfilesComparados.map((p, i) => {
+                                const valActual = row.vals[i];
+                                const esGanador = mejorVal !== null && valActual !== null && valActual === mejorVal;
+                                return (
+                                  <td
+                                    key={p.cve}
+                                    className={`px-4 py-3 font-bold align-top ${
+                                      esGanador ? 'text-emerald-700 bg-emerald-50/50' : 'text-slate-700'
+                                    }`}
+                                  >
+                                    <div
+                                      className={`flex gap-1.5 ${
+                                        row.alinearArriba ? 'items-start' : 'items-center'
+                                      }`}
+                                    >
+                                      <div className="min-w-0">{row.render(p)}</div>
+                                      {esGanador && (
+                                        <Trophy
+                                          className={`w-3.5 h-3.5 text-amber-500 shrink-0 ${
+                                            row.alinearArriba ? 'mt-0.5' : ''
+                                          }`}
+                                          aria-label="Mejor valor en este indicador"
+                                        />
+                                      )}
+                                    </div>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </React.Fragment>
+                    ))}
                   </tbody>
                 </table>
               </div>

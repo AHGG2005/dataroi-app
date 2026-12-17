@@ -304,6 +304,7 @@ export interface CarreraDetallePayload {
   mediasMercadoPorRegionPorSexo: Record<CodigoGenero, Record<RegionClave, MediaMercadoRegionItem>>;
   rangosDinamicosSatelites: RangosDinamicosSatelites;
   lugaresRankingPorRegSexo: Record<string, LugaresRankingCarreraCell>;
+  nubeMovilidadPorRegSexo?: Record<string, Array<[number, number]>>;
 }
 
 export interface CensoGeneroLaboratorio {
@@ -1498,14 +1499,36 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
     satelitesCarrera[0] ||
     null;
 
-  const loteNacional0 = todosSatelites.filter(r => normalizarRegion(r.region) === 'nacional' && Number(r.sexo ?? 0) === 0);
+  const loteNacional0 = todosSatelites.filter(
+    r =>
+      padCve(r.cve_carrera) !== '999999' &&
+      normalizarRegion(r.region) === 'nacional' &&
+      Number(r.sexo ?? 0) === 0 &&
+      esCeldaSateliteValida(r, 'nacional', 0)
+  );
   const lugaresRankingPorRegSexo: Record<string, LugaresRankingCarreraCell> = {};
+  const nubeMovilidadPorRegSexo: Record<string, Array<[number, number]>> = {};
 
   REGIONES_ORDEN.forEach(reg => {
     ([0, 1, 2] as CodigoGenero[]).forEach(sx => {
       const satAct = buscarSatCarrera(reg, sx);
-      const cohortRegSx = todosSatelites.filter(r => normalizarRegion(r.region) === reg && Number(r.sexo ?? 0) === sx);
+      const cohortRegSx = todosSatelites.filter(
+        r =>
+          padCve(r.cve_carrera) !== '999999' &&
+          normalizarRegion(r.region) === reg &&
+          Number(r.sexo ?? 0) === sx &&
+          esCeldaSateliteValida(r, reg, sx)
+      );
       const loteRanking = cohortRegSx.length > 5 ? cohortRegSx : loteNacional0;
+
+      nubeMovilidadPorRegSexo[`${reg}_${sx}`] = loteRanking
+        .map(r => {
+          const est = Number(r.indice_privilegio);
+          const nep = Number(r.pct_nepotismo);
+          if (!Number.isFinite(est) || est <= 0 || !Number.isFinite(nep)) return null;
+          return [Number(est.toFixed(2)), Number(nep.toFixed(1))] as [number, number];
+        })
+        .filter((pt): pt is [number, number] => pt !== null);
 
       const calcLugar = (extractor: (row: SateliteCulturaRow) => number, valorActual: number, mejorAlto: boolean): string => {
         if (loteRanking.length === 0) return '#1';
@@ -1629,7 +1652,8 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
     benchmarksSatPorRegSexo,
     mediasMercadoPorRegionPorSexo,
     rangosDinamicosSatelites,
-    lugaresRankingPorRegSexo
+    lugaresRankingPorRegSexo,
+    nubeMovilidadPorRegSexo
   };
 }
 

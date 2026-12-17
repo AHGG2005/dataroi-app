@@ -49,8 +49,8 @@ export function BarraComposicionInversionROI({
   return (
     <div className="my-2.5 p-2.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2">
       <div className="flex items-center justify-between text-[11px] text-slate-700">
-        <span className="font-bold">Cómo se divide tu inversión directa</span>
-        <strong className="font-black text-slate-900 tabular-nums">{formatoMoneda(total)}</strong>
+        <span className="font-bold">Inversión directa de bolsillo (composición)</span>
+        <strong className="font-black text-slate-900 tabular-nums">{formatoMoneda(total)} MXN</strong>
       </div>
       <div
         role="img"

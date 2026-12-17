@@ -73,11 +73,18 @@ export default function BarraAccionesReporte({
           aria-pressed={estaEnVersus}
           disabled={topeVersus}
           onClick={onToggleComparar}
+          title={
+            topeVersus
+              ? 'Mesa Versus llena (3/3). Quita una carrera desde Versus para agregar esta.'
+              : estaEnVersus
+                ? 'Quitar esta carrera de la mesa Versus'
+                : 'Agregar esta carrera a la mesa Versus'
+          }
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black border transition-colors active:scale-95 ${
             estaEnVersus && slotVersusEstilo
               ? `${slotVersusEstilo.btnClass} cursor-pointer`
               : topeVersus
-                ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
                 : 'bg-white text-slate-800 border-slate-200 hover:border-blue-500 hover:text-blue-600 shadow-2xs cursor-pointer'
           }`}
         >
@@ -85,6 +92,11 @@ export default function BarraAccionesReporte({
             <>
               <Check className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{slotVersusEstilo?.simbolo} En Versus #{idxVersusActual + 1}</span>
+            </>
+          ) : topeVersus ? (
+            <>
+              <Scale className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              <span>Versus lleno (3/3)</span>
             </>
           ) : (
             <>

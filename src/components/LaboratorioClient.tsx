@@ -29,10 +29,10 @@ import {
 import type { LaboratorioFilaItem, LaboratorioPayload } from '@/lib/dataroiServerData';
 import MicroAyuda from '@/components/MicroAyuda';
 import {
-  FlaskConical, Search, Microscope, ArrowUpDown, Download,
+  FlaskConical, Search, Microscope, ArrowUpDown, ArrowLeftRight, Download,
   FileSpreadsheet, MapPin, Users, ChevronRight,
   ChevronDown, ChevronUp, TrendingUp, TrendingDown, Filter,
-  Crosshair, X, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight
+  Crosshair, X, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, HelpCircle
 } from 'lucide-react';
 
 const LaboratorioScatterChart = dynamic(
@@ -160,7 +160,19 @@ function truncarPorPalabra(texto: string, maxLen = 22): string {
   }
   if (!acc) return `${palabras[0].slice(0, maxLen - 1)}…`;
   acc = acc.replace(/\s+(?:y|e|o|u|de|del|la|las|el|los|en|con|para|por|a)$/i, '');
+  acc = acc.replace(/[,;:\-–]+$/, '').trim();
   return `${acc}…`;
+}
+
+function etiquetaPerifericaLimpia(texto: string, maxLen = 22): string | null {
+  const limpio = String(texto || '').trim();
+  if (!limpio) return null;
+  if (limpio.length <= maxLen) return limpio;
+  const trunc = truncarPorPalabra(limpio, maxLen);
+  const sinElipsis = trunc.replace(/…$/, '').trim();
+  const palabras = sinElipsis.split(/\s+/).filter(Boolean);
+  if (palabras.length < 2) return null;
+  return trunc;
 }
 
 function formatearValorVariable(val: number | null | undefined, unidad: VariableCrudaMeta['unidad']): string {
@@ -297,6 +309,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
 
   const [ejeXId, setEjeXId] = useState<string>('indice_privilegio');
   const [ejeYId, setEjeYId] = useState<string>('sueldo_mensual');
+  const [ayudaEjeAbierta, setAyudaEjeAbierta] = useState<'x' | 'y' | null>(null);
 
   const [filasActivas, setFilasActivas] = useState<LaboratorioFilaItem[]>(() => initialData.filasActivas || []);
   const [mediaVariables, setMediaVariables] = useState<Record<string, number>>(() => initialData.mediaVariables || {});
@@ -399,6 +412,13 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
 
   const cambiarEjeY = (id: string) => {
     setEjeYId(id);
+    setFiltroCuadrante('todos');
+    setCarreraTocadaCve(null);
+  };
+
+  const intercambiarEjes = () => {
+    setEjeXId(ejeYId);
+    setEjeYId(ejeXId);
     setFiltroCuadrante('todos');
     setCarreraTocadaCve(null);
   };
@@ -624,7 +644,10 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
         dy = 17;
       }
 
-      const texto = truncarPorPalabra(item.nombre_carrera, 22);
+      const texto = esDestacada
+        ? truncarPorPalabra(item.nombre_carrera, 34)
+        : etiquetaPerifericaLimpia(item.nombre_carrera, 22);
+      if (!texto) return;
 
       mapa.set(item.cve_carrera, { dx, dy, anchor, texto, destacada: esDestacada });
     });
@@ -698,12 +721,6 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
       mediaNoStem
     };
   }, [filasTablaFiltradasYOrdenadas, filasActivas, varRankingId]);
-
-  const maxValorVariableRanking = useMemo(() => {
-    const validas = filasTablaFiltradasYOrdenadas.filter(f => esFinito(f[varRankingId]));
-    if (validas.length === 0) return 100;
-    return Math.max(...validas.map(f => Math.abs(Number(f[varRankingId]))), 1);
-  }, [filasTablaFiltradasYOrdenadas, varRankingId]);
 
   const filasTablaVisibles = mostrarTodasTabla ? filasTablaFiltradasYOrdenadas : filasTablaFiltradasYOrdenadas.slice(0, 12);
   const queryGeneroParam = generoActivo === 2 ? 'mujeres' : generoActivo === 1 ? 'hombres' : 'total';
@@ -1024,18 +1041,24 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
         </div>
       </div>
 
-      {/* MÓDULO 1: ESTACIÓN BIVARIADA COMPACTA */}
-      <div className="bg-gradient-to-b from-white via-white to-slate-50/70 rounded-3xl p-4 md:p-5 border border-slate-200/90 shadow-xs">
+      {/* MÓDULO 1: ESTUDIO BIVARIADO COMPACTO */}
+      <div className="bg-gradient-to-b from-white via-white to-slate-50/70 rounded-3xl p-4 md:p-5 border border-slate-200/90 shadow-xs space-y-3">
         
-        <div className="flex flex-col gap-2.5 pb-3 mb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base md:text-lg font-black text-slate-900">
-              Tendencia lineal y cuadrantes (eje X vs. eje Y)
-            </h2>
-            <MicroAyuda termino="ols" />
+        {/* Nivel 1A: Título + presets temáticos */}
+        <div className="flex flex-col gap-2 pb-2.5 border-b border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base md:text-lg font-black text-slate-900">
+                Estudio bivariado y cuadrantes
+              </h2>
+              <MicroAyuda termino="ols" />
+            </div>
+            <span className="text-[11px] font-semibold text-slate-500">
+              Compara dos variables en {regionLabelCorto} ({filasPlanoValidasXY.length} carreras)
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             {PRESETS_CORRELACION.map((pr, idx) => {
               const activo = ejeXId === pr.x && ejeYId === pr.y;
               return (
@@ -1056,72 +1079,132 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
           </div>
         </div>
 
-        {/* FILA COMPACTA: SELECTOR X + SELECTOR Y + CORRELACIÓN OLS */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-3.5 items-stretch">
+        {/* Nivel 1B: Barra inline compacta de ejes (X ⇄ Y + ayuda ?) + tarjeta compacta OLS */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
           
-          <div className="lg:col-span-4 bg-slate-50 px-3 py-2.5 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-1.5">
-            <label htmlFor="select-eje-x" className="text-[11px] font-black uppercase tracking-wider text-blue-700 truncate">
-              Eje X · Media: {formatearValorVariable(mediaXActual, metaEjeX.unidad)}
-            </label>
-            <select
-              id="select-eje-x"
-              value={ejeXId}
-              onChange={(e) => cambiarEjeX(e.target.value)}
-              className="w-full min-h-[36px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
-            >
-              {GRUPOS_VARIABLES_META.map(g => (
-                <optgroup key={g.id} label={g.label}>
-                  {CATALOGO_VARIABLES_CRUDAS.filter(v => v.grupo === g.id).map(v => (
-                    <option key={v.id} value={v.id}>{v.nombre}</option>
+          <div className="lg:col-span-7 bg-slate-50 px-3 py-2.5 rounded-2xl border border-slate-200/80 flex flex-col justify-center gap-2 min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-2 min-w-0">
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <label htmlFor="select-eje-x" className="text-[11px] font-black text-blue-800 truncate">
+                    Eje X · Media: {formatearValorVariable(mediaXActual, metaEjeX.unidad)}
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={`Ver descripción de ${metaEjeX.corto}`}
+                    aria-expanded={ayudaEjeAbierta === 'x'}
+                    onClick={() => setAyudaEjeAbierta(prev => (prev === 'x' ? null : 'x'))}
+                    className={`p-0.5 rounded-md transition-colors cursor-pointer shrink-0 ${
+                      ayudaEjeAbierta === 'x'
+                        ? 'text-blue-700 bg-blue-100'
+                        : 'text-slate-500 hover:text-blue-700 hover:bg-white'
+                    }`}
+                    title="Ver definición de esta variable"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+                <select
+                  id="select-eje-x"
+                  value={ejeXId}
+                  onChange={(e) => cambiarEjeX(e.target.value)}
+                  className="w-full min-h-[36px] bg-white border border-slate-300/90 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer"
+                >
+                  {GRUPOS_VARIABLES_META.map(g => (
+                    <optgroup key={g.id} label={g.label}>
+                      {CATALOGO_VARIABLES_CRUDAS.filter(v => v.grupo === g.id).map(v => (
+                        <option key={v.id} value={v.id}>{v.nombre}</option>
+                      ))}
+                    </optgroup>
                   ))}
-                </optgroup>
-              ))}
-            </select>
-            <p className="text-[11px] text-slate-600 leading-snug">{metaEjeX.descripcion}</p>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={intercambiarEjes}
+                aria-label="Intercambiar ejes X e Y"
+                title="Intercambiar ejes X e Y"
+                className="self-center sm:self-end inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white border border-slate-300 text-slate-700 hover:border-blue-500 hover:text-blue-700 hover:bg-blue-50/40 active:scale-95 transition-colors cursor-pointer shrink-0"
+              >
+                <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <label htmlFor="select-eje-y" className="text-[11px] font-black text-emerald-800 truncate">
+                    Eje Y · Media: {formatearValorVariable(mediaYActual, metaEjeY.unidad)}
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={`Ver descripción de ${metaEjeY.corto}`}
+                    aria-expanded={ayudaEjeAbierta === 'y'}
+                    onClick={() => setAyudaEjeAbierta(prev => (prev === 'y' ? null : 'y'))}
+                    className={`p-0.5 rounded-md transition-colors cursor-pointer shrink-0 ${
+                      ayudaEjeAbierta === 'y'
+                        ? 'text-emerald-800 bg-emerald-100'
+                        : 'text-slate-500 hover:text-emerald-700 hover:bg-white'
+                    }`}
+                    title="Ver definición de esta variable"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+                <select
+                  id="select-eje-y"
+                  value={ejeYId}
+                  onChange={(e) => cambiarEjeY(e.target.value)}
+                  className="w-full min-h-[36px] bg-white border border-slate-300/90 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
+                >
+                  {GRUPOS_VARIABLES_META.map(g => (
+                    <optgroup key={g.id} label={g.label}>
+                      {CATALOGO_VARIABLES_CRUDAS.filter(v => v.grupo === g.id).map(v => (
+                        <option key={v.id} value={v.id}>{v.nombre}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {ayudaEjeAbierta && (
+              <div className="flex items-start justify-between gap-2 px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-[11px] text-slate-700 leading-snug">
+                <span>
+                  <strong className={ayudaEjeAbierta === 'x' ? 'text-blue-800' : 'text-emerald-800'}>
+                    {ayudaEjeAbierta === 'x' ? `Eje X (${metaEjeX.corto}):` : `Eje Y (${metaEjeY.corto}):`}
+                  </strong>{' '}
+                  {ayudaEjeAbierta === 'x' ? metaEjeX.descripcion : metaEjeY.descripcion}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAyudaEjeAbierta(null)}
+                  aria-label="Cerrar descripción de variable"
+                  className="p-0.5 rounded hover:bg-slate-100 text-slate-500 shrink-0 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="lg:col-span-4 bg-slate-50 px-3 py-2.5 rounded-2xl border border-slate-200/80 flex flex-col justify-between gap-1.5">
-            <label htmlFor="select-eje-y" className="text-[11px] font-black uppercase tracking-wider text-emerald-700 truncate">
-              Eje Y · Media: {formatearValorVariable(mediaYActual, metaEjeY.unidad)}
-            </label>
-            <select
-              id="select-eje-y"
-              value={ejeYId}
-              onChange={(e) => cambiarEjeY(e.target.value)}
-              className="w-full min-h-[36px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-black text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
-            >
-              {GRUPOS_VARIABLES_META.map(g => (
-                <optgroup key={g.id} label={g.label}>
-                  {CATALOGO_VARIABLES_CRUDAS.filter(v => v.grupo === g.id).map(v => (
-                    <option key={v.id} value={v.id}>{v.nombre}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-            <p className="text-[11px] text-slate-600 leading-snug">{metaEjeY.descripcion}</p>
-          </div>
-
-          <div className="lg:col-span-4 bg-slate-900 text-white px-3.5 py-2.5 rounded-2xl border border-slate-800 flex flex-col justify-between shadow-sm min-w-0 min-h-[104px]">
+          <div className="lg:col-span-5 bg-slate-900 text-white px-3.5 py-2.5 rounded-2xl border border-slate-800 flex flex-col justify-between shadow-sm min-w-0 min-h-[78px]">
             {loading ? (
               <div className="space-y-2 py-1 animate-pulse" aria-busy="true">
                 <div className="h-4 w-40 bg-slate-700 rounded" />
                 <div className="h-3 w-full bg-slate-800 rounded" />
-                <div className="h-3 w-3/4 bg-slate-800 rounded" />
               </div>
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span className="text-xs font-black text-slate-300">
-                      Relación (r):
-                    </span>
-                    <strong className={`text-xl font-black leading-none tabular-nums ${
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0 tabular-nums">
+                    <span className="text-xs font-bold text-slate-300">r =</span>
+                    <strong className={`text-lg font-black leading-none ${
                       regresionOLS.r >= 0.25 ? 'text-emerald-400' : regresionOLS.r <= -0.25 ? 'text-amber-300' : 'text-sky-300'
                     }`}>
                       {rFormateado}
                     </strong>
                     <span className="text-[11px] font-bold text-slate-300">
-                      (explica {regresionOLS.r2Pct}%)
+                      · R² = {regresionOLS.r2Pct}%
                     </span>
                     <MicroAyuda termino="pearson" tone="dark" />
                   </div>
@@ -1139,20 +1222,46 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
 
         </div>
 
-        {/* CUERPO PRINCIPAL: SCATTER PLOT + RADAR DE CORRELACIONES */}
+        {/* CUERPO PRINCIPAL: SCATTER PLOT + GRÁFICO TORNADO DIVERGENTE */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
           
           <div className="lg:col-span-8 flex flex-col justify-between bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs min-w-0 overflow-hidden">
             
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-2 border-b border-slate-100 text-[10.5px]">
+            {/* Nivel 2: Filtros de cuadrantes en español llano + resaltador de carrera */}
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2.5 border-b border-slate-100 text-[11px]">
               <div className="flex flex-wrap items-center gap-1">
-                <Filter className="w-3.5 h-3.5 text-blue-600 mr-0.5" aria-hidden="true" />
+                <Filter className="w-3.5 h-3.5 text-blue-600 mr-0.5 shrink-0" aria-hidden="true" />
                 {([
-                  { id: 'todos' as FiltroCuadrante, icon: null, label: `Todos (${filasUniversoPlano.length})` },
-                  { id: 'q1_sup_izq' as FiltroCuadrante, icon: ArrowUpLeft, label: `X- Y+ (${conteoCuadrantes.q1})` },
-                  { id: 'q2_sup_der' as FiltroCuadrante, icon: ArrowUpRight, label: `X+ Y+ (${conteoCuadrantes.q2})` },
-                  { id: 'q3_inf_izq' as FiltroCuadrante, icon: ArrowDownLeft, label: `X- Y- (${conteoCuadrantes.q3})` },
-                  { id: 'q4_inf_der' as FiltroCuadrante, icon: ArrowDownRight, label: `X+ Y- (${conteoCuadrantes.q4})` }
+                  {
+                    id: 'todos' as FiltroCuadrante,
+                    icon: null,
+                    label: `Todos (${filasPlanoValidasXY.length})`,
+                    title: 'Mostrar todas las carreras con datos en ambos ejes'
+                  },
+                  {
+                    id: 'q1_sup_izq' as FiltroCuadrante,
+                    icon: ArrowUpLeft,
+                    label: `Menor X · Mayor Y (${conteoCuadrantes.q1})`,
+                    title: `Debajo de la media en ${metaEjeX.corto} y por encima en ${metaEjeY.corto}`
+                  },
+                  {
+                    id: 'q2_sup_der' as FiltroCuadrante,
+                    icon: ArrowUpRight,
+                    label: `Mayor X · Mayor Y (${conteoCuadrantes.q2})`,
+                    title: `Por encima de la media en ${metaEjeX.corto} y en ${metaEjeY.corto}`
+                  },
+                  {
+                    id: 'q3_inf_izq' as FiltroCuadrante,
+                    icon: ArrowDownLeft,
+                    label: `Menor X · Menor Y (${conteoCuadrantes.q3})`,
+                    title: `Debajo de la media en ${metaEjeX.corto} y en ${metaEjeY.corto}`
+                  },
+                  {
+                    id: 'q4_inf_der' as FiltroCuadrante,
+                    icon: ArrowDownRight,
+                    label: `Mayor X · Menor Y (${conteoCuadrantes.q4})`,
+                    title: `Por encima de la media en ${metaEjeX.corto} y debajo en ${metaEjeY.corto}`
+                  }
                 ]).map(qItem => {
                   const act = filtroCuadrante === qItem.id;
                   const Icono = qItem.icon;
@@ -1160,11 +1269,12 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                     <button
                       key={qItem.id}
                       type="button"
+                      title={qItem.title}
                       onClick={() => setFiltroCuadrante(qItem.id)}
                       className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg font-bold border transition-colors active:scale-95 cursor-pointer ${
                         act
                           ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
                       {Icono && <Icono className="w-3 h-3 shrink-0" aria-hidden="true" />}
@@ -1174,15 +1284,15 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                 })}
               </div>
 
-              <div className="flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+              <div className="flex items-center gap-1 bg-slate-50 px-2 py-0.5 rounded-xl border border-slate-200 max-w-full">
                 <Crosshair className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
                 <select
                   aria-label="Resaltar una carrera en el gráfico"
                   value={carreraDestacadaCve}
                   onChange={(e) => setCarreraDestacadaCve(e.target.value)}
-                  className="bg-transparent min-h-[36px] py-1.5 text-[11px] font-bold text-slate-800 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 max-w-[175px] cursor-pointer"
+                  className="bg-transparent min-h-[32px] py-1 text-[11px] font-bold text-slate-800 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 max-w-[180px] cursor-pointer"
                 >
-                  <option value="">Resaltar carrera en plano…</option>
+                  <option value="">Resaltar carrera…</option>
                   {carrerasOrdenAlfabetico.map(c => (
                     <option key={c.cve_carrera} value={c.cve_carrera}>{c.nombre_carrera}</option>
                   ))}
@@ -1200,7 +1310,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
               </div>
             </div>
 
-            <div className="h-[315px] md:h-[340px] min-h-[315px] w-full min-w-0 overflow-hidden">
+            <div className="h-[350px] md:h-[385px] min-h-[350px] w-full min-w-0 overflow-hidden">
               {!loading && filasPlanoVisibles.length > 0 ? (
                 <LaboratorioScatterChart
                   filasPlanoVisibles={filasPlanoVisibles}
@@ -1237,11 +1347,11 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                       {filaTocadaObj.cve_carrera}
                     </span>
                     <strong className="font-black text-slate-900">{filaTocadaObj.nombre_carrera}</strong>
-                    <span className="text-[11px] font-black text-blue-800">
+                    <span className="text-[11px] font-black text-blue-800 tabular-nums">
                       Calificación: {filaTocadaObj.score_dataroi}/100
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-700">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-700 tabular-nums">
                     <span>
                       {metaEjeX.corto}: <strong className="text-slate-950">{formatearValorVariable(typeof filaTocadaObj[ejeXId] === 'number' ? filaTocadaObj[ejeXId] : null, metaEjeX.unidad)}</strong>{' '}
                       <span className="text-slate-600">({formatearDiferencialMedia(Number(filaTocadaObj[ejeXId] || 0) - mediaXActual, metaEjeX.unidad)} vs. media)</span>
@@ -1274,24 +1384,27 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
               </div>
             )}
 
-            <div className="mt-1.5 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+            <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-1 font-bold text-slate-700">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-700" /> Grado A
+                <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="#047857" /></svg>
+                  Grado A
                 </span>
-                <span className="inline-flex items-center gap-1 font-bold text-slate-700">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Grado B
+                <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="#D97706" /></svg>
+                  Grado B
                 </span>
-                <span className="inline-flex items-center gap-1 font-bold text-slate-700">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-600" /> Grado C
+                <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><polygon points="5,0.8 9.2,5 5,9.2 0.8,5" fill="#E11D48" /></svg>
+                  Grado C
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-3 h-3 rounded-full border-2 border-slate-500 inline-block" /> Tamaño = Personas en el mercado laboral
+                  <span className="w-3 h-3 rounded-full border-2 border-slate-500 inline-block" aria-hidden="true" /> Tamaño = PEA
                 </span>
               </div>
               <span className="font-semibold text-slate-700">
-                <span className="inline-block w-4 border-t-2 border-dashed border-slate-900 align-middle mr-1" />
-                Línea de tendencia · Ejes: {metaEjeX.corto} (X) vs {metaEjeY.corto} (Y)
+                <span className="inline-block w-4 border-t-2 border-dashed border-slate-900 align-middle mr-1" aria-hidden="true" />
+                Recta de tendencia OLS
               </span>
             </div>
 
@@ -1300,101 +1413,149 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
             </p>
           </div>
 
-          <div className="lg:col-span-4 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col justify-between min-h-[280px]">
+          {/* PANEL DERECHO: GRÁFICO TORNADO DIVERGENTE (-1 ← 0 → +1) */}
+          <div className="lg:col-span-4 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col justify-between min-h-[280px] min-w-0">
             <div>
-              <div className="flex items-center justify-between gap-1 mb-1">
-                <span className="text-[11px] font-black uppercase tracking-wider text-blue-700 flex items-center gap-1">
-                  <Crosshair className="w-3 h-3" aria-hidden="true" /> Radar de correlaciones
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="text-[11px] font-black text-blue-800 flex items-center gap-1">
+                  <Crosshair className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Correlaciones (tornado)</span>
                 </span>
-                <span className="text-[11px] font-bold text-slate-600">Clic = cargar Eje X</span>
+                <span className="text-[10.5px] font-bold text-slate-600 whitespace-nowrap">
+                  Clic = cargar en X
+                </span>
               </div>
               <h3 className="text-xs md:text-sm font-black text-slate-900 leading-tight mb-2.5">
-                Asociaciones más fuertes con {metaEjeY.corto}
+                Asociación con {metaEjeY.corto}
               </h3>
 
-              <div className="mb-2.5">
-                <span className="text-[11px] font-extrabold text-emerald-700 flex items-center gap-1 mb-1">
-                  <TrendingUp className="w-3 h-3" aria-hidden="true" /> Mayor asociación positiva (+r)
-                </span>
-                <div className="space-y-1">
-                  {radarCorrelacionesContraY.positivas.length > 0 ? (
-                    radarCorrelacionesContraY.positivas.map(item => {
-                      const act = ejeXId === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => cambiarEjeX(item.id)}
-                          className={`w-full text-left px-2.5 py-1.5 min-h-[36px] rounded-xl border transition-colors active:scale-98 cursor-pointer ${
-                            act
-                              ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
-                              : 'bg-white text-slate-800 border-slate-200/80 hover:border-emerald-500'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-[11.5px] mb-1">
-                            <span className="font-bold truncate pr-2">{item.corto}</span>
-                            <strong className={`font-black text-[11px] shrink-0 ${act ? 'text-white' : 'text-emerald-700'}`}>
-                              r = +{item.r.toFixed(2)}
-                            </strong>
-                          </div>
-                          <div className={`w-full h-1 rounded-full overflow-hidden ${act ? 'bg-emerald-800' : 'bg-slate-100'}`}>
-                            <div
-                              className={`h-full rounded-full ${act ? 'bg-white' : 'bg-emerald-500'}`}
-                              style={{ width: `${Math.min(100, Math.abs(item.r) * 100)}%` }}
-                            />
-                          </div>
-                        </button>
-                      );
-                    })
-                  ) : (
-                    <p className="text-[11px] text-slate-600 italic">Sin correlaciones positivas fuertes.</p>
-                  )}
+              {/* Escala divergente explícita (-1.0 ← 0 → +1.0) */}
+              <div className="px-2.5 pb-1.5 mb-2 border-b border-slate-200/80">
+                <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-500 tabular-nums">
+                  <span>-1.0</span>
+                  <span>-0.5</span>
+                  <span className="text-slate-900 font-black">r = 0</span>
+                  <span>+0.5</span>
+                  <span>+1.0</span>
                 </div>
               </div>
 
-              <div>
-                <span className="text-[11px] font-extrabold text-amber-800 flex items-center gap-1 mb-1">
-                  <TrendingDown className="w-3 h-3" aria-hidden="true" /> Mayor asociación inversa (-r)
-                </span>
-                <div className="space-y-1">
-                  {radarCorrelacionesContraY.negativas.length > 0 ? (
-                    radarCorrelacionesContraY.negativas.map(item => {
-                      const act = ejeXId === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => cambiarEjeX(item.id)}
-                          className={`w-full text-left px-2.5 py-1.5 min-h-[36px] rounded-xl border transition-colors active:scale-98 cursor-pointer ${
-                            act
-                              ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
-                              : 'bg-white text-slate-800 border-slate-200/80 hover:border-amber-400'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-[11.5px] mb-1">
-                            <span className="font-bold truncate pr-2">{item.corto}</span>
-                            <strong className={`font-black text-[11px] shrink-0 ${act ? 'text-white' : 'text-amber-700'}`}>
-                              r = {item.r.toFixed(2)}
-                            </strong>
-                          </div>
-                          <div className={`w-full h-1 rounded-full overflow-hidden ${act ? 'bg-amber-800' : 'bg-slate-100'}`}>
-                            <div
-                              className={`h-full rounded-full ${act ? 'bg-white' : 'bg-amber-500'}`}
-                              style={{ width: `${Math.min(100, Math.abs(item.r) * 100)}%` }}
-                            />
-                          </div>
-                        </button>
-                      );
-                    })
-                  ) : (
-                    <p className="text-[11px] text-slate-600 italic">Sin correlaciones inversas fuertes.</p>
-                  )}
+              <div className="space-y-3">
+                {/* Bloque positivo (+r → derecha) */}
+                <div>
+                  <span className="text-[11px] font-extrabold text-emerald-800 flex items-center gap-1 mb-1.5">
+                    <TrendingUp className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>Relación directa (+r)</span>
+                  </span>
+                  <div className="space-y-1.5">
+                    {radarCorrelacionesContraY.positivas.length > 0 ? (
+                      radarCorrelacionesContraY.positivas.map(item => {
+                        const act = ejeXId === item.id;
+                        const widthPct = Math.min(50, Math.max(3, Math.abs(item.r) * 50));
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => cambiarEjeX(item.id)}
+                            aria-pressed={act}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                              act
+                                ? 'bg-emerald-50/90 border-emerald-600 ring-1 ring-emerald-500/25 shadow-2xs'
+                                : 'bg-white border-slate-200/80 hover:border-emerald-400'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11.5px] mb-1.5">
+                              <span className="font-bold text-slate-800 truncate">{item.corto}</span>
+                              <span className="inline-flex items-center gap-1.5 shrink-0 tabular-nums">
+                                {act && (
+                                  <span className="px-1.5 py-0.2 rounded bg-emerald-700 text-white text-[9.5px] font-black">
+                                    Eje X
+                                  </span>
+                                )}
+                                <strong className="font-black text-[11px] text-emerald-800">
+                                  +{item.r.toFixed(2)}
+                                </strong>
+                              </span>
+                            </div>
+                            <div className="relative h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                              <span className="absolute inset-y-0 left-1/4 w-px bg-slate-200" aria-hidden="true" />
+                              <span className="absolute inset-y-0 left-3/4 w-px bg-slate-200" aria-hidden="true" />
+                              <div
+                                className="absolute inset-y-0 left-1/2 rounded-r-full bg-emerald-600"
+                                style={{ width: `${widthPct}%` }}
+                              />
+                              <span className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-slate-600" aria-hidden="true" />
+                            </div>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <p className="text-[11px] text-slate-600 italic px-1">Sin correlaciones positivas fuertes.</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Bloque inverso (-r ← izquierda) */}
+                <div>
+                  <span className="text-[11px] font-extrabold text-amber-800 flex items-center gap-1 mb-1.5">
+                    <TrendingDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>Relación inversa (-r)</span>
+                  </span>
+                  <div className="space-y-1.5">
+                    {radarCorrelacionesContraY.negativas.length > 0 ? (
+                      radarCorrelacionesContraY.negativas.map(item => {
+                        const act = ejeXId === item.id;
+                        const widthPct = Math.min(50, Math.max(3, Math.abs(item.r) * 50));
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => cambiarEjeX(item.id)}
+                            aria-pressed={act}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                              act
+                                ? 'bg-amber-50/90 border-amber-600 ring-1 ring-amber-500/25 shadow-2xs'
+                                : 'bg-white border-slate-200/80 hover:border-amber-400'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11.5px] mb-1.5">
+                              <span className="font-bold text-slate-800 truncate">{item.corto}</span>
+                              <span className="inline-flex items-center gap-1.5 shrink-0 tabular-nums">
+                                {act && (
+                                  <span className="px-1.5 py-0.2 rounded bg-amber-700 text-white text-[9.5px] font-black">
+                                    Eje X
+                                  </span>
+                                )}
+                                <strong className="font-black text-[11px] text-amber-800">
+                                  {item.r.toFixed(2)}
+                                </strong>
+                              </span>
+                            </div>
+                            <div className="relative h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                              <span className="absolute inset-y-0 left-1/4 w-px bg-slate-200" aria-hidden="true" />
+                              <span className="absolute inset-y-0 left-3/4 w-px bg-slate-200" aria-hidden="true" />
+                              <div
+                                className="absolute inset-y-0 right-1/2 rounded-l-full bg-amber-600"
+                                style={{ width: `${widthPct}%` }}
+                              />
+                              <span className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-slate-600" aria-hidden="true" />
+                            </div>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <p className="text-[11px] text-slate-600 italic px-1">Sin correlaciones inversas fuertes.</p>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="mt-2 pt-2 border-t border-slate-200/80 text-[10px] text-slate-500">
-              Universo: <strong>{filasUniversoPlano.length} carreras</strong> en {regionLabelCorto} ({etiquetaGeneroCorto}).
+            <div className="mt-3 pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-slate-600">
+              <span>
+                Universo: <strong>{filasUniversoPlano.length} carreras</strong> ({regionLabelCorto})
+              </span>
+              <span className="font-semibold text-slate-500">← Inversa · Directa →</span>
             </div>
           </div>
 
@@ -1402,67 +1563,92 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
       </div>
 
       {/* MÓDULO 2: EXPLORADOR DE RANKING PURO POR VARIABLE INDIVIDUAL + CINTA DE PERCENTILES */}
-      <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 mb-4 border-b border-slate-100">
-          <div>
-            <span className="text-[11px] font-black uppercase tracking-wider text-blue-600 block mb-0.5">
-              Ranking por variable · Las 10 más altas y catálogo completo
-            </span>
-            <h2 className="text-lg md:text-xl font-black text-slate-900">
-              Clasificación directa por: {metaVarRanking.nombre}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {metaVarRanking.descripcion}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 min-w-0 w-full lg:w-auto">
-            <div className="relative w-full sm:w-64 min-w-0">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-              <input
-                type="search"
-                aria-label="Filtrar tabla por carrera, oficio o clave"
-                value={busquedaTabla}
-                onChange={(e) => setBusquedaTabla(e.target.value)}
-                placeholder="Filtrar tabla (ej. médico, sistemas, 061300)…"
-                className="w-full min-h-[36px] pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 placeholder-slate-500 text-xs font-bold text-slate-800 focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              />
+      <div className="bg-white rounded-3xl p-5 md:p-6 border border-slate-200/90 shadow-xs">
+        {/* Cabecera simétrica en 2 líneas (sin quiebre en L ni bloque negro dominante) */}
+        <div className="space-y-3 pb-4 mb-4 border-b border-slate-100">
+          {/* Línea 1: Título limpio + selector claro de variable */}
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+            <div className="min-w-0">
+              <span className="text-xs font-extrabold text-blue-700 block mb-0.5">
+                Ranking por variable · Las 12 principales y catálogo completo
+              </span>
+              <h2 className="text-lg md:text-xl font-black text-slate-900">
+                Clasificación por variable
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {metaVarRanking.descripcion}
+              </p>
             </div>
 
-            <select
-              aria-label="Seleccionar variable cruda para ordenar el ranking"
-              value={varRankingId}
-              onChange={(e) => {
-                const nuevaId = e.target.value;
-                setVarRankingId(nuevaId);
-                const meta = CATALOGO_VARIABLES_CRUDAS.find(v => v.id === nuevaId);
-                if (meta) setOrdenDesc(meta.mejorAlto);
-              }}
-              className="w-full sm:w-auto max-w-full min-w-0 min-h-[36px] bg-slate-900 text-white rounded-xl px-3.5 py-2 text-xs font-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            >
-              {GRUPOS_VARIABLES_META.map(g => (
-                <optgroup key={g.id} label={g.label}>
-                  {CATALOGO_VARIABLES_CRUDAS.filter(v => v.grupo === g.id).map(v => (
-                    <option key={v.id} value={v.id}>{v.nombre}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+            <div className="w-full md:w-auto md:min-w-[280px] shrink-0">
+              <label htmlFor="select-var-ranking" className="block text-[11px] font-bold text-slate-600 mb-1">
+                Variable para ordenar
+              </label>
+              <select
+                id="select-var-ranking"
+                aria-label="Seleccionar variable cruda para ordenar el ranking"
+                value={varRankingId}
+                onChange={(e) => {
+                  const nuevaId = e.target.value;
+                  setVarRankingId(nuevaId);
+                  const meta = CATALOGO_VARIABLES_CRUDAS.find(v => v.id === nuevaId);
+                  if (meta) setOrdenDesc(meta.mejorAlto);
+                }}
+                className="w-full min-h-[38px] bg-white border border-slate-300 text-slate-900 rounded-xl px-3 py-2 text-xs font-bold shadow-2xs cursor-pointer hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                {GRUPOS_VARIABLES_META.map(g => (
+                  <optgroup key={g.id} label={g.label}>
+                    {CATALOGO_VARIABLES_CRUDAS.filter(v => v.grupo === g.id).map(v => (
+                      <option key={v.id} value={v.id}>{v.nombre}</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+          </div>
 
-            <button
-              type="button"
-              onClick={() => setOrdenDesc(prev => !prev)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-800 border border-slate-200 active:scale-95 transition-colors cursor-pointer"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
-              {ordenDesc ? 'Mayor a menor' : 'Menor a mayor'}
-            </button>
+          {/* Línea 2: Barra de herramientas uniforme (búsqueda + orden + aviso reactivo Versus 3/3) */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+              <div className="relative w-full sm:w-64 min-w-0">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="Filtrar tabla por carrera, oficio o clave"
+                  value={busquedaTabla}
+                  onChange={(e) => setBusquedaTabla(e.target.value)}
+                  placeholder="Buscar carrera o clave…"
+                  className="w-full min-h-[36px] pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 placeholder-slate-500 text-xs font-semibold text-slate-800 focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setOrdenDesc(prev => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 border border-slate-200 active:scale-95 transition-colors cursor-pointer shrink-0"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
+                {ordenDesc ? 'Mayor a menor' : 'Menor a mayor'}
+              </button>
+            </div>
+
+            {cvesVersus.length >= 3 && (
+              <div
+                role="status"
+                className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold"
+              >
+                <span>Mesa Versus llena (3/3) · Quita una para agregar otra</span>
+                <Link href="/comparar" className="underline font-black text-amber-950 hover:text-blue-700 whitespace-nowrap">
+                  Abrir Versus
+                </Link>
+              </div>
+            )}
           </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5 text-xs min-h-[96px]">
           <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
+            <span className="text-[11px] font-bold text-slate-600 block">
               10% más bajo (P10)
             </span>
             <strong className="text-base font-black text-slate-800 mt-0.5 block">
@@ -1472,7 +1658,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
           </div>
 
           <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
+            <span className="text-[11px] font-bold text-slate-600 block">
               Mediana (P50 · carrera típica)
             </span>
             <strong className="text-base font-black text-slate-900 mt-0.5 block">
@@ -1482,7 +1668,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
           </div>
 
           <div className="bg-blue-50/60 p-3 rounded-2xl border border-blue-200/80">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 block">
+            <span className="text-[11px] font-bold text-blue-800 block">
               Media ponderada regional
             </span>
             <strong className="text-base font-black text-blue-700 mt-0.5 block">
@@ -1492,7 +1678,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
           </div>
 
           <div className="bg-emerald-50/60 p-3 rounded-2xl border border-emerald-200/80">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">
+            <span className="text-[11px] font-bold text-emerald-800 block">
               10% más alto (P90)
             </span>
             <strong className="text-base font-black text-emerald-700 mt-0.5 block">
@@ -1502,7 +1688,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
           </div>
 
           <div className="col-span-2 sm:col-span-1 bg-indigo-50/50 p-3 rounded-2xl border border-indigo-200/80">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 block">
+            <span className="text-[11px] font-bold text-indigo-800 block">
               Media pond. STEM vs. otras
             </span>
             <strong className="text-xs font-black text-indigo-900 mt-1 block">
@@ -1518,15 +1704,18 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
           <table className="w-full text-left border-collapse text-xs tabular-nums">
             <thead>
               <tr className="bg-slate-900 text-white">
-                <th className="py-3 px-3.5 font-black w-14">#</th>
-                <th className="py-3 px-4 font-black">Licenciatura</th>
-                <th className="py-3 px-4 font-black min-w-[240px]">
-                  {metaVarRanking.corto} (Media: {formatearValorVariable(mediaVariables[varRankingId] ?? 0, metaVarRanking.unidad)})
+                <th className="py-3 px-2.5 xl:px-3.5 font-black w-11">#</th>
+                <th className="py-3 px-3 xl:px-4 font-black">Licenciatura</th>
+                <th className="py-3 px-3 xl:px-4 font-black min-w-[210px] xl:min-w-[240px]">
+                  <span className="block">{metaVarRanking.corto}</span>
+                  <span className="block text-[10px] font-semibold text-slate-300">
+                    Rango {formatearTickEje(estadisticosTabla.min, metaVarRanking.unidad)}–{formatearTickEje(estadisticosTabla.max, metaVarRanking.unidad)} · Media {formatearValorVariable(mediaVariables[varRankingId] ?? 0, metaVarRanking.unidad)}
+                  </span>
                 </th>
-                <th className="py-3 px-3.5 font-black text-right">{colSecundaria1.label}</th>
-                <th className="py-3 px-3.5 font-black text-right">{colSecundaria2.label}</th>
-                <th className="py-3 px-3.5 font-black text-center">Calificación DataROI</th>
-                <th className="py-3 px-3.5 font-black text-right">Acciones</th>
+                <th className="py-3 px-2.5 xl:px-3.5 font-black text-right">{colSecundaria1.label}</th>
+                <th className="py-3 px-2.5 xl:px-3.5 font-black text-right">{colSecundaria2.label}</th>
+                <th className="py-3 px-2.5 xl:px-3.5 font-black text-center">Calificación DataROI</th>
+                <th className="py-3 px-2.5 xl:px-3.5 font-black text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -1547,7 +1736,13 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                 const valorActual = tieneDatoVar ? Number(f[varRankingId]) : 0;
                 const mediaRef = Number(mediaVariables[varRankingId] || 0);
                 const diffMedia = valorActual - mediaRef;
-                const pctBarra = tieneDatoVar ? Math.max(8, Math.min(100, (Math.abs(valorActual) / maxValorVariableRanking) * 100)) : 0;
+                const spanRango = Math.max(0.0001, estadisticosTabla.max - estadisticosTabla.min);
+                const posPct = tieneDatoVar
+                  ? Math.max(2, Math.min(98, ((valorActual - estadisticosTabla.min) / spanRango) * 100))
+                  : 0;
+                const mediaPct = Math.max(2, Math.min(98, ((mediaRef - estadisticosTabla.min) / spanRango) * 100));
+                const segLeft = Math.min(posPct, mediaPct);
+                const segWidth = Math.max(1.5, Math.abs(posPct - mediaPct));
 
                 const esFavorable = metaVarRanking.mejorAlto ? valorActual >= mediaRef : valorActual <= mediaRef;
                 const sem = obtenerSemaforoScoreDataROI(f.score_dataroi);
@@ -1559,10 +1754,10 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
 
                 return (
                   <tr key={f.cve_carrera} className="even:bg-slate-50/60 hover:bg-blue-50/40 transition-colors">
-                    <td className="py-3 px-3.5 font-black text-slate-700">
+                    <td className="py-3 px-2.5 xl:px-3.5 font-black text-slate-700">
                       #{idx + 1}
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-3 xl:px-4">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
                           {f.cve_carrera}
@@ -1578,10 +1773,10 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                         Muestra: {f.n_encuestados.toLocaleString('es-MX')} enc. · En mercado: {f.pea_activa.toLocaleString('es-MX')}
                       </span>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-3 xl:px-4">
                       {tieneDatoVar ? (
                         <>
-                          <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
                             <strong className="text-sm font-black text-slate-900">
                               {formatearValorVariable(valorActual, metaVarRanking.unidad)}
                             </strong>
@@ -1591,14 +1786,28 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                               {formatearDiferencialMedia(diffMedia, metaVarRanking.unidad)} vs. media
                             </span>
                           </div>
-                          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
+                          {/* Pista de rango contextual (mín a máx) con marca vertical de media y punto de posición */}
+                          <div
+                            className="relative w-full h-2 bg-slate-100 rounded-full border border-slate-200/80 overflow-visible"
+                            title={`Mín: ${formatearValorVariable(estadisticosTabla.min, metaVarRanking.unidad)} · Media: ${formatearValorVariable(mediaRef, metaVarRanking.unidad)} · Máx: ${formatearValorVariable(estadisticosTabla.max, metaVarRanking.unidad)}`}
+                          >
                             <div
-                              className={`h-full rounded-full ${
-                                esFavorable
-                                  ? 'bg-gradient-to-r from-emerald-600 to-teal-400'
-                                  : 'bg-gradient-to-r from-amber-500 to-orange-400'
+                              className={`absolute top-0 bottom-0 rounded-full ${
+                                esFavorable ? 'bg-emerald-500/40' : 'bg-amber-500/40'
                               }`}
-                              style={{ width: `${pctBarra}%` }}
+                              style={{ left: `${segLeft}%`, width: `${segWidth}%` }}
+                            />
+                            <div
+                              className="absolute -top-1 -bottom-1 w-[2px] bg-slate-700 z-10 pointer-events-none"
+                              style={{ left: `${mediaPct}%` }}
+                              aria-hidden="true"
+                            />
+                            <div
+                              className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-white shadow-xs z-20 ${
+                                esFavorable ? 'bg-emerald-700' : 'bg-amber-600'
+                              }`}
+                              style={{ left: `${posPct}%` }}
+                              aria-hidden="true"
                             />
                           </div>
                         </>
@@ -1606,28 +1815,35 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                         <span className="text-xs font-bold text-slate-500 italic">Sin registro en esta celda</span>
                       )}
                     </td>
-                    <td className="py-3 px-3.5 text-right font-black text-slate-800 whitespace-nowrap">
+                    <td className="py-3 px-2.5 xl:px-3.5 text-right font-black text-slate-800 whitespace-nowrap">
                       {formatearValorVariable(Number(f[colSecundaria1.id] || 0), colSecundaria1.unidad)}
                     </td>
-                    <td className="py-3 px-3.5 text-right font-bold text-blue-600 whitespace-nowrap">
+                    <td className="py-3 px-2.5 xl:px-3.5 text-right font-bold text-blue-600 whitespace-nowrap">
                       {formatearValorVariable(Number(f[colSecundaria2.id] || 0), colSecundaria2.unidad)}
                     </td>
-                    <td className="py-3 px-3.5 text-center">
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-black text-xs border ${sem.bgBadgeClass}`}>
+                    <td className="py-3 px-2.5 xl:px-3.5 text-center whitespace-nowrap">
+                      <span className={`inline-flex items-center gap-1 px-2 xl:px-2.5 py-1 rounded-lg font-black text-xs border whitespace-nowrap ${sem.bgBadgeClass}`}>
                         {f.score_dataroi} · Grado {sem.grado}
                       </span>
                     </td>
-                    <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                    <td className="py-3 px-2.5 xl:px-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
                           disabled={topeComp}
+                          title={
+                            topeComp
+                              ? 'Mesa Versus llena (3/3). Quita una carrera desde Versus para agregar esta.'
+                              : enComparador
+                                ? 'Quitar esta carrera de la mesa Versus'
+                                : 'Agregar esta carrera a la mesa Versus'
+                          }
                           onClick={() => handleToggleComparar(f.cve_carrera)}
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-colors active:scale-95 ${
                             enComparador && slotEstilo
                               ? `${slotEstilo.btnClass} cursor-pointer`
                               : topeComp
-                                ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                                ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
                                 : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-600 cursor-pointer'
                           }`}
                         >

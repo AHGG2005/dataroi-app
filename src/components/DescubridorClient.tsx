@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { Suspense, useState, useMemo, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   calcularScoreDataROIUniversal,
   obtenerSemaforoScoreDataROI,
   leerEstadoDescubridorGlobal,
+  guardarCarrerasCompararGlobal,
+  guardarPreferenciasDescubridorGlobal,
+  toggleCarreraComparadorGlobal,
   PALETA_SLOTS_VERSUS_ACCESIBLE,
   STORAGE_KEY_DESCUBRIDOR,
   EVENTO_VERSUS_SYNC,
@@ -208,25 +211,23 @@ const PREFERENCIAS = [
 
 const PILARES_CALIFICACION_UNIVERSAL = [
   { id: 'pilar_retorno', label: 'Retorno salarial (25%)', corto: 'Retorno salarial' },
-  { id: 'pilar_empleo', label: 'Empleabilidad real (20%)', corto: 'Empleabilidad' },
-  { id: 'pilar_calidad', label: 'Empleo estable y prestaciones (20%)', corto: 'Empleo estable' },
-  { id: 'pilar_merito', label: 'Apertura y mérito (15%)', corto: 'Meritocracia' },
-  { id: 'pilar_futuro', label: 'Protección IA y tendencia (10%)', corto: 'Protección IA y tendencia' },
-  { id: 'pilar_estabilidad', label: 'Estabilidad de vida (10%)', corto: 'Estabilidad' }
+  { id: 'pilar_empleo', label: 'Empleabilidad (20%)', corto: 'Empleabilidad' },
+  { id: 'pilar_calidad', label: 'Empleo estable (20%)', corto: 'Empleo estable' },
+  { id: 'pilar_merito', label: 'Meritocracia (15%)', corto: 'Meritocracia' },
+  { id: 'pilar_futuro', label: 'Protección IA (10%)', corto: 'Protección IA' },
+  { id: 'pilar_estabilidad', label: 'Estabilidad (10%)', corto: 'Estabilidad' }
 ] as const;
 
 const STORAGE_KEY_WIZARD_VISTO_DESC = 'dataroi_wizard_visto_v1';
 
 interface BootstrapSnapshotDesc {
   ready: boolean;
-  search: string;
   sessionRaw: string;
   wizardVisto: string;
 }
 
 const SERVER_BOOTSTRAP_DESC: BootstrapSnapshotDesc = {
   ready: false,
-  search: '',
   sessionRaw: '',
   wizardVisto: ''
 };
@@ -240,7 +241,6 @@ function subscribeBootstrapNoop() {
 
 function getSnapshotBootstrapDesc(): BootstrapSnapshotDesc {
   if (typeof window === 'undefined') return SERVER_BOOTSTRAP_DESC;
-  const search = window.location.search || '';
   let sessionRaw = '';
   let wizardVisto = '';
   try {
@@ -253,17 +253,82 @@ function getSnapshotBootstrapDesc(): BootstrapSnapshotDesc {
   } catch {
     wizardVisto = '';
   }
-  const key = `${search}||${sessionRaw}||${wizardVisto}`;
+  const key = `${sessionRaw}||${wizardVisto}`;
   if (cacheBootKey === key && cacheBootObj) {
     return cacheBootObj;
   }
   cacheBootKey = key;
-  cacheBootObj = { ready: true, search, sessionRaw, wizardVisto };
+  cacheBootObj = { ready: true, sessionRaw, wizardVisto };
   return cacheBootObj;
 }
 
 function getServerSnapshotBootstrapDesc(): BootstrapSnapshotDesc {
   return SERVER_BOOTSTRAP_DESC;
+}
+
+const VACIO_VERSUS_DESC: string[] = [];
+let cacheVersusDescKey = '';
+let cacheVersusDescArr: string[] = VACIO_VERSUS_DESC;
+
+function subscribeVersusDesc(onStoreChange: () => void) {
+  if (typeof window === 'undefined') return () => {};
+  const onStorage = (e: StorageEvent) => {
+    if (!e.key || e.key === STORAGE_KEY_DESCUBRIDOR) onStoreChange();
+  };
+  window.addEventListener(EVENTO_VERSUS_SYNC, onStoreChange);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(EVENTO_VERSUS_SYNC, onStoreChange);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+function getSnapshotVersusDesc(): string[] {
+  if (typeof window === 'undefined') return VACIO_VERSUS_DESC;
+  const lista = leerEstadoDescubridorGlobal().carrerasCompararCves || [];
+  const key = lista.join(',');
+  if (key !== cacheVersusDescKey) {
+    cacheVersusDescKey = key;
+    cacheVersusDescArr = lista;
+  }
+  return cacheVersusDescArr;
+}
+
+function getServerSnapshotVersusDesc(): string[] {
+  return VACIO_VERSUS_DESC;
+}
+
+function canonicalizarQueryStr(raw: string): string {
+  const params = new URLSearchParams(raw);
+  const pares = Array.from(params.entries()).sort(([a], [b]) => a.localeCompare(b));
+  return new URLSearchParams(pares).toString();
+}
+
+function DescubridorQuerySync({
+  ultimaQueryInternaRef,
+  onExternalQuery
+}: {
+  ultimaQueryInternaRef: React.RefObject<string | null>;
+  onExternalQuery: (queryStr: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  const ultimaProcesadaRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const qs = searchParams.toString();
+    const canon = canonicalizarQueryStr(qs);
+    if (ultimaProcesadaRef.current === canon) return;
+    ultimaProcesadaRef.current = canon;
+
+    if (ultimaQueryInternaRef.current !== null && canon === ultimaQueryInternaRef.current) {
+      return;
+    }
+    if (qs.length > 0) {
+      onExternalQuery(qs);
+    }
+  }, [searchParams, ultimaQueryInternaRef, onExternalQuery]);
+
+  return null;
 }
 
 interface DescubridorUiOverrides {
@@ -273,7 +338,6 @@ interface DescubridorUiOverrides {
   activos?: string[];
   sueldoMinimo?: number;
   modoVistaFiltros?: ModoVistaFiltros;
-  carrerasCompararCves?: string[];
 }
 
 const IDS_PREFERENCIAS_VALIDAS = new Set(PREFERENCIAS.map(p => p.id));
@@ -299,12 +363,12 @@ function AnilloScoreDataROIGrande({
   return (
     <div
       role="img"
-      aria-label={`Calificación Integral DataROI: ${scoreEntero} de 100 puntos, Grado ${sem.grado}, ${sem.etiqueta}`}
+      aria-label={`Calificación integral DataROI: ${scoreEntero} de 100 puntos, Grado ${sem.grado}, ${sem.etiqueta}`}
       className="flex items-center gap-3"
     >
       <div className="text-left lg:text-right">
-        <span className="block text-[10px] font-black uppercase tracking-wider text-slate-600">
-          {rank ? `Calificación (#${rank})` : 'Calificación DataROI'}
+        <span className="block text-[11px] font-bold text-slate-600 leading-tight">
+          {rank ? `Calificación (0–100) · #${rank}` : 'Calificación (0–100)'}
         </span>
         <span className={`block text-xs font-black ${sem.textClass} mt-0.5`}>
           Grado {sem.grado} · {sem.etiqueta}
@@ -326,9 +390,8 @@ function AnilloScoreDataROIGrande({
             className="transition-[stroke-dashoffset] duration-700 ease-out"
           />
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-          <span className="text-xl font-black text-slate-900 tracking-tight">{scoreEntero}</span>
-          <span className="text-[11px] font-bold text-slate-600">/100</span>
+        <div className="absolute inset-0 flex items-center justify-center leading-none">
+          <span className="text-2xl font-black text-slate-900 tracking-tight tabular-nums">{scoreEntero}</span>
         </div>
       </div>
     </div>
@@ -529,6 +592,12 @@ export default function DescubridorClient({
     getServerSnapshotBootstrapDesc
   );
 
+  const carrerasCompararCves = useSyncExternalStore(
+    subscribeVersusDesc,
+    getSnapshotVersusDesc,
+    getServerSnapshotVersusDesc
+  );
+
   const [uiOverrides, setUiOverrides] = useState<DescubridorUiOverrides>({});
   const [regionHover, setRegionHover] = useState<RegionClave | null>(null);
   const [orden, setOrden] = useState<CriterioOrden>('principal_desc');
@@ -537,47 +606,22 @@ export default function DescubridorClient({
   const [copiadoRanking, setCopiadoRanking] = useState<boolean>(false);
   const [busquedaEstado, setBusquedaEstado] = useState<string>('');
 
-  const ignorarSyncInternoRef = useRef<boolean>(false);
+  const ultimaQueryInternaRef = useRef<string | null>(null);
+  const legacyCompararRedirigidoRef = useRef<boolean>(false);
 
-  // Sincronización con NavbarGlobal y recarga automática si entra una nueva ingesta
+  // Recarga automática si entra una nueva ingesta
   useEffect(() => {
-    const syncExterna = () => {
-      if (ignorarSyncInternoRef.current) return;
-      const est = leerEstadoDescubridorGlobal();
-      const nueva = est.carrerasCompararCves || [];
-      setUiOverrides(prev => {
-        const cur = prev.carrerasCompararCves;
-        if (cur && cur.join(',') === nueva.join(',')) return prev;
-        return { ...prev, carrerasCompararCves: nueva };
-      });
-    };
     const onDataUpdated = () => router.refresh();
-
-    window.addEventListener(EVENTO_VERSUS_SYNC, syncExterna);
     window.addEventListener(EVENTO_DATOS_ACTUALIZADOS, onDataUpdated);
     return () => {
-      window.removeEventListener(EVENTO_VERSUS_SYNC, syncExterna);
       window.removeEventListener(EVENTO_DATOS_ACTUALIZADOS, onDataUpdated);
     };
   }, [router]);
 
-  // Estado inicial derivado de URL + sessionStorage sin setState síncrono en useEffect
-  const bootstrapParsed = useMemo(() => {
-    const defaults = {
-      regionActiva: 'nacional' as RegionClave,
-      generoActivo: 0 as CodigoGenero,
-      modoEvaluacion: 'calificacion' as ModoEvaluacionRanking,
-      activos: [] as string[],
-      sueldoMinimo: null as number | null,
-      modoVistaFiltros: 'wizard' as ModoVistaFiltros,
-      carrerasCompararCves: [] as string[],
-      redirectCompararUrl: null as string | null
-    };
-
-    if (!bootstrapSnap.ready) return defaults;
-
-    try {
-      const params = new URLSearchParams(bootstrapSnap.search);
+  // Sincronización de parámetros entrantes por URL (desacoplada de nuestro replaceState)
+  const handleExternalQuery = useCallback(
+    (queryStr: string) => {
+      const params = new URLSearchParams(queryStr);
       const regUrl = params.get('region') as RegionClave | null;
       const genUrl = params.get('genero');
       const modoUrl = params.get('modo');
@@ -585,66 +629,102 @@ export default function DescubridorClient({
       const prioUrl = params.get('prio');
       const compUrl = params.get('comparar');
 
+      const esRegValida = (r: unknown): r is RegionClave =>
+        (REGIONES_ORDEN as readonly string[]).includes(String(r));
+      const regInicial: RegionClave | undefined = regUrl && esRegValida(regUrl) ? regUrl : undefined;
+      const genInicial: CodigoGenero | undefined =
+        genUrl === 'mujeres' || genUrl === '2'
+          ? 2
+          : genUrl === 'hombres' || genUrl === '1'
+            ? 1
+            : genUrl === 'total' || genUrl === '0'
+              ? 0
+              : undefined;
+
+      // Enlace heredado /descubrir?comparar=c1,c2 -> redirección one-shot a /comparar sin bucle
+      if (compUrl && !legacyCompararRedirigidoRef.current) {
+        const cvesDisponibles = new Set(datos.map(d => String(d.cve_carrera).padStart(6, '0')));
+        const listaComp = compUrl
+          .split(',')
+          .map(s => s.trim().padStart(6, '0'))
+          .filter(cve => cvesDisponibles.has(cve))
+          .slice(0, MAX_COMPARAR);
+
+        if (listaComp.length > 0) {
+          guardarCarrerasCompararGlobal(listaComp);
+        }
+
+        if (listaComp.length >= 2) {
+          legacyCompararRedirigidoRef.current = true;
+          try {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('comparar');
+            ultimaQueryInternaRef.current = canonicalizarQueryStr(cleanUrl.searchParams.toString());
+            window.history.replaceState(
+              window.history.state,
+              '',
+              cleanUrl.toString().replace(/%2C/gi, ',')
+            );
+          } catch {
+            // ignorar
+          }
+          const qsDest = new URLSearchParams();
+          qsDest.set('cves', listaComp.join(','));
+          if (regInicial && regInicial !== 'nacional') qsDest.set('region', regInicial);
+          if (genInicial === 1 || genInicial === 2) qsDest.set('genero', String(genInicial));
+          router.replace(`/comparar?${qsDest.toString().replace(/%2C/gi, ',')}`);
+          return;
+        }
+      }
+
+      const tieneFiltrosUrl = Boolean(regUrl || genUrl || modoUrl || sueldoUrl || prioUrl);
+      if (!tieneFiltrosUrl) return;
+
+      const overrides: DescubridorUiOverrides = {
+        modoVistaFiltros: 'colapsado'
+      };
+      if (regInicial) overrides.regionActiva = regInicial;
+      if (genInicial !== undefined) overrides.generoActivo = genInicial;
+      if (sueldoUrl && Number(sueldoUrl) >= 4000) {
+        overrides.sueldoMinimo = Number(sueldoUrl);
+      }
+      if (prioUrl && prioUrl !== 'calificacion') {
+        const listaPrio = prioUrl
+          .split(',')
+          .map(s => s.trim())
+          .filter(id => IDS_PREFERENCIAS_VALIDAS.has(id))
+          .slice(0, MAX_PRIORIDADES);
+        if (listaPrio.length > 0) {
+          overrides.activos = listaPrio;
+          overrides.modoEvaluacion = 'afinidad';
+        }
+      } else if (modoUrl === 'calificacion' || prioUrl === 'calificacion') {
+        overrides.modoEvaluacion = 'calificacion';
+      } else if (modoUrl === 'afinidad') {
+        overrides.modoEvaluacion = 'afinidad';
+      }
+
+      setUiOverrides(prev => ({ ...prev, ...overrides }));
+    },
+    [datos, router]
+  );
+
+  // Estado inicial derivado de sessionStorage + wizardVisto (nunca lee window.location.search en vivo)
+  const bootstrapParsed = useMemo(() => {
+    const defaults = {
+      regionActiva: 'nacional' as RegionClave,
+      generoActivo: 0 as CodigoGenero,
+      modoEvaluacion: 'calificacion' as ModoEvaluacionRanking,
+      activos: [] as string[],
+      sueldoMinimo: null as number | null,
+      modoVistaFiltros: 'wizard' as ModoVistaFiltros
+    };
+
+    if (!bootstrapSnap.ready) return defaults;
+
+    try {
       const parsedSession = bootstrapSnap.sessionRaw ? JSON.parse(bootstrapSnap.sessionRaw) : null;
       const esRegValida = (r: unknown): r is RegionClave => (REGIONES_ORDEN as readonly string[]).includes(String(r));
-      const tieneParamsUrl = Boolean(regUrl || genUrl || modoUrl || sueldoUrl || prioUrl || compUrl);
-
-      if (tieneParamsUrl) {
-        let regInicial: RegionClave = 'nacional';
-        if (regUrl && esRegValida(regUrl)) regInicial = regUrl;
-        else if (esRegValida(parsedSession?.regionActiva)) regInicial = parsedSession.regionActiva;
-
-        let genInicial: CodigoGenero = 0;
-        if (genUrl === 'mujeres' || genUrl === '2') genInicial = 2;
-        else if (genUrl === 'hombres' || genUrl === '1') genInicial = 1;
-        else if (parsedSession?.generoActivo === 1 || parsedSession?.generoActivo === 2) genInicial = parsedSession.generoActivo;
-
-        let sueldoIni: number | null = null;
-        if (sueldoUrl && Number(sueldoUrl) >= 4000) sueldoIni = Number(sueldoUrl);
-        else if (typeof parsedSession?.sueldoMinimo === 'number' && parsedSession.sueldoMinimo >= 4000) sueldoIni = parsedSession.sueldoMinimo;
-
-        let activosIni: string[] = [];
-        let modoIni: ModoEvaluacionRanking = 'calificacion';
-        if (prioUrl && prioUrl !== 'calificacion') {
-          const listaPrio = prioUrl.split(',').map(s => s.trim()).filter(id => IDS_PREFERENCIAS_VALIDAS.has(id)).slice(0, MAX_PRIORIDADES);
-          if (listaPrio.length > 0) {
-            activosIni = listaPrio;
-            modoIni = 'afinidad';
-          }
-        } else if (modoUrl === 'calificacion' || prioUrl === 'calificacion') {
-          modoIni = 'calificacion';
-          if (Array.isArray(parsedSession?.activos)) activosIni = parsedSession.activos.slice(0, MAX_PRIORIDADES);
-        } else if (parsedSession) {
-          if (Array.isArray(parsedSession.activos) && parsedSession.activos.length > 0) activosIni = parsedSession.activos.slice(0, MAX_PRIORIDADES);
-          if (parsedSession.modoEvaluacion === 'afinidad' && activosIni.length > 0) modoIni = 'afinidad';
-        }
-
-        let compIni: string[] = [];
-        let redirectUrl: string | null = null;
-        if (compUrl) {
-          const cvesDisponibles = new Set(datos.map(d => String(d.cve_carrera).padStart(6, '0')));
-          const listaComp = compUrl.split(',').map(s => s.trim().padStart(6, '0')).filter(cve => cvesDisponibles.has(cve)).slice(0, MAX_COMPARAR);
-          if (listaComp.length > 0) {
-            compIni = listaComp;
-            if (listaComp.length >= 2) {
-              redirectUrl = `/comparar?cves=${listaComp.join(',')}&region=${regInicial}&genero=${genInicial}`;
-            }
-          }
-        } else if (Array.isArray(parsedSession?.carrerasCompararCves) && parsedSession.carrerasCompararCves.length > 0) {
-          compIni = parsedSession.carrerasCompararCves.slice(0, MAX_COMPARAR);
-        }
-
-        return {
-          regionActiva: regInicial,
-          generoActivo: genInicial,
-          modoEvaluacion: modoIni,
-          activos: activosIni,
-          sueldoMinimo: sueldoIni,
-          modoVistaFiltros: 'colapsado' as ModoVistaFiltros,
-          carrerasCompararCves: compIni,
-          redirectCompararUrl: redirectUrl
-        };
-      }
 
       if (parsedSession) {
         const regSes: RegionClave = esRegValida(parsedSession.regionActiva) ? parsedSession.regionActiva : 'nacional';
@@ -653,9 +733,15 @@ export default function DescubridorClient({
         const modoSes: ModoEvaluacionRanking =
           parsedSession.modoEvaluacion === 'afinidad' && activosSes.length > 0 ? 'afinidad' : 'calificacion';
         const vistaSes: ModoVistaFiltros =
-          modoSes === 'afinidad' || parsedSession.modoVistaFiltros !== 'wizard'
-            ? (parsedSession.modoVistaFiltros === 'expandido' ? 'expandido' : 'colapsado')
-            : 'wizard';
+          parsedSession.modoVistaFiltros === 'expandido'
+            ? 'expandido'
+            : parsedSession.modoVistaFiltros === 'colapsado'
+              ? 'colapsado'
+              : parsedSession.modoVistaFiltros === 'wizard'
+                ? 'wizard'
+                : modoSes === 'afinidad' || bootstrapSnap.wizardVisto === '1'
+                  ? 'colapsado'
+                  : 'wizard';
         return {
           regionActiva: regSes,
           generoActivo: genSes,
@@ -664,11 +750,7 @@ export default function DescubridorClient({
           sueldoMinimo: typeof parsedSession.sueldoMinimo === 'number' && parsedSession.sueldoMinimo >= 4000
             ? parsedSession.sueldoMinimo
             : null,
-          modoVistaFiltros: vistaSes,
-          carrerasCompararCves: Array.isArray(parsedSession.carrerasCompararCves)
-            ? parsedSession.carrerasCompararCves.slice(0, MAX_COMPARAR)
-            : [],
-          redirectCompararUrl: null
+          modoVistaFiltros: vistaSes
         };
       }
 
@@ -679,14 +761,13 @@ export default function DescubridorClient({
     } catch {
       return defaults;
     }
-  }, [bootstrapSnap, datos]);
+  }, [bootstrapSnap]);
 
   const regionActiva: RegionClave = uiOverrides.regionActiva ?? bootstrapParsed.regionActiva;
   const generoActivo: CodigoGenero = uiOverrides.generoActivo ?? bootstrapParsed.generoActivo;
   const modoEvaluacion: ModoEvaluacionRanking = uiOverrides.modoEvaluacion ?? bootstrapParsed.modoEvaluacion;
   const activos: string[] = uiOverrides.activos ?? bootstrapParsed.activos;
   const modoVistaFiltros: ModoVistaFiltros = uiOverrides.modoVistaFiltros ?? bootstrapParsed.modoVistaFiltros;
-  const carrerasCompararCves: string[] = uiOverrides.carrerasCompararCves ?? bootstrapParsed.carrerasCompararCves;
 
   // Benchmarks 100% dinámicos: Preparatoria desde Supabase + medias regionales precalculadas en servidor (con fallback equivalente)
   const benchmarksDinamicosPorRegion = useMemo(() => {
@@ -826,48 +907,46 @@ export default function DescubridorClient({
     setModoVistaFiltros('colapsado');
   };
 
+  const restablecerFiltros = () => {
+    const prepaNacionalDefault = benchmarksPrepa?.nacional?.sueldo_prepa?.[0] ?? 10500;
+    const sueldoDefaultNacional = Math.ceil(prepaNacionalDefault / 500) * 500;
+    setUiOverrides({
+      regionActiva: 'nacional',
+      generoActivo: 0,
+      modoEvaluacion: 'calificacion',
+      activos: [],
+      sueldoMinimo: sueldoDefaultNacional,
+      modoVistaFiltros: 'colapsado'
+    });
+    setOrden('principal_desc');
+    setExpandedFilterKey(null);
+    setBusquedaEstado('');
+  };
+
+  const tieneFiltrosPersonalizados =
+    regionActiva !== 'nacional' ||
+    generoActivo !== 0 ||
+    modoEvaluacion === 'afinidad' ||
+    activos.length > 0 ||
+    orden !== 'principal_desc';
+
   useEffect(() => {
     if (!bootstrapSnap.ready) return;
 
-    if (bootstrapParsed.redirectCompararUrl) {
-      try {
-        const actualRaw = sessionStorage.getItem(STORAGE_KEY_DESCUBRIDOR);
-        const actual = actualRaw ? JSON.parse(actualRaw) : {};
-        sessionStorage.setItem(
-          STORAGE_KEY_DESCUBRIDOR,
-          JSON.stringify({
-            ...actual,
-            regionActiva,
-            generoActivo,
-            carrerasCompararCves
-          })
-        );
-        window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: carrerasCompararCves }));
-      } catch {
-        // Ignorar en modo privado
-      }
-      router.replace(bootstrapParsed.redirectCompararUrl);
-      return;
-    }
+    // Persistir preferencias sin sobreescribir carrerasCompararCves ni disparar EVENTO_VERSUS_SYNC
+    guardarPreferenciasDescubridorGlobal({
+      regionActiva,
+      generoActivo,
+      sueldoMinimo,
+      modoEvaluacion,
+      activos,
+      modoVistaFiltros
+    });
+
+    // Mientras el asistente paso a paso está abierto, mantener la URL limpia /descubrir
+    if (modoVistaFiltros === 'wizard') return;
 
     try {
-      sessionStorage.setItem(
-        STORAGE_KEY_DESCUBRIDOR,
-        JSON.stringify({
-          regionActiva,
-          generoActivo,
-          sueldoMinimo,
-          modoEvaluacion,
-          activos,
-          modoVistaFiltros,
-          carrerasCompararCves
-        })
-      );
-
-      ignorarSyncInternoRef.current = true;
-      window.dispatchEvent(new CustomEvent(EVENTO_VERSUS_SYNC, { detail: carrerasCompararCves }));
-      ignorarSyncInternoRef.current = false;
-
       const url = new URL(window.location.href);
       url.searchParams.set('region', regionActiva);
       url.searchParams.set('genero', generoActivo === 2 ? 'mujeres' : generoActivo === 1 ? 'hombres' : 'total');
@@ -883,16 +962,23 @@ export default function DescubridorClient({
         url.searchParams.delete('prio');
         url.searchParams.delete('sueldo');
       }
-      if (carrerasCompararCves.length > 0) {
-        url.searchParams.set('comparar', carrerasCompararCves.join(','));
-      } else {
-        url.searchParams.delete('comparar');
+      // Nunca escribir ?comparar= en la URL de /descubrir
+      url.searchParams.delete('comparar');
+
+      const nextCanon = canonicalizarQueryStr(url.searchParams.toString());
+      const curCanon = canonicalizarQueryStr(window.location.search);
+      if (nextCanon !== curCanon) {
+        ultimaQueryInternaRef.current = nextCanon;
+        window.history.replaceState(
+          window.history.state,
+          '',
+          url.toString().replace(/%2C/gi, ',')
+        );
       }
-      window.history.replaceState({}, '', url.toString().replace(/%2C/gi, ','));
     } catch {
-      ignorarSyncInternoRef.current = false;
+      // Ignorar errores en modo privado
     }
-  }, [bootstrapSnap.ready, bootstrapParsed.redirectCompararUrl, regionActiva, generoActivo, sueldoMinimo, modoEvaluacion, activos, modoVistaFiltros, carrerasCompararCves, router]);
+  }, [bootstrapSnap.ready, regionActiva, generoActivo, sueldoMinimo, modoEvaluacion, activos, modoVistaFiltros]);
 
   const cambiarRegionConCalibracion = (nuevaReg: RegionClave) => {
     const prepaRef = benchmarksPrepa?.[nuevaReg]?.sueldo_prepa?.[generoActivo] ?? benchmarksPrepa?.[nuevaReg]?.sueldo_prepa?.[0] ?? 10500;
@@ -924,15 +1010,7 @@ export default function DescubridorClient({
   const toggleCarreraComparar = (e: React.MouseEvent, cve: string) => {
     e.preventDefault();
     e.stopPropagation();
-    setUiOverrides(prev => {
-      const base = prev.carrerasCompararCves ?? carrerasCompararCves;
-      const next = base.includes(cve)
-        ? base.filter(c => c !== cve)
-        : base.length >= MAX_COMPARAR
-          ? base
-          : [...base, cve];
-      return { ...prev, carrerasCompararCves: next };
-    });
+    toggleCarreraComparadorGlobal(cve);
   };
 
   const pesosPrioridad = useMemo(() => {
@@ -1142,9 +1220,9 @@ export default function DescubridorClient({
         balance: `${Math.round(carrera.pctEmpleoUnico)}% empleo único · ${Math.round(carrera.pctArraigoLocal)}% arraigo local`,
         publico: `${numSeguro(p.gob, 0).toFixed(1)}% gobierno · ${numSeguro(p.sind, 0).toFixed(1)}% sindicato`,
         pilar_retorno: `${formatoMoneda(carrera.sueldo_esperado)}/mes (${Math.round(carrera.premioVsPrepaPct) >= 0 ? `+${Math.round(carrera.premioVsPrepaPct)}%` : `${Math.round(carrera.premioVsPrepaPct)}%`} vs. Prepa)`,
-        pilar_empleo: `Desempleo ${numSeguro(p.desemp, 0).toFixed(1)}% · Saturación ${numSeguro(p.sat, 100)}%`,
-        pilar_calidad: `${Math.round(carrera.tasaCalidadOIT)}% empleo estable (${Math.round(carrera.tasaFormalidadTotal)}% formalidad oficial INEGI)`,
-        pilar_merito: `${Math.round(carrera.crudos.movilidad)}% mérito (${sinContactosPct}% sin contactos)`,
+        pilar_empleo: `Desempleo ${numSeguro(p.desemp, 0).toFixed(1)}% · Sat. ${Math.round(numSeguro(p.sat, 100))}%`,
+        pilar_calidad: `${Math.round(carrera.tasaCalidadOIT)}% estable · ${Math.round(carrera.tasaFormalidadTotal)}% formal INEGI`,
+        pilar_merito: `${Math.round(carrera.crudos.movilidad)}% mérito · ${sinContactosPct}% sin contactos`,
         pilar_futuro: `${(100 - numSeguro(p.ia, 40)).toFixed(0)}% protección IA · ${tendTexto}`,
         pilar_estabilidad: `${Math.round(carrera.pctEmpleoUnico)}% empleo único · ${Math.round(carrera.pctArraigoLocal)}% arraigo`
       };
@@ -1521,7 +1599,13 @@ export default function DescubridorClient({
 
   return (
     <div className="max-w-6xl mx-auto pb-20">
-      
+      <Suspense fallback={null}>
+        <DescubridorQuerySync
+          ultimaQueryInternaRef={ultimaQueryInternaRef}
+          onExternalQuery={handleExternalQuery}
+        />
+      </Suspense>
+
       {/* CABECERA CONECTADA CON LA BARRA SUPERIOR GLOBAL */}
       <div className="no-print mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
@@ -1534,35 +1618,48 @@ export default function DescubridorClient({
             </span>
           </div>
           <p className="text-xs md:text-sm text-slate-600 mt-1">
-            Evalúa las licenciaturas por su <strong>Calificación Integral DataROI (0–100)</strong> o personaliza tu búsqueda con hasta <strong>5 prioridades de afinidad</strong>.
+            Evalúa las licenciaturas por su <strong>calificación integral DataROI (0–100)</strong> o personaliza tu búsqueda con hasta <strong>5 prioridades de afinidad</strong>.
           </p>
         </div>
 
         <nav aria-label="Controles de configuración del descubridor" className="flex flex-wrap items-center gap-2 shrink-0">
           {modoVistaFiltros !== 'wizard' && (
             <>
+              {tieneFiltrosPersonalizados && (
+                <button
+                  type="button"
+                  onClick={restablecerFiltros}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-rose-300 hover:text-rose-700 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  Restablecer filtros
+                </button>
+              )}
+
               <button
+                type="button"
                 onClick={() => {
                   setPasoWizard(1);
                   setModoVistaFiltros('wizard');
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
               >
                 <Wand2 className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
                 Guía paso a paso
               </button>
 
               <button
+                type="button"
                 aria-expanded={modoVistaFiltros === 'expandido'}
                 onClick={() => setModoVistaFiltros(prev => (prev === 'colapsado' ? 'expandido' : 'colapsado'))}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors active:scale-95 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[36px] rounded-xl text-xs font-bold border transition-colors active:scale-95 cursor-pointer ${
                   modoVistaFiltros === 'expandido'
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
                 }`}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                {modoVistaFiltros === 'expandido' ? 'Contraer panel' : 'Configurar región / prioridades'}
+                {modoVistaFiltros === 'expandido' ? 'Contraer panel' : 'Configurar región y prioridades'}
               </button>
             </>
           )}
@@ -1720,19 +1817,19 @@ export default function DescubridorClient({
                 {([
                   {
                     id: 0 as CodigoGenero,
-                    titulo: 'Total General',
+                    titulo: 'Total general',
                     sub: 'Muestra consolidada de hombres y mujeres en la región.',
                     prepa: infoRegActiva.sueldo_prepa[0]
                   },
                   {
                     id: 2 as CodigoGenero,
-                    titulo: 'Solo Mujeres',
+                    titulo: 'Solo mujeres',
                     sub: 'Sueldos, formalidad y brechas reales observadas en mujeres.',
                     prepa: infoRegActiva.sueldo_prepa[2]
                   },
                   {
                     id: 1 as CodigoGenero,
-                    titulo: 'Solo Hombres',
+                    titulo: 'Solo hombres',
                     sub: 'Sueldos, formalidad e inserción observada en hombres.',
                     prepa: infoRegActiva.sueldo_prepa[1]
                   }
@@ -1801,8 +1898,8 @@ export default function DescubridorClient({
                         <Trophy className="w-5 h-5" aria-hidden="true" />
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                          Visión Integral
+                        <span className="text-[10.5px] font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          Visión integral
                         </span>
                         {modoEvaluacion === 'calificacion' && (
                           <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-700 text-white">
@@ -1815,7 +1912,7 @@ export default function DescubridorClient({
                       Ranking general por calificación DataROI (0–100)
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Clasifica las <strong>{totalEnRegion} carreras</strong> de {infoRegActiva.corto} según su desempeño en los <strong>6 pilares DataROI</strong> (Retorno salarial, Empleabilidad, Empleo estable, Mérito, Protección IA y Estabilidad) con semáforo verde, amarillo y rojo.
+                      Clasifica las <strong>{totalEnRegion} carreras</strong> de {infoRegActiva.corto} según su desempeño en los <strong>6 pilares DataROI</strong> (retorno salarial, empleabilidad, empleo estable, mérito, protección IA y estabilidad) con semáforo verde, amarillo y rojo.
                     </p>
                   </div>
                   <div className="mt-5 pt-3 border-t border-emerald-200/70 flex items-center justify-between text-xs font-bold text-emerald-800">
@@ -1842,8 +1939,8 @@ export default function DescubridorClient({
                         <Target className="w-5 h-5" aria-hidden="true" />
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
-                          A tu Medida (% de afinidad)
+                        <span className="text-[10.5px] font-black px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
+                          A tu medida (% de afinidad)
                         </span>
                         {modoEvaluacion === 'afinidad' && (
                           <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-blue-600 text-white">
@@ -1856,11 +1953,11 @@ export default function DescubridorClient({
                       Descubridor por afinidad personal (tus 5 prioridades)
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      En el siguiente paso fijarás tu meta salarial mínima y elegirás de <strong>1 a 5 prioridades</strong> específicas (ej. <em>Trabajo desde casa</em>, <em>Sector Público</em>, <em>Independencia</em> o <em>Corporativo</em>) para encontrar las carreras que mejor se adaptan a ti.
+                      En el siguiente paso fijarás tu meta salarial mínima y elegirás de <strong>1 a 5 prioridades</strong> específicas (ej. <em>Trabajo desde casa</em>, <em>Sector público</em>, <em>Independencia</em> o <em>Corporativo</em>) para encontrar las carreras que mejor se adaptan a ti.
                     </p>
                   </div>
                   <div className="mt-5 pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs font-bold text-blue-700">
-                    <span>Continúa al Paso 4 para elegir tus prioridades</span>
+                    <span>Continúa al paso 4 para elegir tus prioridades</span>
                     <span className="font-black">4 pasos en total</span>
                   </div>
                 </button>
@@ -1920,14 +2017,14 @@ export default function DescubridorClient({
                       onClick={() => setSueldoMinimo(Math.round(infoRegActiva.sueldo_lic / 500) * 500)}
                       className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-white border border-slate-200 hover:border-emerald-500 text-slate-700 active:scale-95 transition-colors cursor-pointer"
                     >
-                      Media Lic. ({formatoMoneda(Math.round(infoRegActiva.sueldo_lic / 500) * 500)})
+                      Media lic. ({formatoMoneda(Math.round(infoRegActiva.sueldo_lic / 500) * 500)})
                     </button>
                     <button
                       type="button"
                       onClick={() => setSueldoMinimo(metaAltaDinamica)}
                       className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 active:scale-95 transition-colors cursor-pointer"
                     >
-                      Meta Alta P75 ({formatoMoneda(metaAltaDinamica)})
+                      Meta alta P75 ({formatoMoneda(metaAltaDinamica)})
                     </button>
                   </div>
                 </div>
@@ -2028,14 +2125,14 @@ export default function DescubridorClient({
                   className="inline-flex items-center gap-2 px-6 py-2.5 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs md:text-sm font-black text-white shadow-sm active:scale-95 transition-colors cursor-pointer"
                 >
                   <Trophy className="w-4 h-4" aria-hidden="true" />
-                  Abrir Ranking General DataROI (0–100) <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  Abrir ranking general DataROI (0–100) <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               ) : (
                 <button
                   onClick={() => setPasoWizard(4)}
                   className="inline-flex items-center gap-1.5 px-6 py-2.5 min-h-[36px] rounded-xl bg-blue-600 hover:bg-blue-700 text-xs md:text-sm font-black text-white shadow-xs active:scale-95 transition-colors cursor-pointer"
                 >
-                  Siguiente paso: Elegir prioridades <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  Siguiente paso: elegir prioridades <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               )
             ) : (
@@ -2052,7 +2149,7 @@ export default function DescubridorClient({
                 }`}
               >
                 <Target className="w-4 h-4" aria-hidden="true" />
-                {activos.length > 0 ? `Ver mis ${totalFiltradas} carreras por Afinidad` : 'Elige al menos 1 prioridad'}
+                {activos.length > 0 ? `Ver mis ${totalFiltradas} carreras por afinidad` : 'Elige al menos 1 prioridad'}
               </button>
             )}
           </div>
@@ -2144,6 +2241,17 @@ export default function DescubridorClient({
               </>
             )}
           </div>
+
+          {tieneFiltrosPersonalizados && (
+            <button
+              type="button"
+              onClick={restablecerFiltros}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[32px] rounded-xl text-xs font-bold text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              Restablecer filtros
+            </button>
+          )}
         </div>
       )}
 
@@ -2156,7 +2264,7 @@ export default function DescubridorClient({
               <div className="flex items-center justify-between mb-2.5">
                 <div className="flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-blue-600" aria-hidden="true" />
-                  <h2 className="font-black text-sm text-slate-900">1. Macro-Región Económica</h2>
+                  <h2 className="font-black text-sm text-slate-900">1. Macrorregión económica</h2>
                 </div>
                 <span className="hidden sm:inline text-[11px] font-bold text-slate-600">Clic en mapa o botones</span>
               </div>
@@ -2342,7 +2450,7 @@ export default function DescubridorClient({
                         onClick={() => setSueldoMinimo(Math.round(infoRegActiva.sueldo_lic / 500) * 500)}
                         className="px-2.5 py-1 min-h-[28px] rounded-md text-[11px] font-bold bg-slate-50 border border-slate-200 hover:border-emerald-600 text-slate-700 active:scale-95 cursor-pointer"
                       >
-                        Media Lic. ({formatoMoneda(Math.round(infoRegActiva.sueldo_lic / 500) * 500)})
+                        Media lic. ({formatoMoneda(Math.round(infoRegActiva.sueldo_lic / 500) * 500)})
                       </button>
                       <button
                         type="button"
@@ -2406,7 +2514,7 @@ export default function DescubridorClient({
                     <Trophy className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
                       <strong className="block font-black text-sm mb-1">
-                        Modo Calificación integral DataROI (0–100) activo
+                        Modo calificación integral DataROI (0–100) activo
                       </strong>
                       <p className="text-slate-700 leading-relaxed">
                         Evalúa todas las licenciaturas certificadas bajo los <strong>6 pilares DataROI fijos</strong> sin filtros personales ni piso salarial excluyente.
@@ -2453,7 +2561,7 @@ export default function DescubridorClient({
 
                   <div className="flex items-center justify-between text-xs mb-2">
                     <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                      Prioridades para el Modo Afinidad ({activos.length}/{MAX_PRIORIDADES} activas):
+                      Prioridades para el modo por afinidad ({activos.length}/{MAX_PRIORIDADES} activas):
                     </span>
                     {activos.length > 0 && (
                       <button
@@ -2523,10 +2631,11 @@ export default function DescubridorClient({
               </span>
               {tieneResultadosActivos && (
                 <button
+                  type="button"
                   onClick={() => setModoVistaFiltros('colapsado')}
                   className="px-4 py-1.5 min-h-[36px] rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 cursor-pointer"
                 >
-                  Listo · Ver Ranking {'↑'}
+                  Listo · Ver ranking {'↑'}
                 </button>
               )}
             </div>
@@ -2545,20 +2654,20 @@ export default function DescubridorClient({
                 {modoEvaluacion === 'calificacion' ? (
                   <>
                     <Trophy className="w-5 h-5 text-emerald-700" aria-hidden="true" />
-                    Ranking General por Calificación DataROI en {infoRegActiva.corto} ({etiquetaGeneroCorto})
+                    Ranking general por calificación DataROI en {infoRegActiva.corto} ({etiquetaGeneroCorto})
                   </>
                 ) : (
                   <>
                     <Target className="w-5 h-5 text-blue-600" aria-hidden="true" />
-                    Ranking por Afinidad Personal en {infoRegActiva.corto} ({etiquetaGeneroCorto})
+                    Ranking por afinidad personal en {infoRegActiva.corto} ({etiquetaGeneroCorto})
                   </>
                 )}
               </h2>
               <div className="text-xs text-slate-600 mt-0.5 flex flex-wrap items-center gap-1.5">
                 <span>
                   {modoEvaluacion === 'calificacion'
-                    ? `Evaluación objetiva de las ${totalFiltradas} carreras en los 6 Pilares Universales (0–100) con opción de comparar hasta ${MAX_COMPARAR} Cara a Cara.`
-                    : `Posición competitiva según tus prioridades (#Lugar / ${totalFiltradas}) y opción de comparar hasta ${MAX_COMPARAR} carreras Cara a Cara.`}
+                    ? `Evaluación de las ${totalFiltradas} carreras en los 6 pilares universales (0–100), con opción de comparar hasta ${MAX_COMPARAR} cara a cara.`
+                    : `Posición competitiva según tus prioridades (#lugar / ${totalFiltradas}), con opción de comparar hasta ${MAX_COMPARAR} carreras cara a cara.`}
                 </span>
                 <span className="inline-flex items-center gap-1">· Equipo y materiales <MicroAyuda termino="capex" /> · Saturación <MicroAyuda termino="anuies" /></span>
               </div>
@@ -2566,6 +2675,7 @@ export default function DescubridorClient({
 
             <div className="no-print flex flex-wrap items-center gap-2 min-w-0">
               <button
+                type="button"
                 onClick={compartirRankingLink}
                 className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
               >
@@ -2574,15 +2684,17 @@ export default function DescubridorClient({
               </button>
 
               <button
+                type="button"
                 onClick={exportarRankingExcel}
-                title="Descargar Libro de Excel (.xlsx) con 2 Hojas"
+                title="Descargar libro de Excel (.xlsx) con 2 hojas"
                 className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-xs font-bold text-white shadow-2xs active:scale-95 transition-colors cursor-pointer"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
-                Excel (2 Hojas)
+                Excel (2 hojas)
               </button>
 
               <button
+                type="button"
                 onClick={exportarRankingCSV}
                 title="Descargar tabla en formato CSV limpio"
                 className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[36px] rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-700 shadow-2xs active:scale-95 transition-colors cursor-pointer"
@@ -2604,17 +2716,38 @@ export default function DescubridorClient({
                   className="bg-transparent border-none text-xs md:text-sm font-bold text-slate-800 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer pr-2 min-w-0 max-w-full truncate"
                 >
                   <option value="principal_desc">
-                    {modoEvaluacion === 'calificacion' ? 'Mayor Calificación DataROI (Top)' : 'Mayor Afinidad Personal (Top)'}
+                    {modoEvaluacion === 'calificacion' ? 'Mayor calificación DataROI' : 'Mayor afinidad personal'}
                   </option>
                   <option value="principal_asc">
-                    {modoEvaluacion === 'calificacion' ? 'Menor Calificación DataROI' : 'Menor Afinidad Personal'}
+                    {modoEvaluacion === 'calificacion' ? 'Menor calificación DataROI' : 'Menor afinidad personal'}
                   </option>
-                  <option value="salario_desc">Mayor Salario ($ a $)</option>
-                  <option value="salario_asc">Menor Salario ($ a $)</option>
+                  <option value="salario_desc">Mayor salario mensual</option>
+                  <option value="salario_asc">Menor salario mensual</option>
                 </select>
               </div>
             </div>
           </div>
+
+          {carrerasCompararCves.length >= MAX_COMPARAR && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="no-print mb-4 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950"
+            >
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <Scale className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                <span>
+                  <strong>Mesa Versus llena (3/3).</strong> Quita una carrera desde el botón <strong>Versus</strong> arriba o en alguna tarjeta para agregar otra.
+                </span>
+              </span>
+              <Link
+                href={`/comparar?cves=${carrerasCompararCves.join(',')}${regionActiva !== 'nacional' ? `&region=${regionActiva}` : ''}${generoActivo !== 0 ? `&genero=${generoActivo}` : ''}`}
+                className="font-black text-blue-700 hover:underline whitespace-nowrap"
+              >
+                Ir a comparar 3 carreras →
+              </Link>
+            </div>
+          )}
 
           {rankingVisible.length === 0 ? (
             <div className="text-center py-14 bg-rose-50/60 rounded-2xl border-2 border-dashed border-rose-200">
@@ -2787,36 +2920,31 @@ export default function DescubridorClient({
                             )}
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-3 gap-y-2 pt-2.5 border-t border-slate-100">
                             {carrera.desglosePrioridades.map((item) => {
                               const esOroRubro = item.rankRubro === 1;
                               const esPlataRubro = item.rankRubro === 2;
                               const esBronceRubro = item.rankRubro === 3;
                               const esFondo3Rubro = item.totalViables > 6 && item.rankRubro > item.totalViables - 3;
 
-                              let cardStyle = 'bg-white border-slate-200/80 shadow-2xs';
-                              let barColor = 'bg-gradient-to-r from-blue-600 to-indigo-500';
-                              let rankBadgeStyle = 'bg-slate-100 text-slate-700';
+                              let cellBg = 'bg-slate-50/75';
+                              let rankBadgeStyle = 'bg-slate-200/75 text-slate-700';
                               let rankIcon = null;
 
                               if (esOroRubro) {
-                                cardStyle = 'bg-amber-50/50 border-amber-300 shadow-2xs';
-                                barColor = 'bg-gradient-to-r from-amber-500 to-yellow-400';
+                                cellBg = 'bg-amber-50/75';
                                 rankBadgeStyle = 'bg-amber-100 text-amber-900 border border-amber-300';
                                 rankIcon = <Trophy className="w-3 h-3 text-amber-600 shrink-0" aria-hidden="true" />;
                               } else if (esPlataRubro) {
-                                cardStyle = 'bg-slate-100/80 border-slate-300';
-                                barColor = 'bg-gradient-to-r from-slate-600 to-slate-500';
+                                cellBg = 'bg-slate-100/90';
                                 rankBadgeStyle = 'bg-slate-200 text-slate-900 border border-slate-300';
                                 rankIcon = <Medal className="w-3 h-3 text-slate-600 shrink-0" aria-hidden="true" />;
                               } else if (esBronceRubro) {
-                                cardStyle = 'bg-orange-50/45 border-orange-300';
-                                barColor = 'bg-gradient-to-r from-orange-500 to-amber-500';
+                                cellBg = 'bg-orange-50/65';
                                 rankBadgeStyle = 'bg-orange-100 text-orange-900 border border-orange-300';
                                 rankIcon = <Medal className="w-3 h-3 text-orange-600 shrink-0" aria-hidden="true" />;
                               } else if (esFondo3Rubro) {
-                                cardStyle = 'bg-rose-50/45 border-rose-200';
-                                barColor = 'bg-gradient-to-r from-rose-600 to-orange-500';
+                                cellBg = 'bg-rose-50/65';
                                 rankBadgeStyle = 'bg-rose-100 text-rose-800 border border-rose-200';
                                 rankIcon = <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" aria-hidden="true" />;
                               }
@@ -2824,29 +2952,22 @@ export default function DescubridorClient({
                               return (
                                 <div
                                   key={item.orden}
-                                  className={`p-2.5 rounded-xl border flex flex-col justify-between transition-colors ${cardStyle}`}
+                                  className={`px-2.5 py-2 rounded-xl flex flex-col justify-between gap-1 ${cellBg}`}
                                 >
-                                  <div className="flex items-center justify-between gap-1.5 text-[11px] mb-1.5">
-                                    <span className="font-black text-slate-800 truncate">
-                                      {modoEvaluacion === 'calificacion' ? item.label : `Prioridad #${item.orden} · ${item.label}`}
+                                  <div className="flex items-center justify-between gap-1.5 text-[11px]">
+                                    <span className="font-extrabold text-slate-800 leading-tight">
+                                      {modoEvaluacion === 'calificacion' ? item.label : `#${item.orden} · ${item.label}`}
                                     </span>
                                     <span
                                       title={`Posición #${item.rankRubro} de ${item.totalViables} carreras en ${item.label}`}
-                                      className={`inline-flex items-center gap-1 font-black px-1.5 py-0.5 rounded text-[10px] shrink-0 ${rankBadgeStyle}`}
+                                      className={`inline-flex items-center gap-1 font-black px-1.5 py-0.5 rounded text-[10px] shrink-0 tabular-nums ${rankBadgeStyle}`}
                                     >
                                       {rankIcon}
                                       <span>#{item.rankRubro}/{item.totalViables}</span>
                                     </span>
                                   </div>
 
-                                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-1.5">
-                                    <div
-                                      className={`h-full rounded-full transition-[width] duration-500 ${barColor}`}
-                                      style={{ width: `${Math.max(8, Math.min(100, item.score))}%` }}
-                                    />
-                                  </div>
-
-                                  <span className="text-[10.5px] text-slate-600 font-semibold truncate">
+                                  <span className="text-[11px] text-slate-600 font-semibold leading-snug">
                                     {item.datoReal}
                                   </span>
                                 </div>
@@ -2874,19 +2995,36 @@ export default function DescubridorClient({
 
                         <div className="no-print flex items-center gap-2">
                           <button
+                            type="button"
                             aria-pressed={enComparador}
                             onClick={(e) => toggleCarreraComparar(e, carrera.cve_carrera)}
                             disabled={topeComparador}
+                            title={
+                              topeComparador
+                                ? 'Mesa Versus llena (3/3). Quita una carrera desde Versus para agregar esta.'
+                                : enComparador
+                                  ? 'Quitar esta carrera de la mesa Versus'
+                                  : 'Agregar esta carrera a la mesa Versus'
+                            }
+                            aria-label={
+                              topeComparador
+                                ? `Mesa Versus llena (3 de 3). Quita una carrera para agregar ${carrera.nombre_carrera}.`
+                                : undefined
+                            }
                             className={`px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-colors active:scale-95 inline-flex items-center gap-1.5 ${
                               enComparador && slotEstilo
                                 ? `${slotEstilo.btnClass} cursor-pointer`
                                 : topeComparador
-                                  ? 'bg-slate-100 text-slate-700 border-slate-200 cursor-not-allowed'
+                                  ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
                                   : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-600 shadow-2xs cursor-pointer'
                             }`}
                           >
                             {enComparador ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Scale className="w-3.5 h-3.5" aria-hidden="true" />}
-                            {enComparador ? `${slotEstilo?.simbolo || '●'} En Versus #${idxSlotVersus + 1}` : '+ Comparar'}
+                            {enComparador
+                              ? `${slotEstilo?.simbolo || '●'} En Versus #${idxSlotVersus + 1}`
+                              : topeComparador
+                                ? 'Versus 3/3'
+                                : '+ Comparar'}
                           </button>
 
                           <div className="bg-slate-100 p-2 rounded-full group-hover:bg-blue-600 transition-colors">

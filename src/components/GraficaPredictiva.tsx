@@ -301,6 +301,8 @@ export default function GraficaPredictiva({
     ultimoPuntoGrafica,
     ultimoValorGrafica,
     ultimoValorPrepaGrafica,
+    indiceUltimoPrepa,
+    etiquetasCercanasFinal,
     premioUltimoPuntoPct,
     penultimoAnioParcial
   } = useMemo(() => {
@@ -569,8 +571,10 @@ export default function GraficaPredictiva({
             : 'Año completo';
 
     let indiceUltimoValido = -1;
+    let indiceUltimoPrepa = -1;
     dataArrayConSegmentos.forEach((d, idx) => {
       if (d[etiquetaLinea] != null) indiceUltimoValido = idx;
+      if (d['Base Preparatoria'] != null) indiceUltimoPrepa = idx;
     });
     const ultimoPuntoGrafica = indiceUltimoValido >= 0 ? dataArrayConSegmentos[indiceUltimoValido] : null;
     const ultimoValorGrafica =
@@ -581,6 +585,11 @@ export default function GraficaPredictiva({
       ultimoPuntoGrafica && ultimoPuntoGrafica['Base Preparatoria'] != null
         ? Number(ultimoPuntoGrafica['Base Preparatoria'])
         : null;
+    const etiquetasCercanasFinal =
+      ultimoValorGrafica != null &&
+      ultimoValorPrepaGrafica != null &&
+      techo5k > 0 &&
+      Math.abs(ultimoValorGrafica - ultimoValorPrepaGrafica) / techo5k < 0.14;
     const premioUltimoPuntoPct =
       ultimoValorGrafica != null && ultimoValorPrepaGrafica != null && ultimoValorPrepaGrafica > 0
         ? Math.round(((ultimoValorGrafica - ultimoValorPrepaGrafica) / ultimoValorPrepaGrafica) * 100)
@@ -604,6 +613,8 @@ export default function GraficaPredictiva({
       ultimoPuntoGrafica,
       ultimoValorGrafica,
       ultimoValorPrepaGrafica,
+      indiceUltimoPrepa,
+      etiquetasCercanasFinal,
       premioUltimoPuntoPct,
       penultimoAnioParcial
     };
@@ -705,8 +716,8 @@ export default function GraficaPredictiva({
             </div>
 
             {esCorteParcial && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">
-                <span>{metaActiva.ultimo_anio}* ({mesesParcial} · Corte parcial)</span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 ml-auto">
+                <span>{metaActiva.ultimo_anio}* · {mesesParcial} (corte parcial)</span>
               </span>
             )}
           </div>
@@ -732,7 +743,7 @@ export default function GraficaPredictiva({
 
         {chartData.length > 0 && !loading ? (
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartData} margin={{ top: 24, right: 20, left: 2, bottom: 5 }}>
+            <ComposedChart data={chartData} margin={{ top: 26, right: 32, left: 2, bottom: 8 }}>
               <defs>
                 <linearGradient id="gradienteSalarioLic" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#2563EB" stopOpacity={0.26} />
@@ -837,6 +848,7 @@ export default function GraficaPredictiva({
                 dot={{ r: 4.5, strokeWidth: 2.2, stroke: '#2563EB', fill: '#FFFFFF' }}
                 activeDot={{ r: 7, stroke: '#FFFFFF', strokeWidth: 2.5, fill: '#2563EB' }}
                 name={nombreLineaActiva}
+                isAnimationActive={false}
                 connectNulls
               >
                 {!esCorteParcial && (
@@ -844,14 +856,24 @@ export default function GraficaPredictiva({
                     dataKey="licSolida"
                     content={(props: LabelListGraficaProps) => {
                       if (props.index !== indiceUltimoValido || props.value == null) return null;
-                      const xPos = Number(props.x || 0);
-                      const yPos = Math.max(14, Number(props.y || 0) - 10);
+                      const xPos = Number(props.x || 0) - 4;
+                      const licMenorQuePrepa =
+                        ultimoValorGrafica != null &&
+                        ultimoValorPrepaGrafica != null &&
+                        ultimoValorGrafica < ultimoValorPrepaGrafica;
+                      const yPos =
+                        etiquetasCercanasFinal && licMenorQuePrepa
+                          ? Number(props.y || 0) + 18
+                          : Math.max(14, Number(props.y || 0) - 10);
                       return (
                         <text
                           x={xPos}
                           y={yPos}
                           textAnchor="end"
                           fill="#1E3A8A"
+                          stroke="#FFFFFF"
+                          strokeWidth={3}
+                          paintOrder="stroke"
                           fontSize={11}
                           fontWeight={800}
                         >
@@ -874,20 +896,31 @@ export default function GraficaPredictiva({
                   activeDot={{ r: 7, stroke: '#FFFFFF', strokeWidth: 2.5, fill: '#2563EB' }}
                   legendType="none"
                   name={nombreLineaActiva}
+                  isAnimationActive={false}
                   connectNulls
                 >
                   <LabelList
                     dataKey="licParcial"
                     content={(props: LabelListGraficaProps) => {
                       if (props.index !== indiceUltimoValido || props.value == null) return null;
-                      const xPos = Number(props.x || 0);
-                      const yPos = Math.max(14, Number(props.y || 0) - 10);
+                      const xPos = Number(props.x || 0) - 4;
+                      const licMenorQuePrepa =
+                        ultimoValorGrafica != null &&
+                        ultimoValorPrepaGrafica != null &&
+                        ultimoValorGrafica < ultimoValorPrepaGrafica;
+                      const yPos =
+                        etiquetasCercanasFinal && licMenorQuePrepa
+                          ? Number(props.y || 0) + 18
+                          : Math.max(14, Number(props.y || 0) - 10);
                       return (
                         <text
                           x={xPos}
                           y={yPos}
                           textAnchor="end"
                           fill="#1E3A8A"
+                          stroke="#FFFFFF"
+                          strokeWidth={3}
+                          paintOrder="stroke"
                           fontSize={11}
                           fontWeight={800}
                         >
@@ -908,8 +941,40 @@ export default function GraficaPredictiva({
                 dot={{ r: 3.5, strokeWidth: 1.8, stroke: '#92400E', fill: '#FEF3C7' }}
                 activeDot={{ r: 5.5, stroke: '#FFFFFF', strokeWidth: 2, fill: '#92400E' }}
                 name={`Solo preparatoria (Real ${ventanas.rangoTexto})`}
+                isAnimationActive={false}
                 connectNulls={false}
-              />
+              >
+                <LabelList
+                  dataKey="Base Preparatoria"
+                  content={(props: LabelListGraficaProps) => {
+                    if (props.index !== indiceUltimoPrepa || props.value == null) return null;
+                    const xPos = Number(props.x || 0) - 4;
+                    const prepaArribaDeLic =
+                      ultimoValorGrafica != null &&
+                      ultimoValorPrepaGrafica != null &&
+                      ultimoValorPrepaGrafica > ultimoValorGrafica;
+                    const yPos =
+                      etiquetasCercanasFinal && prepaArribaDeLic
+                        ? Math.max(14, Number(props.y || 0) - 10)
+                        : Number(props.y || 0) + 16;
+                    return (
+                      <text
+                        x={xPos}
+                        y={yPos}
+                        textAnchor="end"
+                        fill="#92400E"
+                        stroke="#FFFFFF"
+                        strokeWidth={3}
+                        paintOrder="stroke"
+                        fontSize={10.5}
+                        fontWeight={800}
+                      >
+                        {formatoMonedaCorta(typeof props.value === 'boolean' ? null : props.value)}
+                      </text>
+                    );
+                  }}
+                />
+              </Line>
             </ComposedChart>
           </ResponsiveContainer>
         ) : (

@@ -80,9 +80,17 @@ export const PALETA_EMPLEADORES_ACCESIBLE: EstiloEmpleadorUI[] = [
   { hex: '#1D4ED8', barClass: 'bg-blue-700', dotClass: 'bg-blue-700', badgeClass: 'bg-blue-50 text-blue-800 border-blue-200' },
   { hex: '#0F766E', barClass: 'bg-teal-700', dotClass: 'bg-teal-700', badgeClass: 'bg-teal-50 text-teal-800 border-teal-200' },
   { hex: '#B45309', barClass: 'bg-amber-700', dotClass: 'bg-amber-700', badgeClass: 'bg-amber-50 text-amber-900 border-amber-200' },
-  { hex: '#475569', barClass: 'bg-slate-600', dotClass: 'bg-slate-600', badgeClass: 'bg-slate-100 text-slate-800 border-slate-300' },
+  { hex: '#4F46E5', barClass: 'bg-indigo-600', dotClass: 'bg-indigo-600', badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
   { hex: '#94A3B8', barClass: 'bg-slate-400', dotClass: 'bg-slate-400', badgeClass: 'bg-slate-50 text-slate-700 border-slate-200' }
 ];
+
+export const ESTILO_EMPLEADOR_POR_ID: Record<'corp' | 'pyme' | 'micro' | 'gob' | 'acad', EstiloEmpleadorUI> = {
+  corp: PALETA_EMPLEADORES_ACCESIBLE[0],
+  pyme: PALETA_EMPLEADORES_ACCESIBLE[1],
+  micro: PALETA_EMPLEADORES_ACCESIBLE[2],
+  gob: PALETA_EMPLEADORES_ACCESIBLE[3],
+  acad: PALETA_EMPLEADORES_ACCESIBLE[4]
+};
 
 export interface FilaComparativaRegionalUI {
   region: RegionClave;
@@ -422,21 +430,21 @@ export function generarDiagnosticoEjecutivoV2(params: {
 
   const diffCalidad = Number((tasaEmpleoCalidadPct - mediaCalidadContexto).toFixed(1));
   const notaPrepaCalidad = calidadPrepa !== null
-    ? `, ${tasaEmpleoCalidadPct - calidadPrepa >= 0 ? '+' : ''}${(tasaEmpleoCalidadPct - calidadPrepa).toFixed(1)} pts arriba de Prepa con ${calidadPrepa}%`
+    ? `, ${tasaEmpleoCalidadPct - calidadPrepa >= 0 ? '+' : ''}${(tasaEmpleoCalidadPct - calidadPrepa).toFixed(1)} pts arriba de Prepa con ${calidadPrepa.toFixed(1)}%`
     : '';
   const formalidadMediaReg = benchContextual.pct_formalidad_inegi || 73.0;
   if (diffCalidad >= 1.5 && tasaInformalidadPct < 36.0) {
-    pros.push({ score: 20 + diffCalidad * 2.0, texto: `Buen empleo estable entre asalariados (${tasaEmpleoCalidadPct}% tiene contrato escrito y AFORE${notaPrepaCalidad}).` });
+    pros.push({ score: 20 + diffCalidad * 2.0, texto: `Buen empleo estable entre asalariados (${tasaEmpleoCalidadPct.toFixed(1)}% tiene contrato escrito y AFORE${notaPrepaCalidad}).` });
     if (tasaInformalidadPct >= 22.0) {
-      contras.push({ score: 9 + tasaInformalidadPct * 0.2, texto: `Informalidad presente según INEGI: ${tasaInformalidadPct}% trabaja sin seguridad social ni registro fiscal (${tasaFormalidadPct}% formalidad oficial).` });
+      contras.push({ score: 9 + tasaInformalidadPct * 0.2, texto: `Informalidad presente según INEGI: ${tasaInformalidadPct.toFixed(1)}% trabaja sin seguridad social ni registro fiscal (${tasaFormalidadPct.toFixed(1)}% formalidad oficial).` });
     }
   } else if (tasaFormalidadPct >= formalidadMediaReg - 6.0 && tasaInformalidadPct <= 35.0) {
-    pros.push({ score: 17 + (tasaFormalidadPct - 50) * 0.4, texto: `Buena formalidad oficial INEGI (${tasaFormalidadPct}%, ${tasaFormalidadPct >= formalidadMediaReg ? 'arriba de' : 'cerca de'} la media regional; ${tasaFormalidadContractualPct}% con prestaciones entre asalariados).` });
+    pros.push({ score: 17 + (tasaFormalidadPct - 50) * 0.4, texto: `Buena formalidad oficial INEGI (${tasaFormalidadPct.toFixed(1)}%, ${tasaFormalidadPct >= formalidadMediaReg ? 'arriba de' : 'cerca de'} la media regional; ${tasaFormalidadContractualPct.toFixed(1)}% con prestaciones entre asalariados).` });
     if (diffCalidad < -4.0) {
-      contras.push({ score: 13 + Math.abs(diffCalidad) * 0.4, texto: `Menor empleo asalariado en nómina (${tasaEmpleoCalidadPct}% con contrato y AFORE; pesa más el ejercicio independiente formal).` });
+      contras.push({ score: 13 + Math.abs(diffCalidad) * 0.4, texto: `Menor empleo asalariado en nómina (${tasaEmpleoCalidadPct.toFixed(1)}% con contrato y AFORE; pesa más el ejercicio independiente formal).` });
     }
   } else {
-    contras.push({ score: 19 + tasaInformalidadPct * 0.5, texto: `Alta informalidad laboral (${tasaInformalidadPct}% fuera de registro INEGI; ${tasaFormalidadPct}% de formalidad total y ${tasaFormalidadContractualPct}% en nómina).` });
+    contras.push({ score: 19 + tasaInformalidadPct * 0.5, texto: `Alta informalidad laboral (${tasaInformalidadPct.toFixed(1)}% fuera de registro INEGI; ${tasaFormalidadPct.toFixed(1)}% de formalidad total y ${tasaFormalidadContractualPct.toFixed(1)}% en nómina).` });
   }
 
   const sectores = [
@@ -1120,9 +1128,9 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
     ...(pAcademiaOtros > 0.5 ? [{ id: 'acad' as const, name: 'Otros sectores / tamaño no especificado', value: pAcademiaOtros }] : [])
   ]
     .sort((a, b) => b.value - a.value)
-    .map((item, idx) => ({
+    .map((item) => ({
       ...item,
-      estilo: PALETA_EMPLEADORES_ACCESIBLE[idx] || PALETA_EMPLEADORES_ACCESIBLE[4]
+      estilo: ESTILO_EMPLEADOR_POR_ID[item.id]
     }));
 
   const listaPrestaciones: PrestacionItemUI[] = [
@@ -1320,6 +1328,7 @@ export interface QuerySyncCarreraParsed {
   tit?: number;
   trab?: NivelTrabajoEstudio;
   gasto?: 'estandar' | 'supervivencia';
+  tab?: SeccionFichaId | 'todas';
 }
 
 export function parsearQueryCarrera(
@@ -1335,6 +1344,7 @@ export function parsearQueryCarrera(
   const titParam = searchParams.get('tit');
   const trabParam = searchParams.get('trab');
   const gastoParam = searchParams.get('gasto');
+  const tabParam = searchParams.get('tab');
 
   const region =
     regionParam && (REGIONES_ORDEN as readonly string[]).includes(regionParam)
@@ -1350,6 +1360,14 @@ export function parsearQueryCarrera(
       : undefined;
   const gasto: 'estandar' | 'supervivencia' | undefined =
     gastoParam === 'supervivencia' || gastoParam === 'estandar' ? gastoParam : undefined;
+  const tab: SeccionFichaId | 'todas' | undefined =
+    tabParam === 'resumen-roi' ||
+    tabParam === 'salario-pilares' ||
+    tabParam === 'regiones-empleo' ||
+    tabParam === 'prestaciones-barreras' ||
+    tabParam === 'todas'
+      ? tabParam
+      : undefined;
 
   const sem = semParam && Number(semParam) >= 6 && Number(semParam) <= 14 ? Number(semParam) : semestresDefault;
   const baseUni = uni || 'publica';
@@ -1359,7 +1377,7 @@ export function parsearQueryCarrera(
   const trab: NivelTrabajoEstudio = trabParam === '0.5' ? 0.5 : trabParam === '1' ? 1 : 0;
 
   return {
-    hasParams: Boolean(region || genero || uni || semParam || colParam || titParam || trabParam || gasto),
+    hasParams: Boolean(region || genero || uni || semParam || colParam || titParam || trabParam || gasto || tab),
     region,
     genero,
     vinoDeDescubridor: Boolean(regionParam || generoParam),
@@ -1369,7 +1387,8 @@ export function parsearQueryCarrera(
     col,
     tit,
     trab,
-    gasto
+    gasto,
+    tab
   };
 }
 

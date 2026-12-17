@@ -10,8 +10,7 @@ import {
   CartesianGrid,
   Tooltip as RechartsTooltip,
   ResponsiveContainer,
-  ReferenceLine,
-  Cell
+  ReferenceLine
 } from 'recharts';
 import { obtenerSemaforoScoreDataROI } from '@/lib/excelReportGenerator';
 import type { LaboratorioFilaItem } from '@/lib/dataroiServerData';
@@ -39,6 +38,24 @@ interface CajaRect {
   bottom: number;
 }
 
+interface CalloutResuelto {
+  cve: string;
+  texto: string;
+  pillOffsetX: number;
+  pillOffsetY: number;
+  pillW: number;
+  pillH: number;
+  rDot: number;
+}
+
+interface PerifericaResuelta {
+  cve: string;
+  texto: string;
+  dx: number;
+  dy: number;
+  anchor: 'start' | 'end' | 'middle';
+}
+
 function cajasIntersectan(a: CajaRect, b: CajaRect, margen = 0): boolean {
   return !(
     a.right + margen <= b.left ||
@@ -64,26 +81,55 @@ function distanciaPuntoASegmento(
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+function segmentosIntersectan(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number
+): boolean {
+  const orient = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) =>
+    (qy - py) * (rx - qx) - (qx - px) * (ry - qy);
+  const o1 = orient(ax, ay, bx, by, cx, cy);
+  const o2 = orient(ax, ay, bx, by, dx, dy);
+  const o3 = orient(cx, cy, dx, dy, ax, ay);
+  const o4 = orient(cx, cy, dx, dy, bx, by);
+  return o1 * o2 < 0 && o3 * o4 < 0;
+}
+
 function cajaCercaDeSegmento(
   box: CajaRect,
   x1: number,
   y1: number,
   x2: number,
   y2: number,
-  margen = 6
+  margen = 7
 ): boolean {
   const cx = (box.left + box.right) / 2;
   const cy = (box.top + box.bottom) / 2;
-  const esquinas: [number, number][] = [
+  const puntos: [number, number][] = [
     [cx, cy],
     [box.left, box.top],
     [box.right, box.top],
     [box.left, box.bottom],
     [box.right, box.bottom],
     [cx, box.top],
-    [cx, box.bottom]
+    [cx, box.bottom],
+    [box.left, cy],
+    [box.right, cy]
   ];
-  return esquinas.some(([qx, qy]) => distanciaPuntoASegmento(qx, qy, x1, y1, x2, y2) < margen);
+  if (puntos.some(([qx, qy]) => distanciaPuntoASegmento(qx, qy, x1, y1, x2, y2) < margen)) {
+    return true;
+  }
+  return (
+    segmentosIntersectan(box.left, box.top, box.right, box.top, x1, y1, x2, y2) ||
+    segmentosIntersectan(box.left, box.bottom, box.right, box.bottom, x1, y1, x2, y2) ||
+    segmentosIntersectan(box.left, box.top, box.left, box.bottom, x1, y1, x2, y2) ||
+    segmentosIntersectan(box.right, box.top, box.right, box.bottom, x1, y1, x2, y2)
+  );
 }
 
 function calcularCajaEtiqueta(
@@ -95,7 +141,7 @@ function calcularCajaEtiqueta(
   texto: string,
   fontSize: number
 ): CajaRect {
-  const ancho = Math.max(24, texto.length * fontSize * 0.58 + 6);
+  const ancho = Math.max(26, texto.length * fontSize * 0.59 + 8);
   const alto = fontSize + 5;
   const baselineY = py + dy;
   const xBase = px + dx;
@@ -107,6 +153,86 @@ function calcularCajaEtiqueta(
     right: left + ancho,
     bottom: top + alto
   };
+}
+
+function truncarNombreCallout(texto: string, maxLen = 34): string {
+  const limpio = String(texto || '').trim();
+  if (limpio.length <= maxLen) return limpio;
+  const palabras = limpio.split(/\s+/);
+  let acc = '';
+  for (const pal of palabras) {
+    const sig = acc ? `${acc} ${pal}` : pal;
+    if (sig.length > maxLen - 1) break;
+    acc = sig;
+  }
+  if (!acc) return `${palabras[0].slice(0, maxLen - 1)}…`;
+  acc = acc.replace(/\s+(?:y|e|o|u|de|del|la|las|el|los|en|con|para|por|a)$/i, '');
+  acc = acc.replace(/[,;:\-–]+$/, '').trim();
+  return `${acc}…`;
+}
+
+function unidadCortaEje(unidad: UnidadEjeLab): string {
+  if (unidad === 'MXN') return 'MXN/mes';
+  if (unidad === '%') return '%';
+  if (unidad === 'estrato') return 'escala 1–4';
+  if (unidad === 'hrs') return 'hrs/sem';
+  if (unidad === 'pts') return '0–100 pts';
+  return 'personas';
+}
+
+function renderFormaGrado(
+  cx: number,
+  cy: number,
+  r: number,
+  grado: string,
+  fill: string,
+  fillOpacity: number,
+  stroke: string,
+  strokeWidth: number,
+  dataCve?: string
+) {
+  if (grado === 'B') {
+    const side = r * 1.78;
+    return (
+      <rect
+        data-scatter-dot={dataCve}
+        x={cx - side / 2}
+        y={cy - side / 2}
+        width={side}
+        height={side}
+        rx={Math.min(2.6, side * 0.25)}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        stroke={stroke}
+        strokeWidth={strokeWidth}
+      />
+    );
+  }
+  if (grado === 'C') {
+    const d = r * 1.24;
+    return (
+      <polygon
+        data-scatter-dot={dataCve}
+        points={`${cx},${cy - d} ${cx + d},${cy} ${cx},${cy + d} ${cx - d},${cy}`}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        stroke={stroke}
+        strokeWidth={strokeWidth}
+      />
+    );
+  }
+  return (
+    <circle
+      data-scatter-dot={dataCve}
+      cx={cx}
+      cy={cy}
+      r={r}
+      fill={fill}
+      fillOpacity={fillOpacity}
+      stroke={stroke}
+      strokeWidth={strokeWidth}
+    />
+  );
 }
 
 interface LaboratorioScatterChartProps {
@@ -129,6 +255,12 @@ interface LaboratorioScatterChartProps {
   formatearTick: (val: number, unidad: UnidadEjeLab) => string;
   formatearValor: (val: number | null | undefined, unidad: UnidadEjeLab) => string;
 }
+
+const CHART_MARGIN = { top: 24, right: 20, bottom: 22, left: 6 } as const;
+const Y_AXIS_WIDTH = 54;
+const X_AXIS_HEIGHT = 28;
+const X_AXIS_PAD_LEFT = 10;
+const X_AXIS_PAD_RIGHT = 12;
 
 export default function LaboratorioScatterChart({
   filasPlanoVisibles,
@@ -166,21 +298,34 @@ export default function LaboratorioScatterChart({
     return () => ro.disconnect();
   }, []);
 
-  const etiquetasSinColision = useMemo(() => {
-    const resueltas = new Map<string, EtiquetaPlanoItem>();
-    if (mapaEtiquetasPlano.size === 0 || filasPlanoVisibles.length === 0) return resueltas;
+  const claveFoco = carreraTocadaCve || carreraDestacadaCve;
 
-    const plotLeft = 6 + 52 + 8;
-    const plotRight = Math.max(plotLeft + 120, boxSize.w - 24 - 12);
-    const plotTop = 18;
-    const plotBottom = Math.max(plotTop + 100, boxSize.h - 18 - 30);
+  const plotBounds = useMemo(() => {
+    const plotLeft = CHART_MARGIN.left + Y_AXIS_WIDTH + X_AXIS_PAD_LEFT;
+    const plotRight = Math.max(plotLeft + 110, boxSize.w - CHART_MARGIN.right - X_AXIS_PAD_RIGHT);
+    const plotTop = CHART_MARGIN.top;
+    const plotBottom = Math.max(plotTop + 100, boxSize.h - CHART_MARGIN.bottom - X_AXIS_HEIGHT);
+    return { plotLeft, plotRight, plotTop, plotBottom };
+  }, [boxSize]);
 
+  const { calloutDestacado, etiquetasPerifericas, filasCapaSuperior } = useMemo(() => {
+    const perifericas = new Map<string, PerifericaResuelta>();
+    if (filasPlanoVisibles.length === 0) {
+      return {
+        calloutDestacado: null as CalloutResuelto | null,
+        etiquetasPerifericas: perifericas,
+        filasCapaSuperior: [] as LaboratorioFilaItem[]
+      };
+    }
+
+    const { plotLeft, plotRight, plotTop, plotBottom } = plotBounds;
+    const plotW = plotRight - plotLeft;
+    const plotH = plotBottom - plotTop;
     const spanX = Math.max(0.0001, dominioX[1] - dominioX[0]);
     const spanY = Math.max(0.0001, dominioY[1] - dominioY[0]);
-    const toPxX = (v: number) => plotLeft + ((v - dominioX[0]) / spanX) * (plotRight - plotLeft);
-    const toPxY = (v: number) => plotBottom - ((v - dominioY[0]) / spanY) * (plotBottom - plotTop);
+    const toPxX = (v: number) => plotLeft + ((v - dominioX[0]) / spanX) * plotW;
+    const toPxY = (v: number) => plotBottom - ((v - dominioY[0]) / spanY) * plotH;
 
-    const claveFoco = carreraTocadaCve || carreraDestacadaCve;
     const peas = filasPlanoVisibles.map(f => Number(f.pea_activa || 90));
     const minPea = Math.min(...peas);
     const maxPea = Math.max(...peas);
@@ -189,18 +334,22 @@ export default function LaboratorioScatterChart({
       const vx = Number(f[ejeXId as keyof LaboratorioFilaItem] || 0);
       const vy = Number(f[ejeYId as keyof LaboratorioFilaItem] || 0);
       const pea = Number(f.pea_activa || 90);
-      const normZ = maxPea > minPea ? 55 + ((pea - minPea) / (maxPea - minPea)) * (310 - 55) : 140;
-      const rDot = Math.max(4.5, Math.min(10.5, Math.sqrt(normZ / Math.PI)));
+      const normZ = maxPea > minPea ? 55 + ((pea - minPea) / (maxPea - minPea)) * (300 - 55) : 140;
+      const rDot = Math.max(4.5, Math.min(10, Math.sqrt(normZ / Math.PI)));
       const radioFinal = f.cve_carrera === claveFoco ? Math.max(8, rDot + 2) : rDot;
+      const px = toPxX(vx);
+      const py = toPxY(vy);
       return {
         cve: f.cve_carrera,
-        px: toPxX(vx),
-        py: toPxY(vy),
+        fila: f,
+        px,
+        py,
+        rDot: radioFinal,
         box: {
-          left: toPxX(vx) - radioFinal - 2,
-          top: toPxY(vy) - radioFinal - 2,
-          right: toPxX(vx) + radioFinal + 2,
-          bottom: toPxY(vy) + radioFinal + 2
+          left: px - radioFinal - 2,
+          top: py - radioFinal - 2,
+          right: px + radioFinal + 2,
+          bottom: py + radioFinal + 2
         }
       };
     });
@@ -216,235 +365,568 @@ export default function LaboratorioScatterChart({
           }
         : null;
 
-    const cajasTextoColocadas: CajaRect[] = [];
-    const ordenClaves = Array.from(mapaEtiquetasPlano.keys()).sort((a, b) =>
-      a === claveFoco ? -1 : b === claveFoco ? 1 : 0
-    );
+    const pxMediaX = Number.isFinite(mediaXActual) ? toPxX(mediaXActual) : null;
+    const pyMediaY = Number.isFinite(mediaYActual) ? toPxY(mediaYActual) : null;
 
+    const cajasOcupadas: CajaRect[] = [];
+    let callout: CalloutResuelto | null = null;
+
+    // 1) Búsqueda radial en 16 ángulos × 4 radios + clamping estricto para el callout pill destacado
+    const ptFoco = claveFoco ? puntoMap.get(claveFoco) : undefined;
+    if (ptFoco) {
+      const texto = truncarNombreCallout(ptFoco.fila.nombre_carrera, boxSize.w < 460 ? 26 : 34);
+      const pillH = 24;
+      const pillW = Math.min(plotW - 14, Math.max(76, Math.round(texto.length * 6.35) + 18));
+      const radios = [34, 52, 74, 98];
+
+      let mejorPuntaje = Number.POSITIVE_INFINITY;
+      let mejorCx = ptFoco.px;
+      let mejorCy = ptFoco.py - 36;
+      let mejorCaja: CajaRect = {
+        left: mejorCx - pillW / 2,
+        top: mejorCy - pillH / 2,
+        right: mejorCx + pillW / 2,
+        bottom: mejorCy + pillH / 2
+      };
+
+      for (const radio of radios) {
+        for (let i = 0; i < 16; i++) {
+          const ang = (i * Math.PI * 2) / 16 - Math.PI / 2;
+          const rawCx = ptFoco.px + Math.cos(ang) * (radio + pillW * 0.24);
+          const rawCy = ptFoco.py + Math.sin(ang) * (radio + pillH * 0.35);
+
+          const clampedCx = Math.max(plotLeft + 4 + pillW / 2, Math.min(plotRight - 4 - pillW / 2, rawCx));
+          const clampedCy = Math.max(plotTop + 14 + pillH / 2, Math.min(plotBottom - 6 - pillH / 2, rawCy));
+
+          const caja: CajaRect = {
+            left: clampedCx - pillW / 2,
+            top: clampedCy - pillH / 2,
+            right: clampedCx + pillW / 2,
+            bottom: clampedCy + pillH / 2
+          };
+
+          let costo = 0;
+
+          // Penalización fuerte si cubre el propio punto foco
+          if (cajasIntersectan(caja, ptFoco.box, 7)) {
+            costo += 400;
+          }
+
+          // Penalización alta por cada círculo que toca o cubre
+          for (const otro of puntosPx) {
+            if (otro.cve === ptFoco.cve) continue;
+            if (cajasIntersectan(caja, otro.box, 5)) {
+              costo += 110;
+            }
+          }
+
+          // Penalización alta por cruzar o rozar la recta OLS
+          if (olsSeg && cajaCercaDeSegmento(caja, olsSeg.x1, olsSeg.y1, olsSeg.x2, olsSeg.y2, 9)) {
+            costo += 140;
+          }
+
+          // Penalización ligera si la línea guía cruza la recta OLS
+          if (olsSeg && segmentosIntersectan(ptFoco.px, ptFoco.py, clampedCx, clampedCy, olsSeg.x1, olsSeg.y1, olsSeg.x2, olsSeg.y2)) {
+            costo += 22;
+          }
+
+          // Penalización suave si cruza líneas de media
+          if (pxMediaX !== null && caja.left - 3 <= pxMediaX && caja.right + 3 >= pxMediaX) {
+            costo += 8;
+          }
+          if (pyMediaY !== null && caja.top - 3 <= pyMediaY && caja.bottom + 3 >= pyMediaY) {
+            costo += 8;
+          }
+
+          // Preferir posiciones cercanas cuando dos candidatas tienen 0 colisiones
+          const dist = Math.hypot(clampedCx - ptFoco.px, clampedCy - ptFoco.py);
+          costo += dist * 0.08;
+
+          if (costo < mejorPuntaje) {
+            mejorPuntaje = costo;
+            mejorCx = clampedCx;
+            mejorCy = clampedCy;
+            mejorCaja = caja;
+          }
+        }
+      }
+
+      cajasOcupadas.push(mejorCaja);
+      callout = {
+        cve: ptFoco.cve,
+        texto,
+        pillOffsetX: Number((mejorCx - ptFoco.px).toFixed(1)),
+        pillOffsetY: Number((mejorCy - ptFoco.py).toFixed(1)),
+        pillW,
+        pillH,
+        rDot: ptFoco.rDot
+      };
+    }
+
+    // 2) Etiquetas periféricas estáticas solo cuando quepan con 0 colisiones (sin mutilar palabras)
     const candidatosOffset: Array<{ dx: number; dy: number; anchor: 'start' | 'end' | 'middle' }> = [
-      { dx: 0, dy: -15, anchor: 'middle' },
-      { dx: 0, dy: 20, anchor: 'middle' },
-      { dx: 13, dy: 3, anchor: 'start' },
-      { dx: -13, dy: 3, anchor: 'end' },
-      { dx: 12, dy: -12, anchor: 'start' },
-      { dx: -12, dy: -12, anchor: 'end' },
-      { dx: 12, dy: 18, anchor: 'start' },
-      { dx: -12, dy: 18, anchor: 'end' },
-      { dx: 0, dy: -26, anchor: 'middle' },
-      { dx: 0, dy: 30, anchor: 'middle' }
+      { dx: 0, dy: -13, anchor: 'middle' },
+      { dx: 0, dy: 19, anchor: 'middle' },
+      { dx: 12, dy: 3, anchor: 'start' },
+      { dx: -12, dy: 3, anchor: 'end' },
+      { dx: 11, dy: -11, anchor: 'start' },
+      { dx: -11, dy: -11, anchor: 'end' },
+      { dx: 11, dy: 16, anchor: 'start' },
+      { dx: -11, dy: 16, anchor: 'end' }
     ];
 
-    ordenClaves.forEach(cve => {
-      const base = mapaEtiquetasPlano.get(cve);
+    mapaEtiquetasPlano.forEach((base, cve) => {
+      if (cve === claveFoco) return;
       const pt = puntoMap.get(cve);
-      if (!base || !pt) return;
-      const esDestacada = cve === claveFoco;
-      const fontSize = esDestacada ? 10.5 : 9.5;
-
-      const opciones = [
-        { dx: base.dx, dy: base.dy, anchor: base.anchor },
-        ...candidatosOffset
-      ];
+      if (!pt) return;
+      const fontSize = 9.5;
+      const opciones = [{ dx: base.dx, dy: base.dy, anchor: base.anchor }, ...candidatosOffset];
 
       for (const op of opciones) {
         const caja = calcularCajaEtiqueta(pt.px, pt.py, op.dx, op.dy, op.anchor, base.texto, fontSize);
         const dentroDelPlano =
-          caja.left >= plotLeft + 2 &&
-          caja.right <= plotRight - 2 &&
-          caja.top >= plotTop + 2 &&
-          caja.bottom <= plotBottom - 2;
+          caja.left >= plotLeft + 3 &&
+          caja.right <= plotRight - 3 &&
+          caja.top >= plotTop + 14 &&
+          caja.bottom <= plotBottom - 4;
         if (!dentroDelPlano) continue;
 
-        const chocaTexto = cajasTextoColocadas.some(c => cajasIntersectan(caja, c, 6));
-        if (chocaTexto) continue;
+        if (cajasOcupadas.some(c => cajasIntersectan(caja, c, 9))) continue;
+        if (puntosPx.some(otro => otro.cve !== cve && cajasIntersectan(caja, otro.box, 5))) continue;
+        if (olsSeg && cajaCercaDeSegmento(caja, olsSeg.x1, olsSeg.y1, olsSeg.x2, olsSeg.y2, 8)) continue;
 
-        const chocaCirculoAjeno = puntosPx.some(
-          otro => otro.cve !== cve && cajasIntersectan(caja, otro.box, 4)
-        );
-        if (chocaCirculoAjeno) continue;
-
-        const chocaOls = !esDestacada && olsSeg
-          ? cajaCercaDeSegmento(caja, olsSeg.x1, olsSeg.y1, olsSeg.x2, olsSeg.y2, 6)
-          : false;
-        if (chocaOls) continue;
-
-        cajasTextoColocadas.push(caja);
-        resueltas.set(cve, { ...base, ...op, destacada: esDestacada });
-        return;
-      }
-
-      if (esDestacada) {
-        const cajaFallback = calcularCajaEtiqueta(pt.px, pt.py, base.dx, base.dy, base.anchor, base.texto, fontSize);
-        cajasTextoColocadas.push(cajaFallback);
-        resueltas.set(cve, { ...base, destacada: true });
+        cajasOcupadas.push(caja);
+        perifericas.set(cve, { cve, texto: base.texto, ...op });
+        break;
       }
     });
 
-    return resueltas;
+    // Construimos el arreglo de la capa SVG superior: primero periféricas y AL FINAL la carrera resaltada
+    const capaSuperior: LaboratorioFilaItem[] = [];
+    perifericas.forEach((_, cve) => {
+      const pt = puntoMap.get(cve);
+      if (pt) capaSuperior.push(pt.fila);
+    });
+    if (ptFoco) {
+      capaSuperior.push(ptFoco.fila);
+    }
+
+    return {
+      calloutDestacado: callout,
+      etiquetasPerifericas: perifericas,
+      filasCapaSuperior: capaSuperior
+    };
   }, [
-    mapaEtiquetasPlano,
     filasPlanoVisibles,
-    boxSize,
+    plotBounds,
+    boxSize.w,
     dominioX,
     dominioY,
     ejeXId,
     ejeYId,
     puntosLineaOLS,
-    carreraTocadaCve,
-    carreraDestacadaCve
+    mediaXActual,
+    mediaYActual,
+    mapaEtiquetasPlano,
+    claveFoco
   ]);
 
+  const mediaXLabel = `Media X: ${formatearTick(mediaXActual, metaEjeX.unidad)}`;
+  const mediaYLabel = `Media Y: ${formatearTick(mediaYActual, metaEjeY.unidad)}`;
+
   return (
-    <div ref={containerRef} className="w-full h-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <ScatterChart margin={{ top: 18, right: 24, bottom: 18, left: 6 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-          <XAxis
-            type="number"
-            dataKey={ejeXId}
-            name={metaEjeX.corto}
-            domain={dominioX}
-            ticks={ticksX}
-            padding={{ left: 8, right: 12 }}
-            tickFormatter={v => formatearTick(Number(v), metaEjeX.unidad)}
-            tick={{ fill: '#475569', fontSize: 11, fontWeight: 700 }}
-            tickLine={false}
-            axisLine={{ stroke: '#CBD5E1' }}
-          />
-          <YAxis
-            type="number"
-            dataKey={ejeYId}
-            name={metaEjeY.corto}
-            domain={dominioY}
-            ticks={ticksY}
-            width={52}
-            tickFormatter={v => formatearTick(Number(v), metaEjeY.unidad)}
-            tick={{ fill: '#475569', fontSize: 11, fontWeight: 700 }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <ZAxis type="number" dataKey="pea_activa" range={[55, 310]} name="Personas en el mercado laboral" />
+    <div className="w-full h-full flex flex-col">
+      {/* Título explícito del Eje Y arriba-izquierda (siempre legible, sin rotación) */}
+      <div className="flex items-center justify-between gap-2 px-1 pb-0.5 text-[11px] font-extrabold text-slate-700">
+        <span className="inline-flex items-center gap-1 text-emerald-800">
+          <span aria-hidden="true">↑</span>
+          <span>
+            {metaEjeY.corto} ({unidadCortaEje(metaEjeY.unidad)})
+          </span>
+        </span>
+        <span className="text-[10.5px] font-bold text-slate-500 hidden sm:inline">
+          Haz clic en cualquier punto para fijar su ficha
+        </span>
+      </div>
 
-          {Number.isFinite(mediaXActual) && (
-            <ReferenceLine x={mediaXActual} stroke="#64748B" strokeDasharray="4 4" strokeWidth={1.3} />
-          )}
-          {Number.isFinite(mediaYActual) && (
-            <ReferenceLine y={mediaYActual} stroke="#64748B" strokeDasharray="4 4" strokeWidth={1.3} />
-          )}
-
-          <RechartsTooltip
-            cursor={{ strokeDasharray: '3 3', stroke: '#64748B' }}
-            content={({ active, payload }) => {
-              if (active && payload && payload.length > 0) {
-                const d = payload[0].payload as LaboratorioFilaItem | undefined;
-                if (!d || !d.cve_carrera) return null;
-                const sem = obtenerSemaforoScoreDataROI(d.score_dataroi);
-                const valX = d[ejeXId as keyof LaboratorioFilaItem] as number | undefined;
-                const valY = d[ejeYId as keyof LaboratorioFilaItem] as number | undefined;
-                return (
-                  <div className="bg-slate-900/95 backdrop-blur-md text-white p-3.5 rounded-2xl border border-slate-700 shadow-2xl text-xs min-w-[235px]">
-                    <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-700">
-                      <span className="font-mono text-[10px] text-slate-400">Clave: {d.cve_carrera}</span>
-                      <span className="font-black text-emerald-400 tabular-nums">
-                        Calif.: {d.score_dataroi}/100 (Grado {sem.grado})
-                      </span>
-                    </div>
-                    <p className="font-black text-sm text-white mb-2 leading-snug">{d.nombre_carrera}</p>
-                    <div className="space-y-1 tabular-nums">
-                      <div className="flex justify-between gap-3">
-                        <span className="text-slate-300">{metaEjeX.corto}:</span>
-                        <strong className="font-black text-blue-300">{formatearValor(valX, metaEjeX.unidad)}</strong>
-                      </div>
-                      <div className="flex justify-between gap-3">
-                        <span className="text-slate-300">{metaEjeY.corto}:</span>
-                        <strong className="font-black text-emerald-300">{formatearValor(valY, metaEjeY.unidad)}</strong>
-                      </div>
-                      <div className="flex justify-between gap-3 pt-1 border-t border-slate-800 text-[11px]">
-                        <span className="text-slate-400">Muestra / Mercado laboral:</span>
-                        <strong className="text-slate-200">
-                          {d.n_encuestados.toLocaleString('es-MX')} enc. · {(d.pea_activa / 1000).toFixed(0)}k
-                        </strong>
-                      </div>
-                    </div>
-                  </div>
-                );
-              }
-              return null;
-            }}
-          />
-
-          {puntosLineaOLS.length === 2 && (
-            <Scatter
-              name="Tendencia lineal OLS"
-              data={puntosLineaOLS}
-              line={{ stroke: '#0F172A', strokeWidth: 2, strokeDasharray: '6 4' }}
-              shape={() => <g />}
-              legendType="none"
-              isAnimationActive={false}
+      {/* Plano SVG Recharts */}
+      <div ref={containerRef} className="w-full flex-1 min-h-0">
+        <ResponsiveContainer width="100%" height="100%">
+          <ScatterChart margin={CHART_MARGIN}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+            <XAxis
+              type="number"
+              dataKey={ejeXId}
+              name={metaEjeX.corto}
+              domain={dominioX}
+              ticks={ticksX}
+              height={X_AXIS_HEIGHT}
+              padding={{ left: X_AXIS_PAD_LEFT, right: X_AXIS_PAD_RIGHT }}
+              tickFormatter={v => formatearTick(Number(v), metaEjeX.unidad)}
+              tick={{ fill: '#475569', fontSize: 11, fontWeight: 700 }}
+              tickLine={false}
+              axisLine={{ stroke: '#CBD5E1' }}
             />
-          )}
+            <YAxis
+              type="number"
+              dataKey={ejeYId}
+              name={metaEjeY.corto}
+              domain={dominioY}
+              ticks={ticksY}
+              width={Y_AXIS_WIDTH}
+              tickFormatter={v => formatearTick(Number(v), metaEjeY.unidad)}
+              tick={{ fill: '#475569', fontSize: 11, fontWeight: 700 }}
+              tickLine={false}
+              axisLine={false}
+            />
+            <ZAxis type="number" dataKey="pea_activa" range={[55, 300]} name="Personas en el mercado laboral" />
 
-          <Scatter
-            name="Licenciaturas"
-            data={filasPlanoVisibles}
-            shape={(rawProps: unknown) => {
-              const { cx, cy, payload, size } = (rawProps || {}) as {
-                cx?: number;
-                cy?: number;
-                payload?: LaboratorioFilaItem;
-                size?: number;
-              };
-              if (!Number.isFinite(cx) || !Number.isFinite(cy) || !payload || cx === undefined || cy === undefined) {
-                return <g />;
-              }
-              const sem = obtenerSemaforoScoreDataROI(payload.score_dataroi);
-              const etiq = etiquetasSinColision.get(payload.cve_carrera);
-              const claveFoco = carreraTocadaCve || carreraDestacadaCve;
-              const esDestacada = payload.cve_carrera === claveFoco;
-              const radioBase = Math.max(4.5, Math.min(10.5, Math.sqrt(Number(size || 90) / Math.PI)));
-              const rDot = esDestacada ? Math.max(8, radioBase + 2) : radioBase;
-              const atenuarOtros = Boolean(claveFoco) && !esDestacada;
+            {Number.isFinite(mediaXActual) && (
+              <ReferenceLine
+                x={mediaXActual}
+                stroke="#64748B"
+                strokeDasharray="4 4"
+                strokeWidth={1.3}
+                label={(props: unknown) => {
+                  const vb = (props as { viewBox?: { x?: number; y?: number } })?.viewBox;
+                  const rx = Number(vb?.x ?? 0);
+                  const ry = Number(vb?.y ?? CHART_MARGIN.top);
+                  if (!Number.isFinite(rx) || rx <= 0) return <g />;
+                  const clampedX = Math.max(plotBounds.plotLeft + 46, Math.min(plotBounds.plotRight - 46, rx));
+                  return (
+                    <g pointerEvents="none">
+                      <text
+                        x={clampedX}
+                        y={Math.max(12, ry - 6)}
+                        textAnchor="middle"
+                        fontSize={9.5}
+                        fontWeight={800}
+                        fill="#475569"
+                        stroke="#FFFFFF"
+                        strokeWidth={3}
+                        paintOrder="stroke"
+                      >
+                        {mediaXLabel}
+                      </text>
+                    </g>
+                  );
+                }}
+              />
+            )}
+            {Number.isFinite(mediaYActual) && (
+              <ReferenceLine
+                y={mediaYActual}
+                stroke="#64748B"
+                strokeDasharray="4 4"
+                strokeWidth={1.3}
+                label={(props: unknown) => {
+                  const vb = (props as { viewBox?: { x?: number; y?: number; width?: number } })?.viewBox;
+                  const rx = Number(vb?.x ?? plotBounds.plotLeft);
+                  const rw = Number(vb?.width ?? 0);
+                  const ry = Number(vb?.y ?? 0);
+                  if (!Number.isFinite(ry) || ry <= 0 || rw <= 0) return <g />;
+                  const clampedY = Math.max(plotBounds.plotTop + 14, Math.min(plotBounds.plotBottom - 8, ry - 5));
+                  return (
+                    <g pointerEvents="none">
+                      <text
+                        x={rx + rw - 4}
+                        y={clampedY}
+                        textAnchor="end"
+                        fontSize={9.5}
+                        fontWeight={800}
+                        fill="#475569"
+                        stroke="#FFFFFF"
+                        strokeWidth={3}
+                        paintOrder="stroke"
+                      >
+                        {mediaYLabel}
+                      </text>
+                    </g>
+                  );
+                }}
+              />
+            )}
 
-              return (
-                <g className="cursor-pointer" onClick={() => onToggleCarreraTocada(payload.cve_carrera)}>
-                  {esDestacada && (
-                    <circle cx={cx} cy={cy} r={rDot + 5} fill="none" stroke="#2563EB" strokeWidth={2.5} opacity={0.85} />
-                  )}
-                  <circle
-                    data-scatter-dot={payload.cve_carrera}
-                    cx={cx}
-                    cy={cy}
-                    r={rDot}
-                    fill={sem.colorHex}
-                    fillOpacity={atenuarOtros ? 0.32 : 0.85}
-                    stroke={esDestacada ? '#1E3A8A' : '#FFFFFF'}
-                    strokeWidth={esDestacada ? 2.2 : 1.5}
-                  />
-                  {etiq && (
+            <RechartsTooltip
+              cursor={{ strokeDasharray: '3 3', stroke: '#64748B' }}
+              content={({ active, payload }) => {
+                if (active && payload && payload.length > 0) {
+                  const d = payload[0].payload as LaboratorioFilaItem | undefined;
+                  if (!d || !d.cve_carrera) return null;
+                  const sem = obtenerSemaforoScoreDataROI(d.score_dataroi);
+                  const valX = d[ejeXId as keyof LaboratorioFilaItem] as number | undefined;
+                  const valY = d[ejeYId as keyof LaboratorioFilaItem] as number | undefined;
+                  return (
+                    <div className="bg-slate-900/95 backdrop-blur-md text-white p-3.5 rounded-2xl border border-slate-700 shadow-2xl text-xs min-w-[235px]">
+                      <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-700">
+                        <span className="font-mono text-[10px] text-slate-400">Clave: {d.cve_carrera}</span>
+                        <span className="font-black text-emerald-400 tabular-nums">
+                          Calif.: {d.score_dataroi}/100 (Grado {sem.grado})
+                        </span>
+                      </div>
+                      <p className="font-black text-sm text-white mb-2 leading-snug">{d.nombre_carrera}</p>
+                      <div className="space-y-1 tabular-nums">
+                        <div className="flex justify-between gap-3">
+                          <span className="text-slate-300">{metaEjeX.corto}:</span>
+                          <strong className="font-black text-blue-300">{formatearValor(valX, metaEjeX.unidad)}</strong>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-slate-300">{metaEjeY.corto}:</span>
+                          <strong className="font-black text-emerald-300">{formatearValor(valY, metaEjeY.unidad)}</strong>
+                        </div>
+                        <div className="flex justify-between gap-3 pt-1 border-t border-slate-800 text-[11px]">
+                          <span className="text-slate-400">Muestra / Mercado laboral:</span>
+                          <strong className="text-slate-200">
+                            {d.n_encuestados.toLocaleString('es-MX')} enc. · {(d.pea_activa / 1000).toFixed(0)}k
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+                return null;
+              }}
+            />
+
+            {/* Capa 1: Recta de tendencia OLS */}
+            {puntosLineaOLS.length === 2 && (
+              <Scatter
+                name="Tendencia lineal OLS"
+                data={puntosLineaOLS}
+                line={{ stroke: '#0F172A', strokeWidth: 2, strokeDasharray: '6 4' }}
+                shape={() => <g />}
+                legendType="none"
+                tooltipType="none"
+                isAnimationActive={false}
+              />
+            )}
+
+            {/* Capa 2: Puntos de las licenciaturas (sin etiquetas de texto dentro) */}
+            <Scatter
+              name="Licenciaturas"
+              data={filasPlanoVisibles}
+              isAnimationActive={false}
+              shape={(rawProps: unknown) => {
+                const { cx, cy, payload, size } = (rawProps || {}) as {
+                  cx?: number;
+                  cy?: number;
+                  payload?: LaboratorioFilaItem;
+                  size?: number;
+                };
+                if (!Number.isFinite(cx) || !Number.isFinite(cy) || !payload || cx === undefined || cy === undefined) {
+                  return <g />;
+                }
+                const sem = obtenerSemaforoScoreDataROI(payload.score_dataroi);
+                const esDestacada = payload.cve_carrera === claveFoco;
+                const radioBase = Math.max(4.5, Math.min(10, Math.sqrt(Number(size || 90) / Math.PI)));
+                const atenuarOtros = Boolean(claveFoco) && !esDestacada;
+
+                if (esDestacada) {
+                  // La carrera destacada se pinta en la capa SVG superior dedicada
+                  return (
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={Math.max(9, radioBase + 3)}
+                      fill="transparent"
+                      className="cursor-pointer"
+                      onClick={() => onToggleCarreraTocada(payload.cve_carrera)}
+                    />
+                  );
+                }
+
+                return (
+                  <g className="cursor-pointer" onClick={() => onToggleCarreraTocada(payload.cve_carrera)}>
+                    {renderFormaGrado(
+                      cx,
+                      cy,
+                      radioBase,
+                      sem.grado,
+                      sem.colorHex,
+                      atenuarOtros ? 0.28 : 0.86,
+                      '#FFFFFF',
+                      1.4,
+                      payload.cve_carrera
+                    )}
+                  </g>
+                );
+              }}
+            />
+
+            {/* Capa 3 (SVG SUPERIOR DEDICADA): etiquetas periféricas + punto destacado con línea guía y pill blanco */}
+            {filasCapaSuperior.length > 0 && (
+              <Scatter
+                name="Etiquetas y foco"
+                data={filasCapaSuperior}
+                legendType="none"
+                tooltipType="none"
+                isAnimationActive={false}
+                shape={(rawProps: unknown) => {
+                  const { cx, cy, payload } = (rawProps || {}) as {
+                    cx?: number;
+                    cy?: number;
+                    payload?: LaboratorioFilaItem;
+                  };
+                  if (!Number.isFinite(cx) || !Number.isFinite(cy) || !payload || cx === undefined || cy === undefined) {
+                    return <g />;
+                  }
+
+                  const esDestacada = payload.cve_carrera === claveFoco && calloutDestacado?.cve === payload.cve_carrera;
+                  if (esDestacada && calloutDestacado) {
+                    const sem = obtenerSemaforoScoreDataROI(payload.score_dataroi);
+                    const rDot = calloutDestacado.rDot;
+                    const { pillW, pillH, texto } = calloutDestacado;
+
+                    // Clamping estricto sobre la coordenada real de Recharts (cx, cy)
+                    const pillCx = Math.max(
+                      plotBounds.plotLeft + 4 + pillW / 2,
+                      Math.min(plotBounds.plotRight - 4 - pillW / 2, cx + calloutDestacado.pillOffsetX)
+                    );
+                    const pillCy = Math.max(
+                      plotBounds.plotTop + 14 + pillH / 2,
+                      Math.min(plotBounds.plotBottom - 6 - pillH / 2, cy + calloutDestacado.pillOffsetY)
+                    );
+                    const pillX = pillCx - pillW / 2;
+                    const pillY = pillCy - pillH / 2;
+
+                    // Punto de anclaje de la línea guía en el borde del pill más cercano al punto
+                    const anchorX = Math.max(pillX + 6, Math.min(pillX + pillW - 6, cx));
+                    const anchorY = Math.max(pillY + 4, Math.min(pillY + pillH - 4, cy));
+                    const vdx = anchorX - cx;
+                    const vdy = anchorY - cy;
+                    const vLen = Math.hypot(vdx, vdy) || 1;
+                    const startX = cx + (vdx / vLen) * (rDot + 5);
+                    const startY = cy + (vdy / vLen) * (rDot + 5);
+
+                    return (
+                      <g data-scatter-top-layer="highlight">
+                        {/* Línea guía con halo blanco para máxima nitidez */}
+                        {vLen > rDot + 7 && (
+                          <>
+                            <line
+                              x1={startX}
+                              y1={startY}
+                              x2={anchorX}
+                              y2={anchorY}
+                              stroke="#FFFFFF"
+                              strokeWidth={4}
+                              strokeLinecap="round"
+                              pointerEvents="none"
+                            />
+                            <line
+                              x1={startX}
+                              y1={startY}
+                              x2={anchorX}
+                              y2={anchorY}
+                              stroke="#2563EB"
+                              strokeWidth={1.7}
+                              strokeLinecap="round"
+                              pointerEvents="none"
+                            />
+                          </>
+                        )}
+
+                        {/* Halo + punto destacado al frente de toda la nube */}
+                        <g
+                          className="cursor-pointer"
+                          onClick={() => onToggleCarreraTocada(payload.cve_carrera)}
+                        >
+                          <circle
+                            cx={cx}
+                            cy={cy}
+                            r={rDot + 5}
+                            fill="#FFFFFF"
+                            fillOpacity={0.65}
+                            stroke="#2563EB"
+                            strokeWidth={2.4}
+                          />
+                          {renderFormaGrado(
+                            cx,
+                            cy,
+                            rDot,
+                            sem.grado,
+                            sem.colorHex,
+                            1,
+                            '#1E3A8A',
+                            2.2,
+                            payload.cve_carrera
+                          )}
+                        </g>
+
+                        {/* Callout pill blanco con borde azul y nombre legible */}
+                        <g data-scatter-callout={payload.cve_carrera} pointerEvents="none">
+                          <rect
+                            x={pillX + 1}
+                            y={pillY + 2}
+                            width={pillW}
+                            height={pillH}
+                            rx={8}
+                            fill="#0F172A"
+                            fillOpacity={0.12}
+                          />
+                          <rect
+                            x={pillX}
+                            y={pillY}
+                            width={pillW}
+                            height={pillH}
+                            rx={8}
+                            fill="#FFFFFF"
+                            stroke="#2563EB"
+                            strokeWidth={1.7}
+                          />
+                          <text
+                            data-scatter-label={payload.cve_carrera}
+                            x={pillCx}
+                            y={pillCy + 3.8}
+                            textAnchor="middle"
+                            fill="#1E3A8A"
+                            fontSize={10.8}
+                            fontWeight={800}
+                          >
+                            {texto}
+                          </text>
+                        </g>
+                      </g>
+                    );
+                  }
+
+                  const per = etiquetasPerifericas.get(payload.cve_carrera);
+                  if (!per) return <g />;
+
+                  return (
                     <text
                       data-scatter-label={payload.cve_carrera}
-                      x={cx + etiq.dx}
-                      y={cy + etiq.dy}
-                      textAnchor={etiq.anchor}
-                      fill={esDestacada ? '#1D4ED8' : '#0F172A'}
-                      fontSize={esDestacada ? 10.5 : 9.5}
+                      x={cx + per.dx}
+                      y={cy + per.dy}
+                      textAnchor={per.anchor}
+                      fill="#0F172A"
+                      fontSize={9.5}
                       fontWeight={800}
-                      style={{ paintOrder: 'stroke', stroke: '#FFFFFF', strokeWidth: 3.2, strokeLinecap: 'round', strokeLinejoin: 'round' }}
+                      pointerEvents="none"
+                      style={{
+                        paintOrder: 'stroke',
+                        stroke: '#FFFFFF',
+                        strokeWidth: 3.4,
+                        strokeLinecap: 'round',
+                        strokeLinejoin: 'round'
+                      }}
                     >
-                      {etiq.texto}
+                      {per.texto}
                     </text>
-                  )}
-                </g>
-              );
-            }}
-          >
-            {filasPlanoVisibles.map((entry, index) => {
-              const sem = obtenerSemaforoScoreDataROI(entry.score_dataroi);
-              return <Cell key={`cell-${index}`} fill={sem.colorHex} />;
-            })}
-          </Scatter>
-        </ScatterChart>
-      </ResponsiveContainer>
+                  );
+                }}
+              />
+            )}
+          </ScatterChart>
+        </ResponsiveContainer>
+      </div>
+
+      {/* Título explícito del Eje X centrado debajo de los ticks */}
+      <div className="flex items-center justify-center pt-0.5 text-[11px] font-extrabold text-blue-800">
+        <span>
+          {metaEjeX.corto} ({unidadCortaEje(metaEjeX.unidad)}) <span aria-hidden="true">→</span>
+        </span>
+      </div>
     </div>
   );
 }

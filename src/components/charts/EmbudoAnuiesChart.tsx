@@ -24,10 +24,71 @@ function describirAdmisionLlana(tasa: number): string {
   if (tasa >= 90) return 'Entran casi todos los aspirantes';
   if (tasa >= 60) {
     const cada10 = Math.max(1, Math.min(9, Math.round(tasa / 10)));
-    return `~${cada10} de cada 10 aspirantes entra`;
+    return `~${cada10} de cada 10 entra`;
   }
   const cadaN = Math.max(2, Math.round(100 / Math.max(5, tasa)));
-  return `~1 de cada ${cadaN} aspirantes entra`;
+  return `~1 de cada ${cadaN} entra`;
+}
+
+function TiraPuntosAdmisionSvg({ pct }: { pct: number }) {
+  const llenos = Math.max(0, Math.min(10, Math.round(pct / 10)));
+  return (
+    <svg
+      viewBox="0 0 180 22"
+      role="img"
+      aria-label={`${llenos} de 10 aspirantes admitidos (${pct.toFixed(1)}%)`}
+      className="w-full max-w-[180px] h-auto block"
+    >
+      {Array.from({ length: 10 }, (_, idx) => {
+        const activo = idx < llenos;
+        const cx = 9 + idx * 18;
+        return (
+          <circle
+            key={idx}
+            cx={cx}
+            cy={11}
+            r={6.5}
+            fill={activo ? '#2563EB' : '#E2E8F0'}
+            stroke={activo ? '#1D4ED8' : '#CBD5E1'}
+            strokeWidth={1.2}
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+function ArcoRadialTitulacionSvg({ pct }: { pct: number }) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const r = 22;
+  const circ = 2 * Math.PI * r;
+  const offset = circ - (clamped / 100) * circ;
+  return (
+    <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
+      <svg
+        viewBox="0 0 56 56"
+        role="img"
+        aria-label={`Tasa anual de titulación: ${clamped.toFixed(1)}%`}
+        className="w-14 h-14 -rotate-90 block"
+      >
+        <circle cx="28" cy="28" r={r} fill="#ECFDF5" stroke="#D1FAE5" strokeWidth="5.5" />
+        <circle
+          cx="28"
+          cy="28"
+          r={r}
+          fill="none"
+          stroke="#059669"
+          strokeWidth="5.5"
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <span className="absolute text-[11px] font-black text-emerald-900 tabular-nums">
+        {Math.round(clamped)}%
+      </span>
+    </div>
+  );
 }
 
 export default function EmbudoAnuiesChart({ regionCorto, embudo }: PropsEmbudoAnuiesChart) {
@@ -56,79 +117,78 @@ export default function EmbudoAnuiesChart({ regionCorto, embudo }: PropsEmbudoAn
           </p>
         </div>
 
-        {/* Tarjeta 1: Admisión */}
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 space-y-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-xs font-black text-slate-900">
-              1. ¿Qué tan difícil es entrar? (Admisión)
-            </span>
-            {tieneAdmision && (
-              <span className="text-[11px] font-bold text-blue-700">
-                {describirAdmisionLlana(pctAdmision)}
+        {/* 2 indicadores visuales lado a lado (puntos proporcionales + arco radial) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">
+          {/* Admisión: tira de 10 puntos */}
+          <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 flex flex-col justify-between gap-2.5">
+            <div>
+              <span className="text-xs font-black text-slate-900 block">
+                1. Admisión
               </span>
+              {tieneAdmision && (
+                <span className="text-[11px] font-bold text-blue-700 block mt-0.5">
+                  {describirAdmisionLlana(pctAdmision)}
+                </span>
+              )}
+            </div>
+
+            {tieneAdmision ? (
+              <div className="space-y-2">
+                <div className="flex items-baseline gap-1.5">
+                  <strong className="text-2xl font-black text-slate-950 tabular-nums">
+                    {pctAdmision.toFixed(1)}%
+                  </strong>
+                  <span className="text-[10.5px] text-slate-600 font-semibold">admitidos</span>
+                </div>
+                <TiraPuntosAdmisionSvg pct={pctAdmision} />
+                <p className="text-[11px] text-slate-600 tabular-nums leading-snug">
+                  {embudo.nuevoIngresoAnual != null && embudo.solicitudesAnual != null
+                    ? `${Math.round(embudo.nuevoIngresoAnual).toLocaleString('es-MX')} de ${Math.round(embudo.solicitudesAnual).toLocaleString('es-MX')} solicitudes/año`
+                    : 'Sin registro ANUIES de solicitudes anuales'}
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs font-semibold text-slate-500 py-1">Sin registro ANUIES en esta región</p>
             )}
           </div>
 
-          {tieneAdmision ? (
-            <>
-              <div className="flex items-baseline justify-between gap-2">
-                <strong className="text-2xl font-black text-slate-950 tabular-nums">
-                  {pctAdmision.toFixed(1)}%
-                </strong>
-                <span className="text-[11px] text-slate-600 font-semibold">de solicitantes admitidos</span>
-              </div>
-              <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-sky-600 to-blue-600 transition-[width] duration-500"
-                  style={{ width: `${Math.max(4, pctAdmision)}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-slate-600 tabular-nums">
-                {embudo.nuevoIngresoAnual != null && embudo.solicitudesAnual != null
-                  ? `${Math.round(embudo.nuevoIngresoAnual).toLocaleString('es-MX')} aceptados de ${Math.round(embudo.solicitudesAnual).toLocaleString('es-MX')} solicitudes al año`
-                  : 'Sin registro ANUIES de solicitudes anuales'}
-              </p>
-            </>
-          ) : (
-            <p className="text-xs font-semibold text-slate-500 py-1">Sin registro ANUIES en esta región</p>
-          )}
-        </div>
+          {/* Titulación: arco radial SVG */}
+          <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 flex flex-col justify-between gap-2.5">
+            <div>
+              <span className="text-xs font-black text-slate-900 block">
+                2. Titulación anual
+              </span>
+              <span className="text-[11px] font-semibold text-slate-600 block mt-0.5">
+                Razón titulados / egresados
+              </span>
+            </div>
 
-        {/* Tarjeta 2: Titulación */}
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 space-y-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-xs font-black text-slate-900">
-              2. De quienes terminan, ¿cuántos se titulan?
-            </span>
+            {tieneTitulacion ? (
+              <div className="space-y-2">
+                <div className="flex items-center gap-3">
+                  <ArcoRadialTitulacionSvg pct={pctTitulacion} />
+                  <div className="min-w-0">
+                    <strong className="text-xl font-black text-emerald-800 block tabular-nums">
+                      {pctTitulacion.toFixed(1)}%
+                    </strong>
+                    <span className="text-[10.5px] text-slate-600 font-semibold block leading-tight">
+                      corte anual transversal
+                    </span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-600 tabular-nums leading-snug">
+                  {embudo.tituladosAnual != null && embudo.egresadosAnual != null
+                    ? `${Math.round(embudo.tituladosAnual).toLocaleString('es-MX')} titulados vs. ${Math.round(embudo.egresadosAnual).toLocaleString('es-MX')} egresados/año.`
+                    : 'Corte anual del anuario, no seguimiento de una sola generación.'}
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs font-semibold text-slate-500 py-1">Sin registro ANUIES en esta región</p>
+            )}
           </div>
-
-          {tieneTitulacion ? (
-            <>
-              <div className="flex items-baseline justify-between gap-2">
-                <strong className="text-2xl font-black text-emerald-800 tabular-nums">
-                  {pctTitulacion.toFixed(1)}%
-                </strong>
-                <span className="text-[11px] text-slate-600 font-semibold">tasa anual de titulación</span>
-              </div>
-              <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-teal-600 to-emerald-600 transition-[width] duration-500"
-                  style={{ width: `${Math.max(4, pctTitulacion)}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-slate-600 tabular-nums leading-snug">
-                {embudo.tituladosAnual != null && embudo.egresadosAnual != null
-                  ? `${Math.round(embudo.tituladosAnual).toLocaleString('es-MX')} titulados frente a ${Math.round(embudo.egresadosAnual).toLocaleString('es-MX')} egresados al año. `
-                  : ''}
-                Corte anual transversal del anuario, no seguimiento de una sola generación.
-              </p>
-            </>
-          ) : (
-            <p className="text-xs font-semibold text-slate-500 py-1">Sin registro ANUIES en esta región</p>
-          )}
         </div>
 
-        {/* Matrícula pública vs. privada (sin % redondeado dentro de la barra) */}
+        {/* Matrícula pública vs. privada limpia */}
         <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-bold text-slate-900">Matrícula pública vs. privada</span>
@@ -171,7 +231,7 @@ export default function EmbudoAnuiesChart({ regionCorto, embudo }: PropsEmbudoAn
       </div>
 
       <p className="text-[11px] text-slate-600 pt-3 border-t border-slate-100">
-        Fuente: Anuarios Estadísticos de Educación Superior ANUIES (licenciatura).
+        Fuente: Anuarios Estadísticos de Educación Superior ANUIES (licenciatura). La tasa de titulación es un corte anual transversal, no seguimiento de una sola generación.
       </p>
     </div>
   );

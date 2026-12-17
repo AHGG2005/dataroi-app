@@ -53,6 +53,7 @@ import GraficaPredictiva, {
 } from '@/components/GraficaPredictiva';
 import MicroAyuda from '@/components/MicroAyuda';
 import EmbudoAnuiesChart from '@/components/charts/EmbudoAnuiesChart';
+import RadarPilaresCarreraSvg from '@/components/charts/RadarPilaresCarreraSvg';
 import BarraAccionesReporte from '@/components/carrera/BarraAccionesReporte';
 import SimuladorRoiSection from '@/components/carrera/SimuladorRoiSection';
 import CostosOcultosIaSection from '@/components/carrera/CostosOcultosIaSection';
@@ -62,12 +63,12 @@ import CalidadEmpleadoresCard from '@/components/carrera/CalidadEmpleadoresCard'
 import PrestacionesBarrerasSection from '@/components/carrera/PrestacionesBarrerasSection';
 import {
   ArrowLeft,
+  ArrowRight,
   ShieldAlert,
   ShieldCheck,
   Scale,
   AlertCircle,
   MapPin,
-  Compass,
   Users,
   Lock,
   ThumbsUp,
@@ -83,10 +84,12 @@ const COLORES_SLOTS_VERSUS = [
 function CarreraQuerySync({
   costosRoi,
   semestresDefault,
+  ultimaQueryInternaRef,
   onSyncFromQuery
 }: {
   costosRoi: MetaPipelineInfo['costos_roi'];
   semestresDefault: number;
+  ultimaQueryInternaRef: React.RefObject<string | null>;
   onSyncFromQuery: (vals: {
     region?: RegionClave;
     genero?: ModoGeneroEstricto;
@@ -98,6 +101,7 @@ function CarreraQuerySync({
     tit?: number;
     trab?: NivelTrabajoEstudio;
     gasto?: 'estandar' | 'supervivencia';
+    tab?: SeccionFichaId | 'todas';
   }) => void;
 }) {
   const searchParams = useSearchParams();
@@ -107,11 +111,14 @@ function CarreraQuerySync({
     const key = searchParams.toString();
     if (appliedRef.current === key) return;
     appliedRef.current = key;
+    if (ultimaQueryInternaRef.current !== null && key === ultimaQueryInternaRef.current) {
+      return;
+    }
     const parsed = parsearQueryCarrera(searchParams, costosRoi, semestresDefault);
     if (parsed.hasParams) {
       onSyncFromQuery(parsed);
     }
-  }, [searchParams, costosRoi, semestresDefault, onSyncFromQuery]);
+  }, [searchParams, costosRoi, semestresDefault, ultimaQueryInternaRef, onSyncFromQuery]);
 
   return null;
 }
@@ -146,20 +153,9 @@ function getSnapshotVersus(): string[] {
   }
 }
 
-function subscribeMediaDesktop(cb: () => void) {
-  if (typeof window === 'undefined') return () => {};
-  const mq = window.matchMedia('(min-width: 768px)');
-  mq.addEventListener('change', cb);
-  return () => mq.removeEventListener('change', cb);
-}
-
-function getSnapshotDesktop(): boolean {
-  if (typeof window === 'undefined') return true;
-  return window.matchMedia('(min-width: 768px)').matches;
-}
-
 function subscribePrintMode(cb: () => void) {
   if (typeof window === 'undefined') return () => {};
+  const mq = typeof window.matchMedia === 'function' ? window.matchMedia('print') : null;
   const onBefore = () => {
     estadoEnImpresion = true;
     cb();
@@ -168,16 +164,24 @@ function subscribePrintMode(cb: () => void) {
     estadoEnImpresion = false;
     cb();
   };
+  const onMqChange = (e: MediaQueryListEvent) => {
+    estadoEnImpresion = e.matches;
+    cb();
+  };
   window.addEventListener('beforeprint', onBefore);
   window.addEventListener('afterprint', onAfter);
+  mq?.addEventListener('change', onMqChange);
   return () => {
     window.removeEventListener('beforeprint', onBefore);
     window.removeEventListener('afterprint', onAfter);
+    mq?.removeEventListener('change', onMqChange);
   };
 }
 
 function getSnapshotPrint(): boolean {
-  return estadoEnImpresion;
+  if (typeof window === 'undefined') return false;
+  const mqMatches = typeof window.matchMedia === 'function' ? window.matchMedia('print').matches : false;
+  return estadoEnImpresion || mqMatches;
 }
 
 function subscribeNoop() {
@@ -214,6 +218,7 @@ interface FichaUiState {
   costoTitulacionROI: number;
   nivelTrabajoEstudio: NivelTrabajoEstudio;
   modoGastoOculto: 'estandar' | 'supervivencia';
+  tabActiva: SeccionFichaId | 'todas';
 }
 
 type QuerySyncPayload = {
@@ -227,6 +232,7 @@ type QuerySyncPayload = {
   tit?: number;
   trab?: NivelTrabajoEstudio;
   gasto?: 'estandar' | 'supervivencia';
+  tab?: SeccionFichaId | 'todas';
 };
 
 type FichaUiAction =
@@ -237,7 +243,8 @@ type FichaUiAction =
   | { type: 'TOGGLE_GAVETA' }
   | { type: 'SET_COSTO_GAM'; campo: 'col' | 'sem' | 'tit' | 'tasa'; valor: number }
   | { type: 'SET_TRABAJO'; nivel: NivelTrabajoEstudio }
-  | { type: 'SET_MODO_GASTO'; modo: 'estandar' | 'supervivencia' };
+  | { type: 'SET_MODO_GASTO'; modo: 'estandar' | 'supervivencia' }
+  | { type: 'SET_TAB'; tab: SeccionFichaId | 'todas' };
 
 function fichaUiReducer(state: FichaUiState, action: FichaUiAction): FichaUiState {
   switch (action.type) {
@@ -254,7 +261,8 @@ function fichaUiReducer(state: FichaUiState, action: FichaUiAction): FichaUiStat
         colegiaturaMensualROI: typeof p.col === 'number' ? p.col : state.colegiaturaMensualROI,
         costoTitulacionROI: typeof p.tit === 'number' ? p.tit : state.costoTitulacionROI,
         nivelTrabajoEstudio: typeof p.trab === 'number' ? p.trab : state.nivelTrabajoEstudio,
-        modoGastoOculto: p.gasto ?? state.modoGastoOculto
+        modoGastoOculto: p.gasto ?? state.modoGastoOculto,
+        tabActiva: p.tab ?? state.tabActiva
       };
     }
     case 'SET_REGION':
@@ -282,7 +290,7 @@ function fichaUiReducer(state: FichaUiState, action: FichaUiAction): FichaUiStat
       };
     }
     case 'TOGGLE_GAVETA':
-      return { ...state, tipoUniROI: 'personalizada', gavetaROIAbierta: !state.gavetaROIAbierta };
+      return { ...state, gavetaROIAbierta: !state.gavetaROIAbierta };
     case 'SET_COSTO_GAM':
       if (action.campo === 'tasa') {
         return { ...state, tasaDescuentoRealPct: action.valor };
@@ -298,6 +306,8 @@ function fichaUiReducer(state: FichaUiState, action: FichaUiAction): FichaUiStat
       return { ...state, tipoUniROI: 'personalizada', nivelTrabajoEstudio: action.nivel };
     case 'SET_MODO_GASTO':
       return { ...state, modoGastoOculto: action.modo };
+    case 'SET_TAB':
+      return { ...state, tabActiva: action.tab };
   }
 }
 
@@ -338,7 +348,8 @@ export default function CarreraPerfilClient({
     colegiaturaMensualROI: metaPipeline.costos_roi.publica.colegiatura_mensual,
     costoTitulacionROI: metaPipeline.costos_roi.publica.titulacion,
     nivelTrabajoEstudio: 0,
-    modoGastoOculto: 'estandar'
+    modoGastoOculto: 'estandar',
+    tabActiva: 'resumen-roi'
   });
 
   const {
@@ -350,19 +361,26 @@ export default function CarreraPerfilClient({
     colegiaturaMensualROI,
     costoTitulacionROI,
     nivelTrabajoEstudio,
-    modoGastoOculto
+    modoGastoOculto,
+    tabActiva
   } = uiState;
 
   const vinoDeReferrer = useSyncExternalStore(subscribeNoop, getSnapshotReferrerDescubridor, () => false);
   const vinoDeDescubridor = uiState.vinoDeDescubridorQuery || vinoDeReferrer;
   const rawDescubridorStorage = useSyncExternalStore(subscribeNoop, getSnapshotDescubridorRaw, () => null);
   const cvesVersus = useSyncExternalStore(subscribeVersus, getSnapshotVersus, () => VACIO_VERSUS);
-  const esEscritorio = useSyncExternalStore(subscribeMediaDesktop, getSnapshotDesktop, () => true);
   const enImpresion = useSyncExternalStore(subscribePrintMode, getSnapshotPrint, () => false);
 
   const [enlaceCopiado, setEnlaceCopiado] = useState<boolean>(false);
   const [statsMercado, setStatsMercado] = useState<ResumenMercadoRegion | null>(null);
-  const [tabMovil, setTabMovil] = useState<SeccionFichaId | 'todas'>('resumen-roi');
+  const ultimaQueryInternaRef = useRef<string | null>(null);
+  const tabBarRef = useRef<HTMLElement | null>(null);
+  const tabButtonRefs = useRef<Record<SeccionFichaId, HTMLButtonElement | null>>({
+    'resumen-roi': null,
+    'salario-pilares': null,
+    'regiones-empleo': null,
+    'prestaciones-barreras': null
+  });
 
   const handleSyncFromQuery = useCallback((vals: QuerySyncPayload) => {
     dispatchUi({ type: 'SYNC_QUERY', payload: vals });
@@ -433,7 +451,7 @@ export default function CarreraPerfilClient({
       url.searchParams.set('region', regionActiva);
       url.searchParams.set('genero', modoGenero);
       url.searchParams.set('uni', tipoUniROI);
-      if (tipoUniROI === 'personalizada' || gavetaROIAbierta) {
+      if (tipoUniROI === 'personalizada') {
         url.searchParams.set('sem', String(semestresROI));
         url.searchParams.set('col', String(colegiaturaMensualROI));
         url.searchParams.set('tit', String(costoTitulacionROI));
@@ -449,10 +467,19 @@ export default function CarreraPerfilClient({
       } else {
         url.searchParams.delete('gasto');
       }
-      window.history.replaceState({}, '', url.toString());
+      if (tabActiva !== 'resumen-roi') {
+        url.searchParams.set('tab', tabActiva);
+      } else {
+        url.searchParams.delete('tab');
+      }
+      const nextSearch = url.searchParams.toString();
+      if (nextSearch !== window.location.search.replace(/^\?/, '')) {
+        ultimaQueryInternaRef.current = nextSearch;
+        window.history.replaceState(window.history.state, '', url.toString());
+      }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [regionActiva, modoGenero, tipoUniROI, gavetaROIAbierta, semestresROI, colegiaturaMensualROI, costoTitulacionROI, nivelTrabajoEstudio, modoGastoOculto]);
+  }, [regionActiva, modoGenero, tipoUniROI, semestresROI, colegiaturaMensualROI, costoTitulacionROI, nivelTrabajoEstudio, modoGastoOculto, tabActiva]);
 
   const urlRetornoDescubridor = useMemo(
     () => construirUrlRetornoDescubridor(regionActiva, modoGenero, rawDescubridorStorage),
@@ -605,12 +632,32 @@ export default function CarreraPerfilClient({
   const slotVersusEstilo = estaEnVersus ? COLORES_SLOTS_VERSUS[idxVersusActual] || COLORES_SLOTS_VERSUS[0] : null;
   const primaEntero = Math.round(ctx.premioVsPrepaActivo);
 
+  const mostrarTodasSecciones = enImpresion || tabActiva === 'todas';
+  const mostrarResumen = mostrarTodasSecciones || tabActiva === 'resumen-roi';
+  const mostrarSalario = mostrarTodasSecciones || tabActiva === 'salario-pilares';
+  const mostrarRegiones = mostrarTodasSecciones || tabActiva === 'regiones-empleo';
+  const mostrarPrestaciones = mostrarTodasSecciones || tabActiva === 'prestaciones-barreras';
+  const nubeMovilidadActiva =
+    payloadData.nubeMovilidadPorRegSexo?.[`${regionActiva}_${codigoSexo}`] ||
+    payloadData.nubeMovilidadPorRegSexo?.[`nacional_0`] ||
+    [];
+
+  const irASeccionPilares = () => {
+    if (tabActiva === 'todas') {
+      document.getElementById('salario-pilares')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    dispatchUi({ type: 'SET_TAB', tab: 'salario-pilares' });
+    tabBarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-14">
       <Suspense fallback={null}>
         <CarreraQuerySync
           costosRoi={ctx.costosRoi}
           semestresDefault={semestresDefaultCarrera}
+          ultimaQueryInternaRef={ultimaQueryInternaRef}
           onSyncFromQuery={handleSyncFromQuery}
         />
       </Suspense>
@@ -631,7 +678,7 @@ export default function CarreraPerfilClient({
       />
 
       {/* HERO DE 2 PISOS: CINTA EJECUTIVA OSCURA */}
-      <div className={`print-avoid-break bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white rounded-3xl border border-slate-800 border-t-4 ${ctx.semaforoScoreActual.topBorderClass || 'border-t-emerald-500'} shadow-lg p-6 md:p-7 space-y-5`}>
+      <div className={`print-avoid-break bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white rounded-3xl border border-slate-800 border-t-4 ${ctx.semaforoScoreActual.topBorderClass || 'border-t-emerald-500'} shadow-lg p-4 sm:p-6 md:p-7 space-y-4 sm:space-y-5`}>
         {/* Piso 1 (ancho completo) */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -759,7 +806,7 @@ export default function CarreraPerfilClient({
                 Empleo estable
               </span>
               <span className="text-2xl xl:text-3xl font-black text-sky-400 tabular-nums">
-                {Math.round(ctx.tasaEmpleoCalidadPct)}%
+                {ctx.tasaEmpleoCalidadPct.toFixed(1)}%
               </span>
               <span className="text-[11px] text-slate-300 block mt-0.5">
                 Asalariados con contrato y AFORE
@@ -769,24 +816,24 @@ export default function CarreraPerfilClient({
             <div className="pt-3 mt-3 border-t border-slate-700/80 text-xs space-y-1.5">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-slate-300">Formalidad oficial INEGI:</span>
-                <strong className="text-white font-black tabular-nums">{Math.round(ctx.tasaFormalidadPct)}%</strong>
+                <strong className="text-white font-black tabular-nums">{ctx.tasaFormalidadPct.toFixed(1)}%</strong>
               </div>
               {ctx.diffCalidadVsPrepa !== null && (
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-300">vs. Prepa ({Math.round(ctx.calidadEstablePrepa!)}%):</span>
-                  <span className={`font-black px-2 py-0.5 rounded-md border text-[11px] ${
+                  <span className="text-slate-300">vs. Prepa ({ctx.calidadEstablePrepa!.toFixed(1)}%):</span>
+                  <span className={`font-black px-2 py-0.5 rounded-md border text-[11px] tabular-nums ${
                     ctx.diffCalidadVsPrepa >= 0
                       ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/45'
                       : 'bg-rose-500/25 text-rose-200 border-rose-400/45'
                   }`}>
-                    {ctx.diffCalidadVsPrepa >= 0 ? `+${ctx.diffCalidadVsPrepa}` : ctx.diffCalidadVsPrepa} pts
+                    {ctx.diffCalidadVsPrepa >= 0 ? `+${ctx.diffCalidadVsPrepa.toFixed(1)}` : ctx.diffCalidadVsPrepa.toFixed(1)} pts
                   </span>
                 </div>
               )}
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-slate-400">vs. media de carreras:</span>
-                <strong className={ctx.diffCalidadVsMediaLic >= 0 ? 'text-sky-300 font-black' : 'text-amber-300 font-black'}>
-                  {ctx.diffCalidadVsMediaLic >= 0 ? `+${ctx.diffCalidadVsMediaLic}` : ctx.diffCalidadVsMediaLic} pts
+                <strong className={`tabular-nums ${ctx.diffCalidadVsMediaLic >= 0 ? 'text-sky-300 font-black' : 'text-amber-300 font-black'}`}>
+                  {ctx.diffCalidadVsMediaLic >= 0 ? `+${ctx.diffCalidadVsMediaLic.toFixed(1)}` : ctx.diffCalidadVsMediaLic.toFixed(1)} pts
                 </strong>
               </div>
             </div>
@@ -824,7 +871,7 @@ export default function CarreraPerfilClient({
       </div>
 
       {/* BARRA DE CONTROL REGIONAL Y DE GÉNERO */}
-      <div className="no-print bg-white px-5 py-3.5 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+      <div className="no-print bg-white px-4 sm:px-5 py-3 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Selector de macrorregión">
           <span className="text-xs font-black text-slate-800 flex items-center gap-1.5 mr-1">
             <MapPin className="w-4 h-4 text-blue-600" aria-hidden="true" /> Macrorregión:
@@ -837,11 +884,12 @@ export default function CarreraPerfilClient({
               return (
                 <button
                   key={reg}
+                  type="button"
                   disabled={!habilitada}
                   aria-pressed={activa}
                   onClick={() => habilitada && dispatchUi({ type: 'SET_REGION', region: reg })}
                   title={!habilitada ? `Muestra INEGI insuficiente en ${labelReg} para este perfil` : REGIONES_META[reg].nombre}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors active:scale-95 inline-flex items-center gap-1 ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors active:scale-95 inline-flex items-center gap-1 whitespace-nowrap ${
                     !habilitada
                       ? 'text-slate-400 opacity-50 cursor-not-allowed'
                       : activa
@@ -857,33 +905,34 @@ export default function CarreraPerfilClient({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between xl:justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2.5 sm:gap-3">
           {ctx.nEncuestadosActivos > 0 && (
             <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/70 inline-flex items-center gap-1.5">
-              Muestra INEGI: <strong className="text-slate-900 font-black">{ctx.nEncuestadosActivos.toLocaleString('es-MX')} encuestados</strong>
+              Muestra INEGI: <strong className="text-slate-900 font-black tabular-nums">{ctx.nEncuestadosActivos.toLocaleString('es-MX')} encuestados</strong>
             </span>
           )}
 
           <div className="flex items-center gap-2" role="group" aria-label="Filtro por sexo">
-            <span className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+            <span className="text-xs font-black text-slate-800 flex items-center gap-1.5 shrink-0">
               <Users className="w-4 h-4 text-blue-600" aria-hidden="true" /> Perfil:
             </span>
             <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
               {([
-                { id: 'total' as ModoGeneroEstricto, sx: 0 as CodigoGenero, label: 'Total general' },
-                { id: 'mujeres' as ModoGeneroEstricto, sx: 2 as CodigoGenero, label: 'Solo mujeres' },
-                { id: 'hombres' as ModoGeneroEstricto, sx: 1 as CodigoGenero, label: 'Solo hombres' }
+                { id: 'total' as ModoGeneroEstricto, sx: 0 as CodigoGenero, label: 'Total general', corto: 'Todos' },
+                { id: 'mujeres' as ModoGeneroEstricto, sx: 2 as CodigoGenero, label: 'Solo mujeres', corto: 'Mujeres' },
+                { id: 'hombres' as ModoGeneroEstricto, sx: 1 as CodigoGenero, label: 'Solo hombres', corto: 'Hombres' }
               ]).map((op) => {
                 const act = modoGenero === op.id;
                 const disp = tieneMuestraCelda(regionActiva, op.sx);
                 return (
                   <button
                     key={op.id}
+                    type="button"
                     disabled={!disp}
                     aria-pressed={act}
                     onClick={() => disp && dispatchUi({ type: 'SET_GENERO', genero: op.id })}
                     title={!disp ? `Muestra INEGI insuficiente para ${op.label} en ${ctx.regionCortoUI}` : op.label}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors active:scale-95 inline-flex items-center gap-1 ${
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors active:scale-95 inline-flex items-center gap-1 whitespace-nowrap ${
                       !disp
                         ? 'text-slate-400 opacity-50 cursor-not-allowed'
                         : act
@@ -892,7 +941,8 @@ export default function CarreraPerfilClient({
                     }`}
                   >
                     {!disp && <Lock className="w-3 h-3" aria-hidden="true" />}
-                    {op.label}
+                    <span className="sm:hidden">{op.corto}</span>
+                    <span className="hidden sm:inline">{op.label}</span>
                   </button>
                 );
               })}
@@ -901,190 +951,196 @@ export default function CarreraPerfilClient({
         </div>
       </div>
 
-      {/* ÍNDICE PEGAJOSO / PESTAÑAS MÓVILES DE 4 SECCIONES */}
+      {/* BARRA PEGAJOSA DE 4 PESTAÑAS (ESCRITORIO Y MÓVIL) + VER TODO */}
       <nav
+        ref={tabBarRef}
         aria-label="Secciones de la ficha técnica"
         style={{ top: 'var(--dataroi-nav-h, 0px)' }}
-        className="no-print sticky z-30 transition-[top] duration-200 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-1 shadow-xs"
+        className="no-print sticky z-30 transition-[top] duration-200 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-1.5 shadow-xs"
       >
         <div className="flex flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap">
-          {([
-            { id: 'resumen-roi' as SeccionFichaId, label: 'Resumen y ROI' },
-            { id: 'salario-pilares' as SeccionFichaId, label: 'Salario y pilares' },
-            { id: 'regiones-empleo' as SeccionFichaId, label: 'Regiones y empleo' },
-            { id: 'prestaciones-barreras' as SeccionFichaId, label: 'Prestaciones y barreras' }
-          ]).map((sec) => {
-            const activaMovil = tabMovil === sec.id;
-            return (
-              <button
-                key={sec.id}
-                type="button"
-                onClick={() => {
-                  if (esEscritorio) {
-                    document.getElementById(sec.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  } else {
-                    setTabMovil(sec.id);
-                  }
-                }}
-                aria-pressed={!esEscritorio ? activaMovil : undefined}
-                className={`shrink-0 px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                  !esEscritorio && activaMovil
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-slate-50 md:bg-transparent text-slate-700 hover:bg-blue-50 hover:text-blue-700'
-                }`}
-              >
-                {sec.label}
-              </button>
-            );
-          })}
+          <div role="tablist" aria-label="Pestañas de la carrera" className="flex flex-nowrap items-center gap-1">
+            {([
+              { id: 'resumen-roi' as SeccionFichaId, label: 'Resumen y ROI' },
+              { id: 'salario-pilares' as SeccionFichaId, label: 'Salario y pilares' },
+              { id: 'regiones-empleo' as SeccionFichaId, label: 'Regiones y empleo' },
+              { id: 'prestaciones-barreras' as SeccionFichaId, label: 'Prestaciones y barreras' }
+            ]).map((sec, idx, arr) => {
+              const activa = tabActiva === sec.id;
+              return (
+                <button
+                  key={sec.id}
+                  ref={(el) => {
+                    tabButtonRefs.current[sec.id] = el;
+                  }}
+                  id={`tab-ficha-${sec.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={activa}
+                  aria-controls={sec.id}
+                  tabIndex={activa || (tabActiva === 'todas' && idx === 0) ? 0 : -1}
+                  onClick={() => dispatchUi({ type: 'SET_TAB', tab: sec.id })}
+                  onKeyDown={(e) => {
+                    let nextIdx: number | null = null;
+                    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % arr.length;
+                    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + arr.length) % arr.length;
+                    else if (e.key === 'Home') nextIdx = 0;
+                    else if (e.key === 'End') nextIdx = arr.length - 1;
+                    if (nextIdx !== null) {
+                      e.preventDefault();
+                      const nextId = arr[nextIdx].id;
+                      dispatchUi({ type: 'SET_TAB', tab: nextId });
+                      tabButtonRefs.current[nextId]?.focus();
+                    }
+                  }}
+                  className={`shrink-0 px-3 sm:px-3.5 py-1.5 min-h-[36px] rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    activa
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  {sec.label}
+                </button>
+              );
+            })}
+          </div>
 
           <button
             type="button"
-            onClick={() => setTabMovil(prev => (prev === 'todas' ? 'resumen-roi' : 'todas'))}
-            aria-pressed={tabMovil === 'todas'}
-            className={`md:hidden shrink-0 ml-auto px-2.5 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-colors cursor-pointer ${
-              tabMovil === 'todas'
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            onClick={() => dispatchUi({ type: 'SET_TAB', tab: tabActiva === 'todas' ? 'resumen-roi' : 'todas' })}
+            aria-pressed={tabActiva === 'todas'}
+            className={`shrink-0 ml-auto px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-black border transition-colors cursor-pointer ${
+              tabActiva === 'todas'
+                ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-blue-400 hover:text-blue-700'
             }`}
           >
-            {tabMovil === 'todas' ? 'Pestañas' : 'Ver todo'}
+            {tabActiva === 'todas' ? 'Ver por pestañas' : 'Ver todo'}
           </button>
         </div>
       </nav>
 
       {/* SECCIÓN 1: SÍNTESIS EJECUTIVA (1A) + SIMULADOR DE ROI DEDICADO (1B) + COSTOS OCULTOS E IA */}
-      <section
-        id="resumen-roi"
-        className={`scroll-mt-32 print-show-all space-y-6 ${
-          esEscritorio || enImpresion || tabMovil === 'resumen-roi' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
-        }`}
-      >
-        {/* 1A. Lo bueno y lo difícil + Desglose 6 pilares a 12 columnas */}
-        <div className="print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-            <div>
-              <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
-                <Scale className="w-5 h-5 text-blue-600" aria-hidden="true" />
-                Lo bueno y lo difícil de esta carrera
-              </h2>
-              <p className="text-xs text-slate-600">
-                Resumen comparado contra el promedio de otras licenciaturas en esta región y perfil.
-              </p>
-            </div>
-            <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 shrink-0">
-              {ctx.totalHallazgos} hallazgos clave
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-emerald-50/50 border border-emerald-200/80 rounded-xl p-4">
-              <h3 className="text-xs font-black text-emerald-800 flex items-center gap-1.5 mb-2.5">
-                <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                Lo que juega a favor
-              </h3>
-              <ul className="space-y-2 text-xs text-slate-700">
-                {ctx.diagnosticoEjecutivo.topPros.map((pro, idx) => (
-                  <li key={idx} className="flex items-start gap-2 leading-snug">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" aria-hidden="true" />
-                    <span className="font-medium">{pro}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="bg-amber-50/50 border border-amber-200/80 rounded-xl p-4">
-              <h3 className="text-xs font-black text-amber-900 flex items-center gap-1.5 mb-2.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
-                Riesgos a considerar
-              </h3>
-              <ul className="space-y-2 text-xs text-slate-700">
-                {ctx.diagnosticoEjecutivo.topContras.map((contra, idx) => (
-                  <li key={idx} className="flex items-start gap-2 leading-snug">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" aria-hidden="true" />
-                    <span className="font-medium">{contra}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-slate-100">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2.5">
-              <span className="font-black text-slate-700">
-                Desglose de la calificación integral (6 pilares · {ctx.scoreEnteroActual}/100)
-              </span>
-              <span className={`font-black ${ctx.semaforoScoreActual.textClass}`}>
-                Grado {ctx.semaforoScoreActual.grado} · {ctx.semaforoScoreActual.etiqueta}
+      {mostrarResumen && (
+        <section
+          id="resumen-roi"
+          role="tabpanel"
+          aria-labelledby="tab-ficha-resumen-roi"
+          className="scroll-mt-32 print-show-all space-y-6"
+        >
+          {/* 1A. Lo bueno y lo difícil + enlace directo al Radar de 6 pilares */}
+          <div className="print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
+                  <Scale className="w-5 h-5 text-blue-600" aria-hidden="true" />
+                  Lo bueno y lo difícil de esta carrera
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Resumen comparado contra el promedio de otras licenciaturas en esta región y perfil.
+                </p>
+              </div>
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 shrink-0">
+                {ctx.totalHallazgos} hallazgos clave
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-              {ctx.desglose6PilaresScore.map((pilar, idx) => (
-                <div key={idx} className="bg-white px-3 py-2 rounded-xl border border-slate-200/80 shadow-2xs">
-                  <div className="flex items-center justify-between gap-1 text-[11px] mb-1">
-                    <span className="font-bold text-slate-700">{pilar.label}</span>
-                    <span className="font-black text-slate-900 shrink-0 tabular-nums">{pilar.val}/100</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-[width,left] duration-500 ${
-                        pilar.val >= 70
-                          ? 'bg-gradient-to-r from-emerald-700 to-emerald-500'
-                          : pilar.val >= 55
-                            ? 'bg-gradient-to-r from-blue-600 to-indigo-500'
-                            : 'bg-gradient-to-r from-amber-600 to-amber-500'
-                      }`}
-                      style={{ width: `${Math.max(8, Math.min(100, pilar.val))}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-emerald-50/50 border border-emerald-200/80 rounded-xl p-4">
+                <h3 className="text-xs font-black text-emerald-800 flex items-center gap-1.5 mb-2.5">
+                  <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                  Lo que juega a favor
+                </h3>
+                <ul className="space-y-2 text-xs text-slate-700">
+                  {ctx.diagnosticoEjecutivo.topPros.map((pro, idx) => (
+                    <li key={idx} className="flex items-start gap-2 leading-snug">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" aria-hidden="true" />
+                      <span className="font-medium">{pro}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="bg-amber-50/50 border border-amber-200/80 rounded-xl p-4">
+                <h3 className="text-xs font-black text-amber-900 flex items-center gap-1.5 mb-2.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
+                  Riesgos a considerar
+                </h3>
+                <ul className="space-y-2 text-xs text-slate-700">
+                  {ctx.diagnosticoEjecutivo.topContras.map((contra, idx) => (
+                    <li key={idx} className="flex items-start gap-2 leading-snug">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" aria-hidden="true" />
+                      <span className="font-medium">{contra}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-slate-700">
+                  Calificación integral DataROI: <strong className="font-black text-slate-950 tabular-nums">{ctx.scoreEnteroActual}/100</strong>
+                </span>
+                <span className={`font-black ${ctx.semaforoScoreActual.textClass}`}>
+                  Grado {ctx.semaforoScoreActual.grado} · {ctx.semaforoScoreActual.etiqueta}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={irASeccionPilares}
+                className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-black transition-colors cursor-pointer"
+              >
+                <span>Ver desglose en 6 pilares</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             </div>
           </div>
-        </div>
 
-        {/* 1B. Simulador de retorno (ROI) dedicado a 12 columnas */}
-        <SimuladorRoiSection
-          key={cve_carrera}
-          ctx={ctx}
-          tipoUniROI={tipoUniROI}
-          gavetaROIAbierta={gavetaROIAbierta}
-          onToggleGavetaPersonalizar={() => dispatchUi({ type: 'TOGGLE_GAVETA' })}
-          onSeleccionarTipoUni={seleccionarTipoUni}
-          modoGastoOculto={modoGastoOculto}
-          onChangeModoGastoOculto={(modo) => dispatchUi({ type: 'SET_MODO_GASTO', modo })}
-          costoTitulacionROI={costoTitulacionROI}
-          colegiaturaMensualROI={colegiaturaMensualROI}
-          semestresROI={semestresROI}
-          semestresDefaultCarrera={semestresDefaultCarrera}
-          nivelTrabajoEstudio={nivelTrabajoEstudio}
-          onChangeColegiaturaPersonalizada={(valor) => dispatchUi({ type: 'SET_COSTO_GAM', campo: 'col', valor })}
-          onChangeSemestresPersonalizados={(valor) => dispatchUi({ type: 'SET_COSTO_GAM', campo: 'sem', valor })}
-          onChangeTitulacionPersonalizada={(valor) => dispatchUi({ type: 'SET_COSTO_GAM', campo: 'tit', valor })}
-          onChangeNivelTrabajoPersonalizado={(nivel) => dispatchUi({ type: 'SET_TRABAJO', nivel })}
-          tasaDescuentoRealPct={tasaDescuentoRealPct}
-          onChangeTasaDescuentoRealPct={(valor) => dispatchUi({ type: 'SET_COSTO_GAM', campo: 'tasa', valor })}
-        />
+          {/* 1B. Simulador de retorno (ROI) dedicado a 12 columnas */}
+          <SimuladorRoiSection
+            key={cve_carrera}
+            ctx={ctx}
+            tipoUniROI={tipoUniROI}
+            gavetaROIAbierta={gavetaROIAbierta}
+            onToggleGavetaPersonalizar={() => dispatchUi({ type: 'TOGGLE_GAVETA' })}
+            onSeleccionarTipoUni={seleccionarTipoUni}
+            modoGastoOculto={modoGastoOculto}
+            onChangeModoGastoOculto={(modo) => dispatchUi({ type: 'SET_MODO_GASTO', modo })}
+            costoTitulacionROI={costoTitulacionROI}
+            colegiaturaMensualROI={colegiaturaMensualROI}
+            semestresROI={semestresROI}
+            semestresDefaultCarrera={semestresDefaultCarrera}
+            nivelTrabajoEstudio={nivelTrabajoEstudio}
+            onChangeColegiaturaPersonalizada={(valor) => dispatchUi({ type: 'SET_COSTO_GAM', campo: 'col', valor })}
+            onChangeSemestresPersonalizados={(valor) => dispatchUi({ type: 'SET_COSTO_GAM', campo: 'sem', valor })}
+            onChangeTitulacionPersonalizada={(valor) => dispatchUi({ type: 'SET_COSTO_GAM', campo: 'tit', valor })}
+            onChangeNivelTrabajoPersonalizado={(nivel) => dispatchUi({ type: 'SET_TRABAJO', nivel })}
+            tasaDescuentoRealPct={tasaDescuentoRealPct}
+            onChangeTasaDescuentoRealPct={(valor) => dispatchUi({ type: 'SET_COSTO_GAM', campo: 'tasa', valor })}
+          />
 
-        <CostosOcultosIaSection
-          key={cve_carrera}
-          ctx={ctx}
-          costoOculto={costoOculto}
-          modoGastoOculto={modoGastoOculto}
-          semestresDefaultCarrera={semestresDefaultCarrera}
-        />
-      </section>
+          <CostosOcultosIaSection
+            key={cve_carrera}
+            ctx={ctx}
+            costoOculto={costoOculto}
+            modoGastoOculto={modoGastoOculto}
+            semestresDefaultCarrera={semestresDefaultCarrera}
+          />
+        </section>
+      )}
 
-      {/* SECCIÓN 2: CURVA SALARIAL (65%) + LOLLIPOP 6 PILARES (35%) + EDAD Y ANUIES */}
-      <section
-        id="salario-pilares"
-        className={`scroll-mt-32 print-show-all ${
-          esEscritorio || enImpresion || tabMovil === 'salario-pilares' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
-        }`}
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 print-avoid-break">
-            {(esEscritorio || enImpresion || tabMovil === 'salario-pilares' || tabMovil === 'todas') && (
+      {/* SECCIÓN 2: CURVA SALARIAL (65%) + RADAR HEXAGONAL 6 PILARES (35%) + EDAD Y ANUIES */}
+      {mostrarSalario && (
+        <section
+          id="salario-pilares"
+          role="tabpanel"
+          aria-labelledby="tab-ficha-salario-pilares"
+          className="scroll-mt-32 print-show-all"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-8 print-avoid-break">
               <GraficaPredictiva
                 cve_carrera={cve_carrera}
                 regionActiva={regionActiva}
@@ -1095,131 +1151,61 @@ export default function CarreraPerfilClient({
                 versionCorte={versionCorte}
                 onStatsChange={handleStatsChange}
               />
-            )}
+            </div>
+
+            <RadarPilaresCarreraSvg
+              datos={ctx.datosPilaresLollipop}
+              regionCorto={ctx.regionCortoUI}
+              scoreGlobal={ctx.scoreEnteroActual}
+            />
           </div>
 
-          <div className="lg:col-span-4 print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between space-y-4">
-            <div>
-              <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2 mb-1">
-                <Compass className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" />
-                <span>Desempeño en 6 pilares (0–100)</span>
-              </h2>
-              <p className="text-xs text-slate-600 mb-3">
-                Nodo de la carrera frente a la marca vertical de media en {ctx.regionCortoUI}, ordenados por peso.
-              </p>
-            </div>
-
-            <div className="space-y-3.5">
-              {ctx.datosPilaresLollipop.map((d) => {
-                const leftTallo = Math.min(d.Carrera, d['Media Contextual']);
-                const widthTallo = Math.abs(d.Carrera - d['Media Contextual']);
-                const colorTallo =
-                  d.diff >= 3 ? 'bg-emerald-700' : d.diff <= -3 ? 'bg-amber-700' : 'bg-blue-600';
-                const badgeSem =
-                  d.diff >= 3
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : d.diff <= -3
-                      ? 'bg-amber-50 text-amber-800 border-amber-200'
-                      : 'bg-slate-100 text-slate-700 border-slate-200';
-
-                return (
-                  <div key={d.key} className="space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                      <span className="font-bold text-slate-800">
-                        {d.nombreCorto}{' '}
-                        <span className="text-[11px] font-semibold text-slate-600">({d.pesoPct}%)</span>
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded border ${badgeSem}`}>
-                          {d.diff > 0 ? `+${d.diff}` : d.diff} vs. media ({d['Media Contextual']})
-                        </span>
-                        <span className="font-black text-slate-950 min-w-[3.2rem] text-right">
-                          {d.Carrera}/100
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="relative h-5 flex items-center">
-                      <div className="w-full h-2 rounded-full bg-slate-200/80 relative">
-                        <div
-                          className={`absolute top-0 bottom-0 rounded-full transition-[width,left] duration-500 ${colorTallo}`}
-                          style={{ left: `${leftTallo}%`, width: `${Math.max(1.5, widthTallo)}%` }}
-                        />
-                      </div>
-                      <div
-                        title={`Media contextual: ${d['Media Contextual']}/100`}
-                        className="absolute top-0 bottom-0 w-0.5 bg-slate-950 -translate-x-1/2 z-10"
-                        style={{ left: `${d['Media Contextual']}%` }}
-                      />
-                      <div
-                        title={`${d.label}: ${d.Carrera}/100`}
-                        className={`absolute w-3.5 h-3.5 rounded-full border-2 border-white shadow-xs -translate-x-1/2 z-20 ${colorTallo}`}
-                        style={{ left: `${d.Carrera}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex justify-between text-[10px] font-bold text-slate-500 pt-1">
-              <span>0</span>
-              <span>25</span>
-              <span>50</span>
-              <span>75</span>
-              <span>100</span>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                <span className="w-0.5 h-3 bg-slate-950 inline-block" aria-hidden="true" />
-                Marca vertical = Media contextual
-              </span>
-              <span className="font-bold text-slate-800">Calificación global: {ctx.scoreEnteroActual}/100</span>
-            </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
+            <ProgresionEdadSection ctx={ctx} />
+            <EmbudoAnuiesChart regionCorto={ctx.regionCortoUI} embudo={ctx.embudoAnuiesRegion} />
           </div>
-        </div>
+        </section>
+      )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
-          <ProgresionEdadSection ctx={ctx} />
-          <EmbudoAnuiesChart regionCorto={ctx.regionCortoUI} embudo={ctx.embudoAnuiesRegion} />
-        </div>
-      </section>
+      {/* SECCIÓN 3: DUMBBELL REGIONAL + CALIDAD Y EMPLEADORES */}
+      {mostrarRegiones && (
+        <section
+          id="regiones-empleo"
+          role="tabpanel"
+          aria-labelledby="tab-ficha-regiones-empleo"
+          className="scroll-mt-32 print-show-all"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <TermometrosRegionalesCard
+              key={cve_carrera}
+              ctx={ctx}
+              regionActiva={regionActiva}
+              onSelectRegion={(region) => dispatchUi({ type: 'SET_REGION', region })}
+            />
+            <CalidadEmpleadoresCard key={cve_carrera} ctx={ctx} />
+          </div>
+        </section>
+      )}
 
-      {/* SECCIÓN 3: TERMÓMETROS REGIONALES + CALIDAD Y EMPLEADORES */}
-      <section
-        id="regiones-empleo"
-        className={`scroll-mt-32 print-show-all ${
-          esEscritorio || enImpresion || tabMovil === 'regiones-empleo' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
-        }`}
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <TermometrosRegionalesCard
+      {/* SECCIÓN 4: ESCALERA DE PRESTACIONES + CUADRANTE Y BARRERAS */}
+      {mostrarPrestaciones && (
+        <section
+          id="prestaciones-barreras"
+          role="tabpanel"
+          aria-labelledby="tab-ficha-prestaciones-barreras"
+          className="scroll-mt-32 print-show-all"
+        >
+          <PrestacionesBarrerasSection
             key={cve_carrera}
             ctx={ctx}
-            regionActiva={regionActiva}
-            onSelectRegion={(region) => dispatchUi({ type: 'SET_REGION', region })}
+            benchContextual={benchContextual}
+            benchNacionalFijo={benchNacionalFijo}
+            rangosDinamicosSatelites={rangosDinamicosSatelites}
+            modoGenero={modoGenero}
+            nubeMovilidad={nubeMovilidadActiva}
           />
-          <CalidadEmpleadoresCard key={cve_carrera} ctx={ctx} />
-        </div>
-      </section>
-
-      {/* SECCIÓN 4: ESCALERA DE PRESTACIONES + BARRERAS Y FRICCIÓN */}
-      <section
-        id="prestaciones-barreras"
-        className={`scroll-mt-32 print-show-all ${
-          esEscritorio || enImpresion || tabMovil === 'prestaciones-barreras' || tabMovil === 'todas' ? 'block' : 'hidden md:block'
-        }`}
-      >
-        <PrestacionesBarrerasSection
-          key={cve_carrera}
-          ctx={ctx}
-          benchContextual={benchContextual}
-          benchNacionalFijo={benchNacionalFijo}
-          rangosDinamicosSatelites={rangosDinamicosSatelites}
-          modoGenero={modoGenero}
-        />
-      </section>
+        </section>
+      )}
 
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
