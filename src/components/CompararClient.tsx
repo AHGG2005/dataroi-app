@@ -48,7 +48,7 @@ import {
   DATAROI_VERSION_ACTUAL
 } from '@/lib/dataroiEngine';
 import MicroAyuda from '@/components/MicroAyuda';
-import CompararPilaresDumbbell from '@/components/charts/CompararPilaresDumbbell';
+import CompararPilaresRadar from '@/components/charts/CompararPilaresRadar';
 
 const CompararBarrasRegionalesChart = dynamic(
   () => import('@/components/charts/CompararBarrasRegionalesChart'),
@@ -1340,8 +1340,8 @@ export default function CompararClient({
               ))}
             </section>
 
-            {/* Cleveland Dot Plot / Dumbbell unificado de 6 pilares en una sola tarjeta */}
-            <CompararPilaresDumbbell
+            {/* Radar hexagonal interactivo + matriz lateral de 6 pilares en una sola tarjeta */}
+            <CompararPilaresRadar
               perfilesComparados={perfilesComparados.map(p => ({
                 cve: p.cve,
                 nombre: p.nombre,

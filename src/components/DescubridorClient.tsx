@@ -427,13 +427,61 @@ function BadgeTendencia({ codigo, etiqueta }: { codigo?: string; etiqueta?: stri
   );
 }
 
-const TINTES_NACIONALES_MAPA: Record<Exclude<RegionClave, 'nacional'>, string> = {
-  norte: '#93C5FD',
-  noroeste: '#5EEAD4',
-  bajio: '#FCD34D',
-  centro: '#A5B4FC',
-  sur: '#6EE7B7'
-};
+const ESCALONES_AZUL_MAPA = ['#DBEAFE', '#B6D5FE', '#84B7FC', '#4E92F7', '#1E40AF'] as const;
+
+function obtenerColorCoropleticoAzul(
+  idReg: Exclude<RegionClave, 'nacional'>,
+  sueldosMediosRegion?: Record<string, number>
+): string {
+  const macroIds: Exclude<RegionClave, 'nacional'>[] = ['norte', 'noroeste', 'bajio', 'centro', 'sur'];
+  const entradasValidas = macroIds
+    .map(r => ({ id: r, val: Number(sueldosMediosRegion?.[r] || 0) }))
+    .filter(e => e.val > 0);
+  const valActual = Number(sueldosMediosRegion?.[idReg] || 0);
+
+  if (entradasValidas.length === 0 || valActual <= 0) {
+    return ESCALONES_AZUL_MAPA[2];
+  }
+
+  const ordenadas = [...entradasValidas].sort((a, b) => a.val - b.val);
+  const minSal = ordenadas[0].val;
+  const maxSal = ordenadas[ordenadas.length - 1].val;
+  if (maxSal <= minSal) {
+    return ESCALONES_AZUL_MAPA[2];
+  }
+
+  const indicesEmpate = ordenadas
+    .map((e, i) => (Math.abs(e.val - valActual) < 1 ? i : -1))
+    .filter(i => i >= 0);
+  const rankMedio =
+    indicesEmpate.length > 0
+      ? indicesEmpate.reduce((a, b) => a + b, 0) / indicesEmpate.length
+      : ordenadas.findIndex(e => e.id === idReg);
+  const normRank = ordenadas.length > 1 ? Math.max(0, rankMedio) / (ordenadas.length - 1) : 0.5;
+  const idx = Math.min(
+    ESCALONES_AZUL_MAPA.length - 1,
+    Math.round(normRank * (ESCALONES_AZUL_MAPA.length - 1))
+  );
+  return ESCALONES_AZUL_MAPA[idx];
+}
+
+function calcularQuintilRubro(rankRubro: number, totalViables: number) {
+  const total = Math.max(1, totalViables);
+  const ratio = rankRubro / total;
+  if (rankRubro === 1 || ratio <= 0.2) {
+    return { nivel: 5, fillClass: 'bg-emerald-600' };
+  }
+  if (ratio <= 0.4) {
+    return { nivel: 4, fillClass: 'bg-teal-600' };
+  }
+  if (ratio <= 0.6) {
+    return { nivel: 3, fillClass: 'bg-slate-500' };
+  }
+  if (ratio <= 0.8) {
+    return { nivel: 2, fillClass: 'bg-amber-500' };
+  }
+  return { nivel: 1, fillClass: 'bg-rose-500' };
+}
 
 function MapaMexicoMacroRegiones({
   regionActiva,
@@ -454,40 +502,30 @@ function MapaMexicoMacroRegiones({
     const esActiva = regionActiva === idReg;
     const esHover = regionHover === idReg;
 
-    if (esActiva) return { fill: info.colorHex, stroke: '#FFFFFF', strokeWidth: 2.3, opacity: 1 };
-    if (esHover) return { fill: info.colorHex, stroke: '#FFFFFF', strokeWidth: 2.1, opacity: 0.94 };
-    if (esNacional) {
+    if (esActiva) {
+      return { fill: info.colorHex, stroke: '#FFFFFF', strokeWidth: 2.3, opacity: 1 };
+    }
+    if (esHover) {
       return {
-        fill: TINTES_NACIONALES_MAPA[idReg] || '#93C5FD',
+        fill: esNacional ? '#2563EB' : info.colorHex,
         stroke: '#FFFFFF',
-        strokeWidth: 1.8,
-        opacity: 0.88
+        strokeWidth: 2.3,
+        opacity: esNacional ? 1 : 0.9
       };
     }
-    return { fill: '#E2E8F0', stroke: '#FFFFFF', strokeWidth: 1.5, opacity: 0.78 };
+    if (esNacional) {
+      return {
+        fill: obtenerColorCoropleticoAzul(idReg, sueldosMediosRegion),
+        stroke: '#FFFFFF',
+        strokeWidth: 1.9,
+        opacity: 1
+      };
+    }
+    return { fill: '#E2E8F0', stroke: '#FFFFFF', strokeWidth: 1.6, opacity: 0.85 };
   };
-
-  const mostrarPreviewHover = Boolean(regionHover && regionHover !== regionActiva);
-  const sueldoHover = mostrarPreviewHover && regionHover ? sueldosMediosRegion?.[regionHover] : undefined;
 
   return (
     <div className="relative w-full max-w-full overflow-hidden select-none space-y-1.5">
-      <div className="h-7 flex items-center justify-between gap-2 px-2.5 rounded-lg bg-white/95 border border-slate-200/90 text-[11px] text-slate-700">
-        {mostrarPreviewHover && regionHover && sueldoHover && sueldoHover > 0 ? (
-          <>
-            <span className="font-bold truncate">
-              {regionHover === 'nacional' ? 'Promedio nacional' : `Región ${REGIONES_META[regionHover]?.corto}`}
-            </span>
-            <strong className="font-black text-emerald-700 shrink-0 tabular-nums">
-              Salario medio: {formatoMoneda(sueldoHover)}/mes
-            </strong>
-          </>
-        ) : (
-          <span className="text-slate-600 font-medium truncate">
-            Pasa el cursor por una región para previsualizar su salario medio
-          </span>
-        )}
-      </div>
       <svg
         viewBox="15 10 560 368"
         role="group"
@@ -497,16 +535,21 @@ function MapaMexicoMacroRegiones({
       >
         {(['norte', 'noroeste', 'bajio', 'centro', 'sur'] as const).map((idReg) => {
           const info = REGIONES_META[idReg];
+          const estilo = obtenerEstiloPoligono(idReg);
           return (
             <path
               key={idReg}
               d={PATHS_CARTOGRAFICOS_MEXICO[idReg]}
-              style={obtenerEstiloPoligono(idReg)}
+              fill={estilo.fill}
+              fillOpacity={estilo.opacity}
+              stroke={estilo.stroke}
+              strokeWidth={estilo.strokeWidth}
+              strokeLinejoin="round"
               tabIndex={0}
               role="button"
               aria-label={`Seleccionar región ${info.nombre} (${info.estados})`}
               aria-pressed={regionActiva === idReg}
-              className="cursor-pointer transition-colors duration-200 focus-visible:outline-none focus-visible:stroke-[#1D4ED8] focus-visible:stroke-[3.5]"
+              className="cursor-pointer transition-[fill,fill-opacity,stroke] duration-200 outline-none focus:outline-none focus-visible:outline-none focus-visible:stroke-[#0F172A] focus-visible:stroke-[3.2]"
               onClick={() => onSelectRegion(idReg)}
               onMouseEnter={() => onHoverRegion(idReg)}
               onFocus={() => onHoverRegion(idReg)}
@@ -554,6 +597,28 @@ function MapaMexicoMacroRegiones({
           );
         })}
       </svg>
+
+      <div className="min-h-[20px] flex items-center justify-center gap-2 px-1 text-[10.5px] font-semibold text-slate-600">
+        {regionActiva === 'nacional' ? (
+          <div className="inline-flex items-center gap-1.5">
+            <span>Menor salario</span>
+            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+              {ESCALONES_AZUL_MAPA.map((hex) => (
+                <span
+                  key={hex}
+                  className="w-4 h-2 rounded-[2px] border border-slate-300/70"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </span>
+            <span>Mayor salario</span>
+          </div>
+        ) : (
+          <span>
+            Región seleccionada: <strong className="text-slate-900">{REGIONES_META[regionActiva].corto}</strong> · clic en otra zona para cambiar
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -1372,6 +1437,7 @@ export default function DescubridorClient({
 
   const carrerasRestantes = Math.max(0, totalFiltradas - 10);
   const regionMostradaEnTarjeta: RegionClave = regionHover || regionActiva;
+  const esVistaPreviaMapa = Boolean(regionHover && regionHover !== regionActiva);
   const infoRegionTarjeta = benchmarksDinamicosPorRegion[regionMostradaEnTarjeta] || benchmarksDinamicosPorRegion.nacional;
   const infoRegActiva = benchmarksDinamicosPorRegion[regionActiva] || benchmarksDinamicosPorRegion.nacional;
   const sueldoPrepaActual = infoRegActiva.sueldo_prepa[generoActivo];
@@ -1778,13 +1844,24 @@ export default function DescubridorClient({
                 />
               </div>
 
-              <div className="mt-4 p-4 bg-slate-50 rounded-2xl border border-slate-200/80 text-xs space-y-2.5">
+              <div
+                className={`mt-4 p-4 rounded-2xl border text-xs space-y-2.5 transition-colors ${
+                  esVistaPreviaMapa ? 'bg-blue-50/40 border-blue-300/90' : 'bg-slate-50 border-slate-200/80'
+                }`}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="font-black text-sm text-slate-900 block">{infoRegionTarjeta.nombre}</span>
-                    <span className="text-slate-600 text-[11px]">{infoRegionTarjeta.estados}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-black text-sm text-slate-900">{infoRegionTarjeta.nombre}</span>
+                      {esVistaPreviaMapa && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200 text-[10.5px] font-bold">
+                          Vista previa · clic para fijar
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-slate-600 text-[11px] block mt-0.5">{infoRegionTarjeta.estados}</span>
                   </div>
-                  <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg font-black">
+                  <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg font-black tabular-nums">
                     Media licenciatura: {formatoMoneda(infoRegionTarjeta.sueldo_lic)}/mes
                   </span>
                 </div>
@@ -1796,7 +1873,9 @@ export default function DescubridorClient({
                   </div>
                   <div className="bg-white p-2.5 rounded-xl border border-slate-200/60">
                     <span className="text-[11px] text-slate-600 block">Salto de formalidad laboral:</span>
-                    <strong className="text-slate-900 font-black">{infoRegionTarjeta.formalidad_prepa}% Prepa {'→'} {infoRegionTarjeta.formalidad_lic}% Licenciatura</strong>
+                    <strong className="text-slate-900 font-black tabular-nums">
+                      {Number(infoRegionTarjeta.formalidad_prepa).toFixed(1)}% Prepa {'→'} {Number(infoRegionTarjeta.formalidad_lic).toFixed(1)}% Licenciatura
+                    </strong>
                   </div>
                 </div>
               </div>
@@ -2343,10 +2422,21 @@ export default function DescubridorClient({
                 />
               </div>
 
-              <div className="mt-2.5 pt-2.5 border-t border-slate-100 text-xs">
-                <div className="flex items-center justify-between font-bold text-slate-900 mb-0.5">
-                  <span>{infoRegionTarjeta.nombre}</span>
-                  <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-black text-[11px]">
+              <div
+                className={`mt-2.5 pt-2.5 border-t text-xs transition-colors ${
+                  esVistaPreviaMapa ? 'border-blue-200' : 'border-slate-100'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1.5 font-bold text-slate-900 mb-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <span>{infoRegionTarjeta.nombre}</span>
+                    {esVistaPreviaMapa && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-bold">
+                        Vista previa · clic para fijar
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-black text-[11px] tabular-nums">
                     Media licenciatura: {formatoMoneda(infoRegionTarjeta.sueldo_lic)}
                   </span>
                 </div>
@@ -2358,7 +2448,9 @@ export default function DescubridorClient({
                   </div>
                   <div>
                     <span className="text-slate-600 block">Salto de formalidad laboral:</span>
-                    <strong className="text-slate-800">{infoRegionTarjeta.formalidad_prepa}% Prepa {'→'} {infoRegionTarjeta.formalidad_lic}% Lic.</strong>
+                    <strong className="text-slate-800 tabular-nums">
+                      {Number(infoRegionTarjeta.formalidad_prepa).toFixed(1)}% Prepa {'→'} {Number(infoRegionTarjeta.formalidad_lic).toFixed(1)}% Lic.
+                    </strong>
                   </div>
                 </div>
               </div>
@@ -2920,60 +3012,115 @@ export default function DescubridorClient({
                             )}
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-3 gap-y-2 pt-2.5 border-t border-slate-100">
-                            {carrera.desglosePrioridades.map((item) => {
-                              const esOroRubro = item.rankRubro === 1;
-                              const esPlataRubro = item.rankRubro === 2;
-                              const esBronceRubro = item.rankRubro === 3;
-                              const esFondo3Rubro = item.totalViables > 6 && item.rankRubro > item.totalViables - 3;
+                          {(() => {
+                            const esAfinidad5 =
+                              modoEvaluacion === 'afinidad' && carrera.desglosePrioridades.length === 5;
+                            const numItems = carrera.desglosePrioridades.length;
+                            const gridClass =
+                              modoEvaluacion === 'calificacion'
+                                ? 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 pt-2.5 border-t border-slate-100'
+                                : esAfinidad5
+                                  ? 'grid grid-cols-1 sm:grid-cols-6 gap-2.5 pt-2.5 border-t border-slate-100'
+                                  : numItems === 1
+                                    ? 'grid grid-cols-1 gap-2.5 pt-2.5 border-t border-slate-100'
+                                    : numItems === 2 || numItems === 4
+                                      ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2.5 border-t border-slate-100'
+                                      : 'grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2.5 border-t border-slate-100';
 
-                              let cellBg = 'bg-slate-50/75';
-                              let rankBadgeStyle = 'bg-slate-200/75 text-slate-700';
-                              let rankIcon = null;
+                            return (
+                              <div className={gridClass}>
+                                {carrera.desglosePrioridades.map((item) => {
+                                  const esOroRubro = item.rankRubro === 1;
+                                  const esPlataRubro = item.rankRubro === 2;
+                                  const esBronceRubro = item.rankRubro === 3;
+                                  const esRezagoFuerte =
+                                    item.totalViables > 6 &&
+                                    (item.rankRubro > item.totalViables - 3 ||
+                                      item.rankRubro / item.totalViables > 0.85);
+                                  const quintil = calcularQuintilRubro(item.rankRubro, item.totalViables);
+                                  const estiloPrio = obtenerEstiloJerarquiaPrioridad(item.orden);
 
-                              if (esOroRubro) {
-                                cellBg = 'bg-amber-50/75';
-                                rankBadgeStyle = 'bg-amber-100 text-amber-900 border border-amber-300';
-                                rankIcon = <Trophy className="w-3 h-3 text-amber-600 shrink-0" aria-hidden="true" />;
-                              } else if (esPlataRubro) {
-                                cellBg = 'bg-slate-100/90';
-                                rankBadgeStyle = 'bg-slate-200 text-slate-900 border border-slate-300';
-                                rankIcon = <Medal className="w-3 h-3 text-slate-600 shrink-0" aria-hidden="true" />;
-                              } else if (esBronceRubro) {
-                                cellBg = 'bg-orange-50/65';
-                                rankBadgeStyle = 'bg-orange-100 text-orange-900 border border-orange-300';
-                                rankIcon = <Medal className="w-3 h-3 text-orange-600 shrink-0" aria-hidden="true" />;
-                              } else if (esFondo3Rubro) {
-                                cellBg = 'bg-rose-50/65';
-                                rankBadgeStyle = 'bg-rose-100 text-rose-800 border border-rose-200';
-                                rankIcon = <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" aria-hidden="true" />;
-                              }
+                                  let cellStyle = 'bg-white border border-slate-200/80';
+                                  let rankBadgeStyle = 'bg-slate-100 text-slate-700 border border-slate-200/80';
+                                  let rankIcon = null;
 
-                              return (
-                                <div
-                                  key={item.orden}
-                                  className={`px-2.5 py-2 rounded-xl flex flex-col justify-between gap-1 ${cellBg}`}
-                                >
-                                  <div className="flex items-center justify-between gap-1.5 text-[11px]">
-                                    <span className="font-extrabold text-slate-800 leading-tight">
-                                      {modoEvaluacion === 'calificacion' ? item.label : `#${item.orden} · ${item.label}`}
-                                    </span>
-                                    <span
-                                      title={`Posición #${item.rankRubro} de ${item.totalViables} carreras en ${item.label}`}
-                                      className={`inline-flex items-center gap-1 font-black px-1.5 py-0.5 rounded text-[10px] shrink-0 tabular-nums ${rankBadgeStyle}`}
+                                  if (esOroRubro) {
+                                    cellStyle = 'bg-amber-50/75 border border-amber-300/90';
+                                    rankBadgeStyle = 'bg-amber-100 text-amber-900 border border-amber-300';
+                                    rankIcon = <Trophy className="w-3 h-3 text-amber-600 shrink-0" aria-hidden="true" />;
+                                  } else if (esPlataRubro) {
+                                    cellStyle = 'bg-slate-100/85 border border-slate-300';
+                                    rankBadgeStyle = 'bg-slate-200 text-slate-900 border border-slate-300';
+                                    rankIcon = <Medal className="w-3 h-3 text-slate-600 shrink-0" aria-hidden="true" />;
+                                  } else if (esBronceRubro) {
+                                    cellStyle = 'bg-orange-50/70 border border-orange-300/85';
+                                    rankBadgeStyle = 'bg-orange-100 text-orange-900 border border-orange-300';
+                                    rankIcon = <Medal className="w-3 h-3 text-orange-600 shrink-0" aria-hidden="true" />;
+                                  } else if (esRezagoFuerte) {
+                                    cellStyle = 'bg-rose-50/65 border border-rose-200/90';
+                                    rankBadgeStyle = 'bg-rose-100 text-rose-800 border border-rose-200';
+                                    rankIcon = <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" aria-hidden="true" />;
+                                  }
+
+                                  const colSpanClass = esAfinidad5
+                                    ? item.orden <= 2
+                                      ? 'sm:col-span-3'
+                                      : 'sm:col-span-2'
+                                    : '';
+
+                                  return (
+                                    <div
+                                      key={item.orden}
+                                      className={`px-2.5 py-2 rounded-xl flex flex-col justify-between gap-1.5 ${cellStyle} ${colSpanClass}`}
                                     >
-                                      {rankIcon}
-                                      <span>#{item.rankRubro}/{item.totalViables}</span>
-                                    </span>
-                                  </div>
+                                      <div className="flex items-center justify-between gap-1.5 text-[11px]">
+                                        <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-800 leading-tight min-w-0">
+                                          {modoEvaluacion === 'afinidad' && (
+                                            <span
+                                              aria-label={`Prioridad ${item.orden}`}
+                                              className={`w-4 h-4 rounded-full text-[10px] font-black inline-flex items-center justify-center shrink-0 tabular-nums ${estiloPrio.badge}`}
+                                            >
+                                              {item.orden}
+                                            </span>
+                                          )}
+                                          <span className="truncate">{item.label}</span>
+                                        </span>
+                                        <span
+                                          title={`Posición #${item.rankRubro} de ${item.totalViables} carreras en ${item.label}`}
+                                          className={`inline-flex items-center gap-1 font-black px-1.5 py-0.5 rounded text-[10px] shrink-0 tabular-nums ${rankBadgeStyle}`}
+                                        >
+                                          {rankIcon}
+                                          <span>#{item.rankRubro}/{item.totalViables}</span>
+                                        </span>
+                                      </div>
 
-                                  <span className="text-[11px] text-slate-600 font-semibold leading-snug">
-                                    {item.datoReal}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
+                                      <div className="flex items-end justify-between gap-2">
+                                        <span className="text-[11px] text-slate-600 font-semibold leading-snug min-w-0">
+                                          {item.datoReal}
+                                        </span>
+                                        <span
+                                          role="img"
+                                          aria-label={`Nivel ${quintil.nivel} de 5 · Posición #${item.rankRubro} de ${item.totalViables}`}
+                                          title={`Nivel ${quintil.nivel} de 5 · Posición #${item.rankRubro} de ${item.totalViables}`}
+                                          className="inline-flex items-center gap-[2px] shrink-0 pb-0.5"
+                                        >
+                                          {[1, 2, 3, 4, 5].map(bloque => (
+                                            <span
+                                              key={bloque}
+                                              aria-hidden="true"
+                                              className={`w-[5px] h-2.5 rounded-[1.5px] ${
+                                                bloque <= quintil.nivel ? quintil.fillClass : 'bg-slate-200/90'
+                                              }`}
+                                            />
+                                          ))}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
 

@@ -641,7 +641,7 @@ export default function GraficaPredictiva({
   }, [loading, resumen, onStatsChange]);
 
   return (
-    <div className="bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-shadow duration-300 h-full flex flex-col justify-between">
+    <div className="bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md transition-shadow duration-300 h-full min-w-0 flex flex-col justify-between">
       <div>
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-4 pb-3.5 border-b border-slate-100">
           <div>
@@ -733,7 +733,7 @@ export default function GraficaPredictiva({
         )}
       </div>
 
-      <div className="h-72 md:h-80 w-full relative">
+      <div className="h-[300px] md:h-[320px] w-full min-w-0 relative">
         {loading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/80 z-10">
             <Loader2 className="w-7 h-7 animate-spin text-blue-600 mb-2" />
@@ -742,7 +742,13 @@ export default function GraficaPredictiva({
         )}
 
         {chartData.length > 0 && !loading ? (
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+            minWidth={0}
+            minHeight={260}
+            initialDimension={{ width: 640, height: 300 }}
+          >
             <ComposedChart data={chartData} margin={{ top: 26, right: 32, left: 2, bottom: 8 }}>
               <defs>
                 <linearGradient id="gradienteSalarioLic" x1="0" y1="0" x2="0" y2="1">

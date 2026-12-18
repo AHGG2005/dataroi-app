@@ -158,16 +158,37 @@ export interface SemaforoROIItem {
   etiqueta: string;
   claseBadge: string;
   colorBarra: string;
+  tono: 'emerald' | 'amber' | 'rose';
+}
+
+export interface ParamsSemaforoROI {
+  recuperacionBolsillo: number | null;
+  recuperacionEconomica: number | null;
+  balanceEconomico10Anios: number;
+  vpn30Anios: number;
+  paybackDescontado: number | null;
 }
 
 export const formatoMoneda = (valor: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(valor || 0);
 
 export const formatoMonedaCorta = (valor: number) => {
-  const abs = Math.abs(valor || 0);
-  if (abs >= 1_000_000) return `$${(valor / 1_000_000).toFixed(2)}M`;
-  if (abs >= 1000) return `$${(valor / 1000).toFixed(1)}k`;
-  return `$${Math.round(valor || 0)}`;
+  const n = Number(valor) || 0;
+  const signo = n < 0 ? '-' : '';
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000) return `${signo}$${(abs / 1_000_000).toFixed(2)}M`;
+  if (abs >= 1000) return `${signo}$${(abs / 1000).toFixed(1)}k`;
+  return `${signo}$${Math.round(abs)}`;
+};
+
+export const formatoVpnCorto = (valor: number) => {
+  const n = Number(valor) || 0;
+  const signo = n >= 0 ? '+' : '-';
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000) return `${signo}$${(abs / 1_000_000).toFixed(2)}M`;
+  if (abs >= 100_000) return `${signo}$${Math.round(abs / 1000)}k`;
+  if (abs >= 1000) return `${signo}$${(abs / 1000).toFixed(1)}k`;
+  return `${signo}$${Math.round(abs)}`;
 };
 
 export function splitListaPipe(texto?: string | null): string[] {
@@ -184,10 +205,31 @@ export function splitParrafos(texto?: string | null): string[] {
     .filter(Boolean);
 }
 
-export function formatearAniosROI(anios: number | null): string {
-  if (anios === null) return 'Sin retorno positivo frente a Prepa';
+export function formatearAniosROI(
+  anios: number | null,
+  opciones?: { corto?: boolean; puedeRecuperarDespues30?: boolean }
+): string {
+  if (anios === null || !Number.isFinite(anios)) {
+    if (opciones?.puedeRecuperarDespues30) return '>30 años';
+    return opciones?.corto ? 'Sin retorno' : 'Sin retorno positivo vs. Prepa';
+  }
+  if (anios > 30) return '>30 años';
   if (anios === 1) return '1 año';
   return `${anios} años`;
+}
+
+export function describirRecuperacionROI(
+  detalle: { anios: number | null; superaHorizonte: boolean; aniosEstimadosSinTope: number | null }
+): string | undefined {
+  if (detalle.anios !== null && detalle.anios <= 30) {
+    return `Recuperación estimada en ${detalle.anios} años laborales integrando la curva por edad y la tasa de ocupación.`;
+  }
+  if (detalle.superaHorizonte) {
+    return detalle.aniosEstimadosSinTope !== null
+      ? `Supera 30 años laborales (estimado teórico: ${detalle.aniosEstimadosSinTope} años al ritmo de la etapa senior).`
+      : 'Supera el horizonte laboral de 30 años tras el egreso.';
+  }
+  return 'Los flujos salariales frente a preparatoria no alcanzan a recuperar la inversión en el horizonte laboral.';
 }
 
 export function obtenerSectorDominanteCorto(sat: Partial<SateliteCulturaRow> | null | undefined): string {
@@ -593,23 +635,64 @@ export function construirEmbudoAnuiesRegion(
   };
 }
 
-export function resolverSemaforoROI(aniosRetornoBolsillo: number | null): SemaforoROIItem {
-  if (aniosRetornoBolsillo === null) {
-    return { etiqueta: 'Sin retorno positivo vs. Prepa', claseBadge: 'bg-rose-50 text-rose-700 border-rose-200', colorBarra: 'bg-rose-500' };
+export function resolverSemaforoROI(params: ParamsSemaforoROI): SemaforoROIItem {
+  const {
+    recuperacionBolsillo,
+    recuperacionEconomica,
+    balanceEconomico10Anios,
+    vpn30Anios,
+    paybackDescontado
+  } = params;
+
+  if (recuperacionBolsillo === null || recuperacionBolsillo > 30) {
+    return {
+      etiqueta: 'No recupera en 30 años',
+      claseBadge: 'bg-rose-50 text-rose-800 border-rose-200',
+      colorBarra: 'bg-rose-600',
+      tono: 'rose'
+    };
   }
-  if (aniosRetornoBolsillo > 14) {
-    return { etiqueta: 'Riesgo financiero (sobrecosto)', claseBadge: 'bg-rose-50 text-rose-700 border-rose-200', colorBarra: 'bg-gradient-to-r from-rose-600 to-orange-500' };
+
+  const bolsilloRapido = recuperacionBolsillo <= 7.5;
+
+  if (vpn30Anios <= 0) {
+    if (bolsilloRapido) {
+      return {
+        etiqueta: 'Bolsillo rápido · No supera CETES',
+        claseBadge: 'bg-amber-50 text-amber-900 border-amber-300',
+        colorBarra: 'bg-amber-500',
+        tono: 'amber'
+      };
+    }
+    return {
+      etiqueta: 'Retorno económico negativo',
+      claseBadge: 'bg-rose-50 text-rose-800 border-rose-200',
+      colorBarra: 'bg-rose-600',
+      tono: 'rose'
+    };
   }
-  if (aniosRetornoBolsillo > 7.5) {
-    return { etiqueta: 'Retorno lento (exige beca alta)', claseBadge: 'bg-amber-50 text-amber-800 border-amber-200', colorBarra: 'bg-gradient-to-r from-amber-500 to-yellow-400' };
+
+  if (
+    bolsilloRapido &&
+    balanceEconomico10Anios >= 0 &&
+    recuperacionEconomica !== null &&
+    recuperacionEconomica <= 15 &&
+    paybackDescontado !== null &&
+    paybackDescontado <= 20
+  ) {
+    return {
+      etiqueta: 'Alta viabilidad económica',
+      claseBadge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      colorBarra: 'bg-emerald-600',
+      tono: 'emerald'
+    };
   }
-  if (aniosRetornoBolsillo > 3.5) {
-    return { etiqueta: 'Retorno moderado (plazo medio)', claseBadge: 'bg-blue-50 text-blue-700 border-blue-200', colorBarra: 'bg-gradient-to-r from-blue-600 to-indigo-500' };
-  }
+
   return {
-    etiqueta: 'Retorno rápido (alta viabilidad)',
-    claseBadge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    colorBarra: 'bg-gradient-to-r from-emerald-600 to-teal-400'
+    etiqueta: bolsilloRapido ? 'Bolsillo rápido · Retorno económico lento' : 'Retorno económico lento',
+    claseBadge: 'bg-amber-50 text-amber-900 border-amber-300',
+    colorBarra: 'bg-amber-500',
+    tono: 'amber'
   };
 }
 
@@ -1039,24 +1122,12 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
 
   const costoAcademicoSemestral = colegiaturaMensualROI * 6;
   const costoColegiaturaTotal = costoAcademicoSemestral * semestresROI;
-  const inversionDirectaBolsillo = costoColegiaturaTotal + costoTitulacionROI + costoOperativoROI;
-
   const mesesEstudioTotales = semestresROI * 6;
-  const costoOportunidadNeto = Math.round(sueldoPrepaParaROI * mesesEstudioTotales * (1 - nivelTrabajoEstudio));
-  const inversionEconomicaTotalMincer = inversionDirectaBolsillo + costoOportunidadNeto;
-
   const bonoAnualROI = (sueldoParaRadar - sueldoPrepaParaROI) * 12;
-  const aniosRetornoBolsillo = bonoAnualROI > 0 ? Number((inversionDirectaBolsillo / bonoAnualROI).toFixed(1)) : null;
-  const aniosRetornoEconomicoMincer = bonoAnualROI > 0 ? Number((inversionEconomicaTotalMincer / bonoAnualROI).toFixed(1)) : null;
-  const gananciaNeta10Anios = bonoAnualROI * 10 - inversionDirectaBolsillo;
-  const gananciaNeta10AniosMincer = bonoAnualROI * 10 - inversionEconomicaTotalMincer;
 
-  const analisisFinanciero30A = calcularAnalisisFinancieroAvanzadoROI({
+  const baseParamsRoiUnificado = {
     sueldoCarrera: sueldoParaRadar,
     sueldoPrepa: sueldoPrepaParaROI,
-    colegiaturaMensual: colegiaturaMensualROI,
-    semestres: semestresROI,
-    costoTitulacion: costoTitulacionROI,
     costoEquipo: costoOperativoROI,
     nivelTrabajoEstudio,
     tasaDesempleoPct: desempleoSeguro,
@@ -1064,18 +1135,54 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
     factorSalarioJoven: perfilEdadUI?.factor_salario_joven ?? 1.0,
     sueldoCarreraJoven: sueldoJovenCarrera,
     sueldoPrepaJoven,
-    sueldoCarreraConsolidado30Mas: sueldoConsolidado30_40 ?? sueldoParaRadar,
-    sueldoCarreraSenior41Mas: sueldoSenior41Mas ?? sueldoConsolidado30_40 ?? sueldoParaRadar,
+    sueldoCarreraConsolidado30Mas: sueldoConsolidado30_40,
+    sueldoCarreraSenior41Mas: sueldoSenior41Mas,
     sueldoPrepa30Mas
+  };
+
+  const analisisFinanciero30A = calcularAnalisisFinancieroAvanzadoROI({
+    ...baseParamsRoiUnificado,
+    colegiaturaMensual: colegiaturaMensualROI,
+    semestres: semestresROI,
+    costoTitulacion: costoTitulacionROI
   });
 
-  const invArqPublica = semestresDefaultCarrera * (costosRoi.publica.colegiatura_mensual * 6) + costosRoi.publica.titulacion + costoOperativoROI;
-  const invArqPrivMedia = semestresDefaultCarrera * (costosRoi.privada_media.colegiatura_mensual * 6) + costosRoi.privada_media.titulacion + costoOperativoROI;
-  const invArqPrivElite = semestresDefaultCarrera * (costosRoi.privada_elite.colegiatura_mensual * 6) + costosRoi.privada_elite.titulacion + costoOperativoROI;
+  const inversionDirectaBolsillo = analisisFinanciero30A.inversionDirectaBolsillo;
+  const costoOportunidadNeto = analisisFinanciero30A.costoOportunidadNeto;
+  const costoOportunidadSinTrabajo = Math.round(analisisFinanciero30A.sueldoPrepaCostoOportunidad * mesesEstudioTotales);
+  const ahorroOportunidadTrabajo = Math.max(0, costoOportunidadSinTrabajo - costoOportunidadNeto);
+  const inversionEconomicaTotalMincer = analisisFinanciero30A.inversionEconomicaTotal;
+  const aniosRetornoBolsillo = analisisFinanciero30A.recuperacionBolsillo;
+  const aniosRetornoEconomicoMincer = analisisFinanciero30A.recuperacionEconomica;
+  const gananciaNeta10Anios = analisisFinanciero30A.balanceBolsillo10Anios;
+  const gananciaNeta10AniosMincer = analisisFinanciero30A.balanceEconomico10Anios;
 
-  const aniosArqPublica = bonoAnualROI > 0 ? Number((invArqPublica / bonoAnualROI).toFixed(1)) : null;
-  const aniosArqPrivMedia = bonoAnualROI > 0 ? Number((invArqPrivMedia / bonoAnualROI).toFixed(1)) : null;
-  const aniosArqPrivElite = bonoAnualROI > 0 ? Number((invArqPrivElite / bonoAnualROI).toFixed(1)) : null;
+  const escenarioArqPublica = calcularAnalisisFinancieroAvanzadoROI({
+    ...baseParamsRoiUnificado,
+    colegiaturaMensual: costosRoi.publica.colegiatura_mensual,
+    semestres: semestresDefaultCarrera,
+    costoTitulacion: costosRoi.publica.titulacion
+  });
+  const escenarioArqPrivMedia = calcularAnalisisFinancieroAvanzadoROI({
+    ...baseParamsRoiUnificado,
+    colegiaturaMensual: costosRoi.privada_media.colegiatura_mensual,
+    semestres: semestresDefaultCarrera,
+    costoTitulacion: costosRoi.privada_media.titulacion
+  });
+  const escenarioArqPrivElite = calcularAnalisisFinancieroAvanzadoROI({
+    ...baseParamsRoiUnificado,
+    colegiaturaMensual: costosRoi.privada_elite.colegiatura_mensual,
+    semestres: semestresDefaultCarrera,
+    costoTitulacion: costosRoi.privada_elite.titulacion
+  });
+
+  const invArqPublica = escenarioArqPublica.inversionDirectaBolsillo;
+  const invArqPrivMedia = escenarioArqPrivMedia.inversionDirectaBolsillo;
+  const invArqPrivElite = escenarioArqPrivElite.inversionDirectaBolsillo;
+
+  const aniosArqPublica = escenarioArqPublica.recuperacionBolsillo;
+  const aniosArqPrivMedia = escenarioArqPrivMedia.recuperacionBolsillo;
+  const aniosArqPrivElite = escenarioArqPrivElite.recuperacionBolsillo;
 
   const etiquetaColegiaturaReceta =
     colegiaturaMensualROI === 0
@@ -1089,7 +1196,13 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
     : `Equipo ${formatoMoneda(costoOperativoROI)}`;
   const supuestoROICortoTexto = `${semestresROI} semestres (${(semestresROI / 2).toFixed(1)} años) · ${etiquetaColegiaturaReceta} · Titulación ${formatoMoneda(costoTitulacionROI)} · ${etiquetaCostoOperativoCorto}`;
 
-  const semaforoROI = resolverSemaforoROI(aniosRetornoBolsillo);
+  const semaforoROI = resolverSemaforoROI({
+    recuperacionBolsillo: aniosRetornoBolsillo,
+    recuperacionEconomica: aniosRetornoEconomicoMincer,
+    balanceEconomico10Anios: gananciaNeta10AniosMincer,
+    vpn30Anios: analisisFinanciero30A.vpn30Anios,
+    paybackDescontado: analisisFinanciero30A.paybackDescontado
+  });
 
   const pilaresMedios = mediaMercadoActiva.pilaresMedios;
   const datosPilaresLollipop: PilarLollipopItem[] = [...PILARES_DATAROI_DEF]
@@ -1279,6 +1392,8 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
     inversionDirectaBolsillo,
     mesesEstudioTotales,
     costoOportunidadNeto,
+    costoOportunidadSinTrabajo,
+    ahorroOportunidadTrabajo,
     inversionEconomicaTotalMincer,
     bonoAnualROI,
     aniosRetornoBolsillo,
@@ -1286,6 +1401,9 @@ export function calcularContextoFichaCarrera(params: ParamsContextoFichaCarrera)
     gananciaNeta10Anios,
     gananciaNeta10AniosMincer,
     analisisFinanciero30A,
+    escenarioArqPublica,
+    escenarioArqPrivMedia,
+    escenarioArqPrivElite,
     invArqPublica,
     invArqPrivMedia,
     invArqPrivElite,
@@ -1328,6 +1446,8 @@ export interface QuerySyncCarreraParsed {
   tit?: number;
   trab?: NivelTrabajoEstudio;
   gasto?: 'estandar' | 'supervivencia';
+  tasa?: number;
+  abrirZona30A?: boolean;
   tab?: SeccionFichaId | 'todas';
 }
 
@@ -1344,6 +1464,7 @@ export function parsearQueryCarrera(
   const titParam = searchParams.get('tit');
   const trabParam = searchParams.get('trab');
   const gastoParam = searchParams.get('gasto');
+  const tasaParam = searchParams.get('tasa');
   const tabParam = searchParams.get('tab');
 
   const region =
@@ -1376,8 +1497,15 @@ export function parsearQueryCarrera(
   const tit = titParam !== null && titParam !== '' && Number(titParam) >= 0 ? Number(titParam) : cfgUni.titulacion;
   const trab: NivelTrabajoEstudio = trabParam === '0.5' ? 0.5 : trabParam === '1' ? 1 : 0;
 
+  const tasaNum = tasaParam !== null && tasaParam !== '' ? Number(tasaParam) : NaN;
+  const tasa =
+    Number.isFinite(tasaNum) && tasaNum >= 2.0 && tasaNum <= 8.0
+      ? Number(tasaNum.toFixed(1))
+      : undefined;
+  const abrirZona30A = tasa !== undefined;
+
   return {
-    hasParams: Boolean(region || genero || uni || semParam || colParam || titParam || trabParam || gasto || tab),
+    hasParams: Boolean(region || genero || uni || semParam || colParam || titParam || trabParam || gasto || tasa !== undefined || tab),
     region,
     genero,
     vinoDeDescubridor: Boolean(regionParam || generoParam),
@@ -1388,6 +1516,8 @@ export function parsearQueryCarrera(
     tit,
     trab,
     gasto,
+    tasa,
+    abrirZona30A,
     tab
   };
 }

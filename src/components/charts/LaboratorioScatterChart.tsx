@@ -550,8 +550,8 @@ export default function LaboratorioScatterChart({
       </div>
 
       {/* Plano SVG Recharts */}
-      <div ref={containerRef} className="w-full flex-1 min-h-0">
-        <ResponsiveContainer width="100%" height="100%">
+      <div ref={containerRef} className="w-full flex-1 min-h-0 min-w-0">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <ScatterChart margin={CHART_MARGIN}>
             <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
             <XAxis

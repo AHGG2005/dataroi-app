@@ -122,28 +122,58 @@ export function construirHojasFichaCarrera(params: ParamsExportacionFicha) {
     ] as ValorCeldaExcel[]] : []),
     [
       'Escenario ROI 1: Universidad Pública Estándar',
-      { v: ctx.aniosArqPublica !== null ? `${formatearAniosROI(ctx.aniosArqPublica)} de trabajo (Inversión: ${formatoMoneda(ctx.invArqPublica)})` : 'Sin retorno positivo vs. Prepa', s: 'winner' },
+      {
+        v: `${formatearAniosROI(ctx.aniosArqPublica, {
+          corto: true,
+          puedeRecuperarDespues30: ctx.escenarioArqPublica.recuperacionBolsilloDetalle.superaHorizonte
+        })} (Inversión: ${formatoMoneda(ctx.invArqPublica)} · VPN 30a: ${formatoMoneda(ctx.escenarioArqPublica.vpn30Anios)})`,
+        s: ctx.escenarioArqPublica.vpn30Anios >= 0 ? 'winner' : 'warning'
+      },
       `Supuesto: ${semestresDefaultCarrera} semestres · Cuota pública ${formatoMoneda(ctx.costosRoi.publica.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(ctx.costosRoi.publica.titulacion)} + Gasto Operativo ${formatoMoneda(ctx.costoOperativoROI)}`
     ],
     [
       'Escenario ROI 2: Universidad Privada Media',
-      { v: ctx.aniosArqPrivMedia !== null ? `${formatearAniosROI(ctx.aniosArqPrivMedia)} de trabajo (Inversión: ${formatoMoneda(ctx.invArqPrivMedia)})` : 'Sin retorno positivo vs. Prepa', s: 'bold' },
+      {
+        v: `${formatearAniosROI(ctx.aniosArqPrivMedia, {
+          corto: true,
+          puedeRecuperarDespues30: ctx.escenarioArqPrivMedia.recuperacionBolsilloDetalle.superaHorizonte
+        })} (Inversión: ${formatoMoneda(ctx.invArqPrivMedia)} · VPN 30a: ${formatoMoneda(ctx.escenarioArqPrivMedia.vpn30Anios)})`,
+        s: ctx.escenarioArqPrivMedia.vpn30Anios >= 0 ? 'bold' : 'warning'
+      },
       `Supuesto: ${semestresDefaultCarrera} semestres · Colegiatura ${formatoMoneda(ctx.costosRoi.privada_media.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(ctx.costosRoi.privada_media.titulacion)} + Gasto Operativo ${formatoMoneda(ctx.costoOperativoROI)}`
     ],
     [
       'Escenario ROI 3: Universidad Privada Élite',
-      { v: ctx.aniosArqPrivElite !== null ? `${formatearAniosROI(ctx.aniosArqPrivElite)} de trabajo (Inversión: ${formatoMoneda(ctx.invArqPrivElite)})` : 'Sin retorno positivo vs. Prepa', s: 'bold' },
+      {
+        v: `${formatearAniosROI(ctx.aniosArqPrivElite, {
+          corto: true,
+          puedeRecuperarDespues30: ctx.escenarioArqPrivElite.recuperacionBolsilloDetalle.superaHorizonte
+        })} (Inversión: ${formatoMoneda(ctx.invArqPrivElite)} · VPN 30a: ${formatoMoneda(ctx.escenarioArqPrivElite.vpn30Anios)})`,
+        s: ctx.escenarioArqPrivElite.vpn30Anios >= 0 ? 'bold' : 'warning'
+      },
       `Supuesto: ${semestresDefaultCarrera} semestres · Colegiatura ${formatoMoneda(ctx.costosRoi.privada_elite.colegiatura_mensual)}/mes + Titulación ${formatoMoneda(ctx.costosRoi.privada_elite.titulacion)} + Gasto Operativo ${formatoMoneda(ctx.costoOperativoROI)}`
     ],
     [
       'Simulación Personalizada Activa (Bolsillo)',
-      { v: `${formatearAniosROI(ctx.aniosRetornoBolsillo)} (${ctx.semaforoROI.etiqueta})`, s: 'section' },
-      `${ctx.supuestoROICortoTexto} · Ganancia neta a 10 años: ${formatoMoneda(ctx.gananciaNeta10Anios)}`
+      {
+        v: `${formatearAniosROI(ctx.aniosRetornoBolsillo, {
+          corto: true,
+          puedeRecuperarDespues30: ctx.analisisFinanciero30A.recuperacionBolsilloDetalle.superaHorizonte
+        })} (${ctx.semaforoROI.etiqueta})`,
+        s: 'section'
+      },
+      `${ctx.supuestoROICortoTexto} · Balance de bolsillo a 10 años: ${formatoMoneda(ctx.gananciaNeta10Anios)}`
     ],
     [
       'Simulación Económica Total (Con Costo de Oportunidad)',
-      { v: `${formatearAniosROI(ctx.aniosRetornoEconomicoMincer)} (Inversión económica total: ${formatoMoneda(ctx.inversionEconomicaTotalMincer)})`, s: 'bold' },
-      `Incluye ${formatoMoneda(ctx.costoOportunidadNeto)} MXN de sueldos de preparatoria no percibidos durante ${ctx.mesesEstudioTotales} meses de estudio (${
+      {
+        v: `${formatearAniosROI(ctx.aniosRetornoEconomicoMincer, {
+          corto: true,
+          puedeRecuperarDespues30: ctx.analisisFinanciero30A.recuperacionEconomicaDetalle.superaHorizonte
+        })} (Inversión económica total: ${formatoMoneda(ctx.inversionEconomicaTotalMincer)})`,
+        s: 'bold'
+      },
+      `Incluye ${formatoMoneda(ctx.costoOportunidadNeto)} MXN de sueldos de preparatoria joven (${formatoMoneda(ctx.analisisFinanciero30A.sueldoPrepaCostoOportunidad)}/mes) no percibidos durante ${ctx.mesesEstudioTotales} meses de estudio (${
         nivelTrabajoEstudio === 0 ? 'Sin trabajar al estudiar' : nivelTrabajoEstudio === 0.5 ? 'Trabajando medio tiempo 50%' : 'Trabajando tiempo completo 100%'
       }) · Balance económico neto a 10 años: ${formatoMoneda(ctx.gananciaNeta10AniosMincer)}`
     ],
@@ -390,7 +420,10 @@ export function construirPayloadPDFCarrera(params: ParamsExportacionFicha): Repo
         }
       : null,
     inversionTotalROI: ctx.inversionDirectaBolsillo,
-    aniosRetornoTexto: formatearAniosROI(ctx.aniosRetornoBolsillo),
+    aniosRetornoTexto: formatearAniosROI(ctx.aniosRetornoBolsillo, {
+      corto: true,
+      puedeRecuperarDespues30: ctx.analisisFinanciero30A.recuperacionBolsilloDetalle.superaHorizonte
+    }),
     semaforoROI: ctx.semaforoROI.etiqueta,
     gananciaNeta10Anios: ctx.gananciaNeta10Anios,
     supuestoROICorto: `Inv. Bolsillo (${semestresROI} sem): ${formatoMoneda(ctx.inversionDirectaBolsillo)} | Neto 10a: ${formatoMoneda(ctx.gananciaNeta10Anios)}`,

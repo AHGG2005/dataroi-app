@@ -101,12 +101,15 @@ interface VariableCrudaMeta {
   mejorAlto: boolean;
   pasoInterpretacion: number;
   descripcion: string;
+  permiteNegativos?: boolean;
 }
+
+const VARIABLES_CON_NEGATIVOS = new Set(['prima_prepa_pct', 'prima_prepa', 'cambio_real_pct']);
 
 const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'sueldo_mensual', grupo: 'salario_empleo', nombre: 'Salario mensual promedio (MXN)', corto: 'Salario mensual', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en microdatos ENOE (pesos constantes del corte activo).' },
   { id: 'sueldo_joven_22_29', grupo: 'salario_empleo', nombre: 'Salario joven 22–29 años (MXN)', corto: 'Salario joven 22–29', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en ENOE para recién egresados de 22 a 29 años.' },
-  { id: 'prima_prepa_pct', grupo: 'salario_empleo', nombre: 'Prima salarial vs. preparatoria (%)', corto: 'Prima vs. Prepa', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Diferencial porcentual del salario universitario sobre el sueldo base de bachillerato en la región.' },
+  { id: 'prima_prepa_pct', grupo: 'salario_empleo', nombre: 'Prima salarial vs. preparatoria (%)', corto: 'Prima vs. Prepa', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, permiteNegativos: true, descripcion: 'Diferencial porcentual del salario universitario sobre el sueldo base de bachillerato en la región.' },
   { id: 'calidad_oit_pct', grupo: 'salario_empleo', nombre: 'Empleo estable con prestaciones (%)', corto: 'Empleo estable', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje entre trabajadores asalariados con contrato escrito y fondo de retiro AFORE sin pluriempleo, acotado por la formalidad oficial INEGI.' },
   { id: 'formalidad_pct', grupo: 'salario_empleo', nombre: 'Formalidad oficial INEGI (%)', corto: 'Formalidad INEGI', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Tasa oficial de formalidad laboral del INEGI que incluye subordinados con prestaciones y empleo independiente formal.' },
   { id: 'tasa_desempleo', grupo: 'salario_empleo', nombre: 'Tasa de desempleo abierto (%)', corto: 'Desempleo abierto', unidad: '%', mejorAlto: false, pasoInterpretacion: 1, descripcion: 'Porcentaje de la PEA universitaria activa que se encuentra desocupada buscando trabajo.' },
@@ -217,9 +220,11 @@ function formatearDiferencialMedia(diff: number, unidad: VariableCrudaMeta['unid
 function calcularTicksLimpios(
   minRaw: number,
   maxRaw: number,
-  unidad: VariableCrudaMeta['unidad']
+  unidad: VariableCrudaMeta['unidad'],
+  permiteNegativos = false
 ): { dominio: [number, number]; ticks: number[] } {
-  const safeMin = Number.isFinite(minRaw) ? minRaw : 0;
+  const safeMinBase = Number.isFinite(minRaw) ? minRaw : 0;
+  const safeMin = permiteNegativos ? safeMinBase : Math.max(0, safeMinBase);
   const safeMax = Number.isFinite(maxRaw) && maxRaw > safeMin ? maxRaw : safeMin + 10;
   const span = Math.max(0.2, safeMax - safeMin);
 
@@ -242,6 +247,7 @@ function calcularTicksLimpios(
 
   let domMin = Math.floor(safeMin / step) * step;
   if (unidad === 'estrato') domMin = Math.max(1, Number(domMin.toFixed(1)));
+  else if (!permiteNegativos) domMin = Math.max(0, domMin);
   else if (domMin < 0 && safeMin >= 0) domMin = 0;
 
   let domMax = Math.ceil(safeMax / step) * step;
@@ -571,8 +577,14 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
     const spanX = Math.max(0.2, maxX - minX);
     const spanY = Math.max(0.2, maxY - minY);
 
-    const resX = calcularTicksLimpios(minX - spanX * 0.08, maxX + spanX * 0.08, metaEjeX.unidad);
-    const resY = calcularTicksLimpios(minY - spanY * 0.1, maxY + spanY * 0.1, metaEjeY.unidad);
+    const permiteNegX = Boolean(metaEjeX.permiteNegativos || VARIABLES_CON_NEGATIVOS.has(ejeXId));
+    const permiteNegY = Boolean(metaEjeY.permiteNegativos || VARIABLES_CON_NEGATIVOS.has(ejeYId));
+
+    const minXConPad = permiteNegX ? minX - spanX * 0.08 : Math.max(0, minX - spanX * 0.08);
+    const minYConPad = permiteNegY ? minY - spanY * 0.1 : Math.max(0, minY - spanY * 0.1);
+
+    const resX = calcularTicksLimpios(minXConPad, maxX + spanX * 0.08, metaEjeX.unidad, permiteNegX);
+    const resY = calcularTicksLimpios(minYConPad, maxY + spanY * 0.1, metaEjeY.unidad, permiteNegY);
 
     return {
       dominioX: resX.dominio,
@@ -580,7 +592,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
       ticksX: resX.ticks,
       ticksY: resY.ticks
     };
-  }, [filasPlanoVisibles, ejeXId, ejeYId, mediaXActual, mediaYActual, metaEjeX.unidad, metaEjeY.unidad]);
+  }, [filasPlanoVisibles, ejeXId, ejeYId, mediaXActual, mediaYActual, metaEjeX.unidad, metaEjeY.unidad, metaEjeX.permiteNegativos, metaEjeY.permiteNegativos]);
 
   const mapaEtiquetasPlano = useMemo(() => {
     const mapa = new Map<string, { dx: number; dy: number; anchor: 'middle' | 'start' | 'end'; texto: string; destacada: boolean }>();
@@ -1196,17 +1208,17 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0 tabular-nums">
-                    <span className="text-xs font-bold text-slate-300">r =</span>
+                  <div className="flex flex-wrap items-baseline gap-1.5 min-w-0 tabular-nums">
+                    <span className="text-xs font-bold text-slate-300">Correlación (r):</span>
                     <strong className={`text-lg font-black leading-none ${
                       regresionOLS.r >= 0.25 ? 'text-emerald-400' : regresionOLS.r <= -0.25 ? 'text-amber-300' : 'text-sky-300'
                     }`}>
                       {rFormateado}
                     </strong>
                     <span className="text-[11px] font-bold text-slate-300">
-                      · R² = {regresionOLS.r2Pct}%
+                      (explica {regresionOLS.r2Pct}%)
                     </span>
-                    <MicroAyuda termino="pearson" tone="dark" />
+                    <MicroAyuda termino="pearson" tone="dark" className="self-center" />
                   </div>
                   <span className={`px-2 py-0.5 rounded-md text-[11px] font-black border whitespace-nowrap ${etiquetaFuerzaCorrelacion.clase}`}>
                     {etiquetaFuerzaCorrelacion.texto}
@@ -1468,7 +1480,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                               <span className="font-bold text-slate-800 truncate">{item.corto}</span>
                               <span className="inline-flex items-center gap-1.5 shrink-0 tabular-nums">
                                 {act && (
-                                  <span className="px-1.5 py-0.2 rounded bg-emerald-700 text-white text-[9.5px] font-black">
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[9.5px] font-black">
                                     Eje X
                                   </span>
                                 )}
@@ -1477,14 +1489,21 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                                 </strong>
                               </span>
                             </div>
-                            <div className="relative h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                              <span className="absolute inset-y-0 left-1/4 w-px bg-slate-200" aria-hidden="true" />
-                              <span className="absolute inset-y-0 left-3/4 w-px bg-slate-200" aria-hidden="true" />
-                              <div
-                                className="absolute inset-y-0 left-1/2 rounded-r-full bg-emerald-600"
-                                style={{ width: `${widthPct}%` }}
+                            <div className="relative h-2.5 w-full my-0.5">
+                              <div className="absolute inset-0 rounded-full border border-slate-200/70 overflow-hidden flex">
+                                <span className="w-1/2 h-full bg-amber-50/55" aria-hidden="true" />
+                                <span className="w-1/2 h-full bg-emerald-50/55" aria-hidden="true" />
+                                <span className="absolute inset-y-0 left-1/4 w-px bg-slate-300/60" aria-hidden="true" />
+                                <span className="absolute inset-y-0 left-3/4 w-px bg-slate-300/60" aria-hidden="true" />
+                                <div
+                                  className="absolute inset-y-0 left-1/2 rounded-r-full bg-emerald-600"
+                                  style={{ width: `${widthPct}%` }}
+                                />
+                              </div>
+                              <span
+                                className="absolute -top-1 -bottom-1 left-1/2 -translate-x-1/2 w-[2px] rounded-full bg-slate-800 z-10 pointer-events-none"
+                                aria-hidden="true"
                               />
-                              <span className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-slate-600" aria-hidden="true" />
                             </div>
                           </button>
                         );
@@ -1522,7 +1541,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                               <span className="font-bold text-slate-800 truncate">{item.corto}</span>
                               <span className="inline-flex items-center gap-1.5 shrink-0 tabular-nums">
                                 {act && (
-                                  <span className="px-1.5 py-0.2 rounded bg-amber-700 text-white text-[9.5px] font-black">
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-700 text-white text-[9.5px] font-black">
                                     Eje X
                                   </span>
                                 )}
@@ -1531,14 +1550,21 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                                 </strong>
                               </span>
                             </div>
-                            <div className="relative h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                              <span className="absolute inset-y-0 left-1/4 w-px bg-slate-200" aria-hidden="true" />
-                              <span className="absolute inset-y-0 left-3/4 w-px bg-slate-200" aria-hidden="true" />
-                              <div
-                                className="absolute inset-y-0 right-1/2 rounded-l-full bg-amber-600"
-                                style={{ width: `${widthPct}%` }}
+                            <div className="relative h-2.5 w-full my-0.5">
+                              <div className="absolute inset-0 rounded-full border border-slate-200/70 overflow-hidden flex">
+                                <span className="w-1/2 h-full bg-amber-50/55" aria-hidden="true" />
+                                <span className="w-1/2 h-full bg-emerald-50/55" aria-hidden="true" />
+                                <span className="absolute inset-y-0 left-1/4 w-px bg-slate-300/60" aria-hidden="true" />
+                                <span className="absolute inset-y-0 left-3/4 w-px bg-slate-300/60" aria-hidden="true" />
+                                <div
+                                  className="absolute inset-y-0 right-1/2 rounded-l-full bg-amber-600"
+                                  style={{ width: `${widthPct}%` }}
+                                />
+                              </div>
+                              <span
+                                className="absolute -top-1 -bottom-1 left-1/2 -translate-x-1/2 w-[2px] rounded-full bg-slate-800 z-10 pointer-events-none"
+                                aria-hidden="true"
                               />
-                              <span className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-slate-600" aria-hidden="true" />
                             </div>
                           </button>
                         );

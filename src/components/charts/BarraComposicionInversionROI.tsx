@@ -30,7 +30,7 @@ export function BarraComposicionInversionROI({
     },
     {
       id: 'titulacion',
-      nombre: 'Titulación y cédula',
+      nombre: 'Titulación',
       monto: costoTitulacion,
       pct: total > 0 ? Math.round((costoTitulacion / total) * 100) : 0,
       barClass: 'bg-slate-600',
@@ -47,15 +47,15 @@ export function BarraComposicionInversionROI({
   ];
 
   return (
-    <div className="my-2.5 p-2.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2">
-      <div className="flex items-center justify-between text-[11px] text-slate-700">
-        <span className="font-bold">Inversión directa de bolsillo (composición)</span>
-        <strong className="font-black text-slate-900 tabular-nums">{formatoMoneda(total)} MXN</strong>
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className="font-bold text-slate-600">Composición de cartera directa</span>
+        <span className="text-slate-500 font-semibold tabular-nums">100% del desembolso</span>
       </div>
       <div
         role="img"
         aria-label={`Composición de inversión directa: ${tramos.map(t => `${t.nombre} ${t.pct}%`).join(', ')}`}
-        className="w-full h-3 rounded-full overflow-hidden flex bg-slate-200 border border-slate-200"
+        className="w-full h-2.5 rounded-full overflow-hidden flex bg-slate-200"
       >
         {total > 0 &&
           tramos.map(t => {
@@ -64,18 +64,23 @@ export function BarraComposicionInversionROI({
             return (
               <div
                 key={t.id}
+                title={`${t.nombre}: ${formatoMoneda(t.monto)} (${t.pct}%)`}
                 style={{ width: `${ancho}%` }}
-                className={`h-full border-r border-white last:border-r-0 transition-[width] duration-500 ${t.barClass}`}
+                className={`h-full border-r border-white last:border-r-0 transition-[width] duration-300 ${t.barClass}`}
               />
             );
           })}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-700">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-700">
         {tramos.map(t => (
-          <span key={t.id} className="inline-flex items-center gap-1.5">
+          <span
+            key={t.id}
+            title={`${t.nombre}: ${formatoMoneda(t.monto)} MXN`}
+            className="inline-flex items-center gap-1.5"
+          >
             <span className={`w-2 h-2 rounded-xs shrink-0 ${t.dotClass}`} aria-hidden="true" />
             <span className="tabular-nums">
-              {t.nombre}: <strong className="font-black text-slate-900">{t.pct}%</strong>
+              {t.nombre} <strong className="font-black text-slate-900">{t.pct}%</strong>
             </span>
           </span>
         ))}

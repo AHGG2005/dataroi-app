@@ -337,7 +337,7 @@ export default function CalidadEmpleadoresCard({ ctx }: CalidadEmpleadoresCardPr
                     <span className={`px-1.5 py-0.5 rounded text-[10.5px] font-black border shrink-0 ${item.estilo.badgeClass}`}>
                       #{i + 1}
                     </span>
-                    <span className="font-bold text-slate-800 leading-snug truncate" title={item.name}>
+                    <span className="font-bold text-slate-800 leading-snug line-clamp-2" title={item.name}>
                       {item.name}
                     </span>
                   </div>

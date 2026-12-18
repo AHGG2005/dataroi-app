@@ -1195,12 +1195,32 @@ export interface PuntoFlujoAcumuladoROI {
   etapa: 'estudio' | 'joven' | 'consolidado' | 'senior';
 }
 
+export interface ResultadoRecuperacionTramos {
+  anios: number | null;
+  superaHorizonte: boolean;
+  aniosEstimadosSinTope: number | null;
+}
+
 export interface ResultadoAnalisisFinancieroROI {
   vpn30Anios: number;
   tirAnualPct: number | null;
   paybackDescontado: number | null;
   flujoAnualEsperado: number;
+  flujoAnualJoven: number;
+  flujoAnualConsolidado: number;
+  flujoAnualSenior: number;
+  inversionDirectaBolsillo: number;
+  costoOportunidadNeto: number;
   inversionEconomicaTotal: number;
+  sueldoPrepaCostoOportunidad: number;
+  ingresoExtra10Anios: number;
+  balanceBolsillo10Anios: number;
+  balanceEconomico10Anios: number;
+  recuperacionBolsillo: number | null;
+  recuperacionBolsilloDetalle: ResultadoRecuperacionTramos;
+  recuperacionEconomica: number | null;
+  recuperacionEconomicaDetalle: ResultadoRecuperacionTramos;
+  aniosEstudioReales: number;
   bonoMensualJoven: number;
   bonoMensualConsolidado: number;
   bonoMensualSenior: number;
@@ -1213,10 +1233,61 @@ export interface ResultadoAnalisisFinancieroROI {
   serieFlujoAcumulado: PuntoFlujoAcumuladoROI[];
 }
 
+export function calcularRecuperacionPorTramos(
+  inversionObjetivo: number,
+  flujosPostEgreso: readonly number[],
+  flujoAnualResidual: number
+): ResultadoRecuperacionTramos {
+  const objetivo = Math.max(0, inversionObjetivo);
+  if (objetivo === 0) {
+    return { anios: 0, superaHorizonte: false, aniosEstimadosSinTope: 0 };
+  }
+
+  let saldo = -objetivo;
+  for (let i = 0; i < flujosPostEgreso.length; i++) {
+    const cf = flujosPostEgreso[i];
+    const saldoPrev = saldo;
+    saldo = saldoPrev + cf;
+    if (saldoPrev < 0 && saldo >= 0 && cf > 0) {
+      const exacto = i + Math.abs(saldoPrev) / cf;
+      const redondeado = Number(exacto.toFixed(1));
+      if (redondeado <= flujosPostEgreso.length) {
+        return {
+          anios: redondeado,
+          superaHorizonte: false,
+          aniosEstimadosSinTope: redondeado
+        };
+      }
+      return {
+        anios: null,
+        superaHorizonte: true,
+        aniosEstimadosSinTope: redondeado
+      };
+    }
+  }
+
+  if (flujoAnualResidual > 0 && saldo < 0) {
+    const extra = Math.abs(saldo) / flujoAnualResidual;
+    const totalTeorico = Number((flujosPostEgreso.length + extra).toFixed(1));
+    return {
+      anios: null,
+      superaHorizonte: true,
+      aniosEstimadosSinTope: totalTeorico
+    };
+  }
+
+  return {
+    anios: null,
+    superaHorizonte: false,
+    aniosEstimadosSinTope: null
+  };
+}
+
 /**
- * Calcula VPN, TIR y Payback Descontado sobre horizonte de 30 años posteriores al egreso.
- * Modela 3 etapas (años 1-5 recién egresado 22-29 vs Prepa joven; años 6-15 salario consolidado 30-40 vs Prepa 30+;
- * años 16-30 salario senior 41+ vs Prepa 30+) ajustando por tasa de ocupación (1 - desempleo) e incorporando costo de oportunidad.
+ * Calcula modelo financiero unificado de ROI (bolsillo, balance 10 años, recuperaciones por tramos hasta 30 años,
+ * VPN, TIR y Payback Descontado sobre horizonte de 30 años posteriores al egreso).
+ * Usa sueldo de Preparatoria joven (22-29) como base única de costo de oportunidad (con respaldo a Prepa general)
+ * y modela 3 etapas (años 1-5 joven 22-29, años 6-15 consolidado 30-40, años 16-30 senior 41+) ajustadas por ocupación (1 - desempleo).
  */
 export function calcularAnalisisFinancieroAvanzadoROI(
   params: ParamsAnalisisFinancieroROI
@@ -1242,74 +1313,119 @@ export function calcularAnalisisFinancieroAvanzadoROI(
     aniosEtapaConsolidada = 10
   } = params;
 
+  const sueldoPrepaCostoOportunidad = Math.round(
+    sueldoPrepaJoven && sueldoPrepaJoven > 0 ? sueldoPrepaJoven : sueldoPrepa
+  );
+
   const aniosEstudio = Math.max(1, semestres / 2);
+  const aniosEstudioReales = Number(aniosEstudio.toFixed(1));
   const nAniosEstudio = Math.ceil(aniosEstudio);
   const tGrad = nAniosEstudio - 1;
   const flujos: number[] = [];
-  let inversionEconomicaTotal = 0;
+  const fracsEstudio: number[] = [];
+  let inversionDirectaBolsilloExacta = 0;
+  let costoOportunidadNetoExacto = 0;
 
   for (let t = 0; t < nAniosEstudio; t++) {
     const frac = t < Math.floor(aniosEstudio) ? 1 : (aniosEstudio - Math.floor(aniosEstudio) || 1);
-    const egresoAnual =
+    fracsEstudio.push(frac);
+    const egresoDirecto =
       colegiaturaMensual * 12 * frac +
-      sueldoPrepa * 12 * frac * (1 - nivelTrabajoEstudio) +
       (t === 0 ? costoEquipo : 0) +
       (t === tGrad ? costoTitulacion : 0);
+    const egresoOportunidad = sueldoPrepaCostoOportunidad * 12 * frac * (1 - nivelTrabajoEstudio);
+    const egresoAnual = egresoDirecto + egresoOportunidad;
     flujos.push(-egresoAnual);
-    inversionEconomicaTotal += egresoAnual;
+    inversionDirectaBolsilloExacta += egresoDirecto;
+    costoOportunidadNetoExacto += egresoOportunidad;
   }
 
+  const inversionDirectaBolsillo = Math.round(inversionDirectaBolsilloExacta);
+  const costoOportunidadNeto = Math.round(costoOportunidadNetoExacto);
+  const inversionEconomicaTotal = inversionDirectaBolsillo + costoOportunidadNeto;
+
   const usaCurvaEdadReal = Boolean(sueldoCarreraJoven && sueldoCarreraJoven > 0);
-  const sueldoCarreraJovenUsado = Math.round(
-    usaCurvaEdadReal ? Number(sueldoCarreraJoven) : sueldoCarrera * factorSalarioJoven
-  );
-  const sueldoPrepaJovenUsado = Math.round(
-    sueldoPrepaJoven && sueldoPrepaJoven > 0 ? sueldoPrepaJoven : sueldoPrepa
-  );
+  const tieneConsolidadoReal = Boolean(sueldoCarreraConsolidado30Mas && sueldoCarreraConsolidado30Mas > 0);
   const sueldoCarreraConsolidadoUsado = Math.round(
-    sueldoCarreraConsolidado30Mas && sueldoCarreraConsolidado30Mas > 0
-      ? sueldoCarreraConsolidado30Mas
-      : sueldoCarrera
+    tieneConsolidadoReal ? Number(sueldoCarreraConsolidado30Mas) : sueldoCarrera
+  );
+  const sueldoPrepaConsolidadoUsado = Math.round(
+    (usaCurvaEdadReal || tieneConsolidadoReal) && sueldoPrepa30Mas && sueldoPrepa30Mas > 0
+      ? sueldoPrepa30Mas
+      : sueldoPrepa
   );
   const sueldoCarreraSeniorUsado = Math.round(
     sueldoCarreraSenior41Mas && sueldoCarreraSenior41Mas > 0
       ? sueldoCarreraSenior41Mas
       : sueldoCarreraConsolidadoUsado
   );
-  const sueldoPrepaConsolidadoUsado = Math.round(
-    sueldoPrepa30Mas && sueldoPrepa30Mas > 0 ? sueldoPrepa30Mas : sueldoPrepa
-  );
+
+  let sueldoCarreraJovenUsado: number;
+  let sueldoPrepaJovenUsado: number;
+  if (usaCurvaEdadReal) {
+    sueldoCarreraJovenUsado = Math.round(Number(sueldoCarreraJoven));
+    sueldoPrepaJovenUsado = sueldoPrepaCostoOportunidad;
+  } else if (factorSalarioJoven !== 1.0) {
+    sueldoCarreraJovenUsado = Math.round(sueldoCarrera * factorSalarioJoven);
+    sueldoPrepaJovenUsado = sueldoPrepaCostoOportunidad;
+  } else {
+    // Sin desglose por edad para esta carrera/región: cae limpiamente al bono consolidado
+    sueldoCarreraJovenUsado = sueldoCarreraConsolidadoUsado;
+    sueldoPrepaJovenUsado = sueldoPrepaConsolidadoUsado;
+  }
 
   const bonoMensualJoven = sueldoCarreraJovenUsado - sueldoPrepaJovenUsado;
   const bonoMensualConsolidado = sueldoCarreraConsolidadoUsado - sueldoPrepaConsolidadoUsado;
   const bonoMensualSenior = sueldoCarreraSeniorUsado - sueldoPrepaConsolidadoUsado;
 
   const factorOcupacion = Math.max(0.5, 1 - Math.max(0, tasaDesempleoPct) / 100);
-  const flujoAnualJoven = bonoMensualJoven * 12 * factorOcupacion;
-  const flujoAnualConsolidado = bonoMensualConsolidado * 12 * factorOcupacion;
-  const flujoAnualSenior = bonoMensualSenior * 12 * factorOcupacion;
+  const flujoAnualJovenExacto = bonoMensualJoven * 12 * factorOcupacion;
+  const flujoAnualConsolidadoExacto = bonoMensualConsolidado * 12 * factorOcupacion;
+  const flujoAnualSeniorExacto = bonoMensualSenior * 12 * factorOcupacion;
 
+  const flujosPostEgreso: number[] = [];
   let sumaPositivos = 0;
   for (let k = 1; k <= horizonteAnios; k++) {
     const cf =
       k <= aniosEtapaJoven
-        ? flujoAnualJoven
+        ? flujoAnualJovenExacto
         : k <= aniosEtapaJoven + aniosEtapaConsolidada
-          ? flujoAnualConsolidado
-          : flujoAnualSenior;
+          ? flujoAnualConsolidadoExacto
+          : flujoAnualSeniorExacto;
     flujos.push(cf);
+    flujosPostEgreso.push(cf);
     if (cf > 0) sumaPositivos += cf;
   }
+
+  const ingresoExtra10Anios = Math.round(
+    flujosPostEgreso
+      .slice(0, Math.min(10, flujosPostEgreso.length))
+      .reduce((acc, cf) => acc + cf, 0)
+  );
+  const balanceBolsillo10Anios = ingresoExtra10Anios - inversionDirectaBolsillo;
+  const balanceEconomico10Anios = ingresoExtra10Anios - inversionEconomicaTotal;
+
+  const recuperacionBolsilloDetalle = calcularRecuperacionPorTramos(
+    inversionDirectaBolsilloExacta,
+    flujosPostEgreso,
+    flujoAnualSeniorExacto
+  );
+  const recuperacionEconomicaDetalle = calcularRecuperacionPorTramos(
+    inversionDirectaBolsilloExacta + costoOportunidadNetoExacto,
+    flujosPostEgreso,
+    flujoAnualSeniorExacto
+  );
 
   const evaluarVPN = (r: number) =>
     flujos.reduce((acc, cf, t) => acc + cf / Math.pow(1 + r, t), 0);
 
   const vpn30Anios = Math.round(evaluarVPN(tasaDescuentoRealAnual));
 
+  const inicioRelativo = -aniosEstudioReales;
   const serieFlujoAcumulado: PuntoFlujoAcumuladoROI[] = [
     {
-      anioRelativo: -nAniosEstudio,
-      etiqueta: 'Inicio',
+      anioRelativo: inicioRelativo,
+      etiqueta: `Inicio (${inicioRelativo}a)`,
       flujoAnualDesc: 0,
       acumuladoDesc: 0,
       etapa: 'estudio'
@@ -1318,11 +1434,20 @@ export function calcularAnalisisFinancieroAvanzadoROI(
 
   let paybackDescontado: number | null = null;
   let acumDesc = 0;
+  let acumAniosEstudio = 0;
   for (let t = 0; t < flujos.length; t++) {
     const cfDesc = flujos[t] / Math.pow(1 + tasaDescuentoRealAnual, t);
     const acumPrev = acumDesc;
     acumDesc += cfDesc;
-    const anioRel = t - tGrad;
+
+    let anioRel: number;
+    if (t < nAniosEstudio) {
+      acumAniosEstudio += fracsEstudio[t];
+      anioRel = t === tGrad ? 0 : Number((acumAniosEstudio - aniosEstudio).toFixed(1));
+    } else {
+      anioRel = t - tGrad;
+    }
+
     const etapa: PuntoFlujoAcumuladoROI['etapa'] =
       anioRel <= 0
         ? 'estudio'
@@ -1331,16 +1456,21 @@ export function calcularAnalisisFinancieroAvanzadoROI(
           : anioRel <= aniosEtapaJoven + aniosEtapaConsolidada
             ? 'consolidado'
             : 'senior';
+
     serieFlujoAcumulado.push({
       anioRelativo: anioRel,
-      etiqueta: anioRel === 0 ? 'Egreso' : anioRel > 0 ? `Año ${anioRel}` : `Estudio ${anioRel}`,
+      etiqueta: anioRel === 0 ? 'Egreso' : anioRel > 0 ? `Año ${anioRel}` : `Estudio (${anioRel}a)`,
       flujoAnualDesc: Math.round(cfDesc),
       acumuladoDesc: Math.round(acumDesc),
       etapa
     });
+
     if (paybackDescontado === null && t > tGrad && acumPrev < 0 && acumDesc >= 0 && cfDesc > 0) {
       const k = t - tGrad;
-      paybackDescontado = Number(((k - 1) + Math.abs(acumPrev) / cfDesc).toFixed(1));
+      const redondeado = Number(((k - 1) + Math.abs(acumPrev) / cfDesc).toFixed(1));
+      if (redondeado <= horizonteAnios) {
+        paybackDescontado = redondeado;
+      }
     }
   }
 
@@ -1369,8 +1499,22 @@ export function calcularAnalisisFinancieroAvanzadoROI(
     vpn30Anios,
     tirAnualPct,
     paybackDescontado,
-    flujoAnualEsperado: Math.round(flujoAnualConsolidado),
-    inversionEconomicaTotal: Math.round(inversionEconomicaTotal),
+    flujoAnualEsperado: Math.round(flujoAnualConsolidadoExacto),
+    flujoAnualJoven: Math.round(flujoAnualJovenExacto),
+    flujoAnualConsolidado: Math.round(flujoAnualConsolidadoExacto),
+    flujoAnualSenior: Math.round(flujoAnualSeniorExacto),
+    inversionDirectaBolsillo,
+    costoOportunidadNeto,
+    inversionEconomicaTotal,
+    sueldoPrepaCostoOportunidad,
+    ingresoExtra10Anios,
+    balanceBolsillo10Anios,
+    balanceEconomico10Anios,
+    recuperacionBolsillo: recuperacionBolsilloDetalle.anios,
+    recuperacionBolsilloDetalle,
+    recuperacionEconomica: recuperacionEconomicaDetalle.anios,
+    recuperacionEconomicaDetalle,
+    aniosEstudioReales,
     bonoMensualJoven,
     bonoMensualConsolidado,
     bonoMensualSenior,

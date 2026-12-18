@@ -18,8 +18,8 @@ export const GLOSARIO_MICRO_AYUDA = {
     texto: 'Compara cuántos nuevos egresados salen cada año (ANUIES) frente a los puestos disponibles. Arriba de 100% hay más egresados que vacantes.'
   },
   pearson: {
-    titulo: 'Relación entre dos variables (r, R² y pendiente)',
-    texto: 'r va de -1 a +1 (+1 indica que suben juntas, -1 que van en sentidos opuestos y 0 que no tienen relación lineal). R² indica qué porcentaje de las diferencias entre carreras coincide con la línea de tendencia promedio.'
+    titulo: 'Correlación lineal (r de Pearson)',
+    texto: 'Mide la relación lineal entre dos variables en una escala de -1 a +1. Cerca de +1 suben juntas, cerca de -1 van en sentidos opuestos y cerca de 0 no hay relación lineal. El porcentaje entre paréntesis (R²) indica qué parte de la variación entre carreras coincide con la línea de tendencia.'
   },
   ols: {
     titulo: 'Tendencia promedio (regresión lineal)',

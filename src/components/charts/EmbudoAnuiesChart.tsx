@@ -117,8 +117,8 @@ export default function EmbudoAnuiesChart({ regionCorto, embudo }: PropsEmbudoAn
           </p>
         </div>
 
-        {/* 2 indicadores visuales lado a lado (puntos proporcionales + arco radial) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">
+        {/* 2 indicadores visuales (puntos proporcionales + arco radial) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
           {/* Admisión: tira de 10 puntos */}
           <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 flex flex-col justify-between gap-2.5">
             <div>

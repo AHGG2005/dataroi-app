@@ -24,11 +24,20 @@ describe('parsearQueryCarrera', () => {
     expect(res.trab).toBe(0.5);
     expect(res.gasto).toBe('supervivencia');
 
-    const invalido = new URLSearchParams('sem=99&col=-50&region=marte');
+    const invalido = new URLSearchParams('sem=99&col=-50&region=marte&tasa=99');
     const resInv = parsearQueryCarrera(invalido, META_PIPELINE_FALLBACK.costos_roi, 9);
     expect(resInv.region).toBeUndefined();
     expect(resInv.sem).toBe(9);
     expect(resInv.col).toBe(META_PIPELINE_FALLBACK.costos_roi.publica.colegiatura_mensual);
+    expect(resInv.tasa).toBeUndefined();
+    expect(resInv.abrirZona30A).toBe(false);
+
+    const conTasa = new URLSearchParams('uni=publica&trab=0.5&tasa=7.0');
+    const resTasa = parsearQueryCarrera(conTasa, META_PIPELINE_FALLBACK.costos_roi, 9);
+    expect(resTasa.uni).toBe('publica');
+    expect(resTasa.trab).toBe(0.5);
+    expect(resTasa.tasa).toBe(7.0);
+    expect(resTasa.abrirZona30A).toBe(true);
   });
 });
 

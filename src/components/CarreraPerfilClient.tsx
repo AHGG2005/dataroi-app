@@ -101,6 +101,8 @@ function CarreraQuerySync({
     tit?: number;
     trab?: NivelTrabajoEstudio;
     gasto?: 'estandar' | 'supervivencia';
+    tasa?: number;
+    abrirZona30A?: boolean;
     tab?: SeccionFichaId | 'todas';
   }) => void;
 }) {
@@ -211,7 +213,9 @@ interface FichaUiState {
   regionActiva: RegionClave;
   modoGenero: ModoGeneroEstricto;
   tipoUniROI: TipoUniversidadROI;
+  ultimaUniBase: 'publica' | 'privada_media' | 'privada_elite';
   gavetaROIAbierta: boolean;
+  zona30AniosAbierta: boolean;
   tasaDescuentoRealPct: number;
   semestresROI: number;
   colegiaturaMensualROI: number;
@@ -232,6 +236,8 @@ type QuerySyncPayload = {
   tit?: number;
   trab?: NivelTrabajoEstudio;
   gasto?: 'estandar' | 'supervivencia';
+  tasa?: number;
+  abrirZona30A?: boolean;
   tab?: SeccionFichaId | 'todas';
 };
 
@@ -240,7 +246,9 @@ type FichaUiAction =
   | { type: 'SET_REGION'; region: RegionClave }
   | { type: 'SET_GENERO'; genero: ModoGeneroEstricto }
   | { type: 'SELECT_UNI'; tipo: TipoUniversidadROI; costosRoi: MetaPipelineInfo['costos_roi']; semestresDefault: number }
+  | { type: 'RESET_ROI'; costosRoi: MetaPipelineInfo['costos_roi']; semestresDefault: number }
   | { type: 'TOGGLE_GAVETA' }
+  | { type: 'TOGGLE_ZONA_30A' }
   | { type: 'SET_COSTO_GAM'; campo: 'col' | 'sem' | 'tit' | 'tasa'; valor: number }
   | { type: 'SET_TRABAJO'; nivel: NivelTrabajoEstudio }
   | { type: 'SET_MODO_GASTO'; modo: 'estandar' | 'supervivencia' }
@@ -250,13 +258,21 @@ function fichaUiReducer(state: FichaUiState, action: FichaUiAction): FichaUiStat
   switch (action.type) {
     case 'SYNC_QUERY': {
       const p = action.payload;
+      const nextUni = p.uni ?? state.tipoUniROI;
+      const nextUltimaBase =
+        nextUni === 'publica' || nextUni === 'privada_media' || nextUni === 'privada_elite'
+          ? nextUni
+          : state.ultimaUniBase;
       return {
         ...state,
         regionActiva: p.region ?? state.regionActiva,
         modoGenero: p.genero ?? state.modoGenero,
         vinoDeDescubridorQuery: p.vinoDeDescubridor || state.vinoDeDescubridorQuery,
-        tipoUniROI: p.uni ?? state.tipoUniROI,
+        tipoUniROI: nextUni,
+        ultimaUniBase: nextUltimaBase,
         gavetaROIAbierta: typeof p.gaveta === 'boolean' ? p.gaveta : state.gavetaROIAbierta,
+        zona30AniosAbierta: p.abrirZona30A ? true : state.zona30AniosAbierta,
+        tasaDescuentoRealPct: typeof p.tasa === 'number' ? p.tasa : state.tasaDescuentoRealPct,
         semestresROI: typeof p.sem === 'number' ? p.sem : state.semestresROI,
         colegiaturaMensualROI: typeof p.col === 'number' ? p.col : state.colegiaturaMensualROI,
         costoTitulacionROI: typeof p.tit === 'number' ? p.tit : state.costoTitulacionROI,
@@ -283,14 +299,30 @@ function fichaUiReducer(state: FichaUiState, action: FichaUiAction): FichaUiStat
       return {
         ...state,
         tipoUniROI: tipo,
+        ultimaUniBase: tipo,
         colegiaturaMensualROI: cfg.colegiatura_mensual,
         costoTitulacionROI: cfg.titulacion,
         semestresROI: semestresDefault,
         gavetaROIAbierta: false
       };
     }
+    case 'RESET_ROI':
+      return {
+        ...state,
+        tipoUniROI: 'publica',
+        ultimaUniBase: 'publica',
+        colegiaturaMensualROI: action.costosRoi.publica.colegiatura_mensual,
+        costoTitulacionROI: action.costosRoi.publica.titulacion,
+        semestresROI: action.semestresDefault,
+        nivelTrabajoEstudio: 0,
+        modoGastoOculto: 'estandar',
+        tasaDescuentoRealPct: 4.5,
+        gavetaROIAbierta: false
+      };
     case 'TOGGLE_GAVETA':
       return { ...state, gavetaROIAbierta: !state.gavetaROIAbierta };
+    case 'TOGGLE_ZONA_30A':
+      return { ...state, zona30AniosAbierta: !state.zona30AniosAbierta };
     case 'SET_COSTO_GAM':
       if (action.campo === 'tasa') {
         return { ...state, tasaDescuentoRealPct: action.valor };
@@ -303,7 +335,8 @@ function fichaUiReducer(state: FichaUiState, action: FichaUiAction): FichaUiStat
         costoTitulacionROI: action.campo === 'tit' ? action.valor : state.costoTitulacionROI
       };
     case 'SET_TRABAJO':
-      return { ...state, tipoUniROI: 'personalizada', nivelTrabajoEstudio: action.nivel };
+      // Desacoplado de tipoUniROI: trabajar medio tiempo / tiempo completo conserva la universidad seleccionada
+      return { ...state, nivelTrabajoEstudio: action.nivel };
     case 'SET_MODO_GASTO':
       return { ...state, modoGastoOculto: action.modo };
     case 'SET_TAB':
@@ -342,7 +375,9 @@ export default function CarreraPerfilClient({
     regionActiva: 'nacional',
     modoGenero: 'total',
     tipoUniROI: 'publica',
+    ultimaUniBase: 'publica',
     gavetaROIAbierta: false,
+    zona30AniosAbierta: false,
     tasaDescuentoRealPct: 4.5,
     semestresROI: semestresDefaultCarrera,
     colegiaturaMensualROI: metaPipeline.costos_roi.publica.colegiatura_mensual,
@@ -355,7 +390,9 @@ export default function CarreraPerfilClient({
   const {
     regionActiva,
     tipoUniROI,
+    ultimaUniBase,
     gavetaROIAbierta,
+    zona30AniosAbierta,
     tasaDescuentoRealPct,
     semestresROI,
     colegiaturaMensualROI,
@@ -455,17 +492,25 @@ export default function CarreraPerfilClient({
         url.searchParams.set('sem', String(semestresROI));
         url.searchParams.set('col', String(colegiaturaMensualROI));
         url.searchParams.set('tit', String(costoTitulacionROI));
-        url.searchParams.set('trab', String(nivelTrabajoEstudio));
       } else {
         url.searchParams.delete('sem');
         url.searchParams.delete('col');
         url.searchParams.delete('tit');
+      }
+      if (nivelTrabajoEstudio !== 0) {
+        url.searchParams.set('trab', String(nivelTrabajoEstudio));
+      } else {
         url.searchParams.delete('trab');
       }
       if (modoGastoOculto === 'supervivencia') {
         url.searchParams.set('gasto', 'supervivencia');
       } else {
         url.searchParams.delete('gasto');
+      }
+      if (Math.abs(tasaDescuentoRealPct - 4.5) > 0.001) {
+        url.searchParams.set('tasa', tasaDescuentoRealPct.toFixed(1));
+      } else {
+        url.searchParams.delete('tasa');
       }
       if (tabActiva !== 'resumen-roi') {
         url.searchParams.set('tab', tabActiva);
@@ -479,7 +524,7 @@ export default function CarreraPerfilClient({
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [regionActiva, modoGenero, tipoUniROI, semestresROI, colegiaturaMensualROI, costoTitulacionROI, nivelTrabajoEstudio, modoGastoOculto, tabActiva]);
+  }, [regionActiva, modoGenero, tipoUniROI, semestresROI, colegiaturaMensualROI, costoTitulacionROI, nivelTrabajoEstudio, modoGastoOculto, tasaDescuentoRealPct, tabActiva]);
 
   const urlRetornoDescubridor = useMemo(
     () => construirUrlRetornoDescubridor(regionActiva, modoGenero, rawDescubridorStorage),
@@ -1103,9 +1148,17 @@ export default function CarreraPerfilClient({
             key={cve_carrera}
             ctx={ctx}
             tipoUniROI={tipoUniROI}
+            ultimaUniBase={ultimaUniBase}
             gavetaROIAbierta={gavetaROIAbierta}
             onToggleGavetaPersonalizar={() => dispatchUi({ type: 'TOGGLE_GAVETA' })}
             onSeleccionarTipoUni={seleccionarTipoUni}
+            onResetROI={() =>
+              dispatchUi({
+                type: 'RESET_ROI',
+                costosRoi: metaPipeline.costos_roi,
+                semestresDefault: semestresDefaultCarrera
+              })
+            }
             modoGastoOculto={modoGastoOculto}
             onChangeModoGastoOculto={(modo) => dispatchUi({ type: 'SET_MODO_GASTO', modo })}
             costoTitulacionROI={costoTitulacionROI}
@@ -1119,6 +1172,8 @@ export default function CarreraPerfilClient({
             onChangeNivelTrabajoPersonalizado={(nivel) => dispatchUi({ type: 'SET_TRABAJO', nivel })}
             tasaDescuentoRealPct={tasaDescuentoRealPct}
             onChangeTasaDescuentoRealPct={(valor) => dispatchUi({ type: 'SET_COSTO_GAM', campo: 'tasa', valor })}
+            zona30AniosAbierta={zona30AniosAbierta}
+            onToggleZona30Anios={() => dispatchUi({ type: 'TOGGLE_ZONA_30A' })}
           />
 
           <CostosOcultosIaSection
@@ -1140,7 +1195,7 @@ export default function CarreraPerfilClient({
           className="scroll-mt-32 print-show-all"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8 print-avoid-break">
+            <div className="lg:col-span-8 min-w-0 print-avoid-break">
               <GraficaPredictiva
                 cve_carrera={cve_carrera}
                 regionActiva={regionActiva}
