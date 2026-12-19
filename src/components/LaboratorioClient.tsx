@@ -27,6 +27,11 @@ import {
   coincideBusquedaCiudadana
 } from '@/lib/dataroiEngine';
 import type { LaboratorioFilaItem, LaboratorioPayload } from '@/lib/dataroiServerData';
+import {
+  calcularDominioYTicksLog,
+  calcularFronteraPareto,
+  evaluarElegibilidadEscalaLog
+} from '@/lib/paretoFrontier';
 import MicroAyuda from '@/components/MicroAyuda';
 import {
   FlaskConical, Search, Microscope, ArrowUpDown, ArrowLeftRight, Download,
@@ -97,26 +102,30 @@ interface VariableCrudaMeta {
   grupo: GrupoVariableCruda;
   nombre: string;
   corto: string;
-  unidad: 'MXN' | '%' | 'estrato' | 'hrs' | 'personas' | 'pts';
+  unidad: 'MXN' | '%' | 'estrato' | 'hrs' | 'pts' | 'personas';
+  unidadEje?: string;
   mejorAlto: boolean;
   pasoInterpretacion: number;
   descripcion: string;
   permiteNegativos?: boolean;
+  permiteLog?: boolean;
 }
 
 const VARIABLES_CON_NEGATIVOS = new Set(['prima_prepa_pct', 'prima_prepa', 'cambio_real_pct']);
 
 const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
-  { id: 'sueldo_mensual', grupo: 'salario_empleo', nombre: 'Salario mensual promedio (MXN)', corto: 'Salario mensual', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en microdatos ENOE (pesos constantes del corte activo).' },
-  { id: 'sueldo_joven_22_29', grupo: 'salario_empleo', nombre: 'Salario joven 22–29 años (MXN)', corto: 'Salario joven 22–29', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, descripcion: 'Ingreso mensual promedio observado en ENOE para recién egresados de 22 a 29 años.' },
+  { id: 'sueldo_mensual', grupo: 'salario_empleo', nombre: 'Salario mensual promedio (MXN)', corto: 'Salario mensual', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, permiteLog: true, descripcion: 'Ingreso mensual promedio observado en microdatos ENOE (pesos constantes del corte activo).' },
+  { id: 'sueldo_joven_22_29', grupo: 'salario_empleo', nombre: 'Salario joven 22–29 años (MXN)', corto: 'Salario joven 22–29', unidad: 'MXN', mejorAlto: true, pasoInterpretacion: 1000, permiteLog: true, descripcion: 'Ingreso mensual promedio observado en ENOE para recién egresados de 22 a 29 años.' },
+  { id: 'score_dataroi', grupo: 'salario_empleo', nombre: 'Calificación DataROI (0–100)', corto: 'Calificación DataROI', unidad: 'pts', mejorAlto: true, pasoInterpretacion: 10, permiteLog: false, descripcion: 'Índice compuesto de 0 a 100 puntos calculado sobre los 6 pilares DataROI en la región y perfil seleccionados.' },
+  { id: 'pea_activa', grupo: 'salario_empleo', nombre: 'Personas en el mercado laboral (PEA)', corto: 'Mercado laboral (PEA)', unidad: 'personas', mejorAlto: true, pasoInterpretacion: 50000, permiteLog: true, descripcion: 'Población económicamente activa estimada en ENOE para cada licenciatura en la región seleccionada.' },
   { id: 'prima_prepa_pct', grupo: 'salario_empleo', nombre: 'Prima salarial vs. preparatoria (%)', corto: 'Prima vs. Prepa', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, permiteNegativos: true, descripcion: 'Diferencial porcentual del salario universitario sobre el sueldo base de bachillerato en la región.' },
   { id: 'calidad_oit_pct', grupo: 'salario_empleo', nombre: 'Empleo estable con prestaciones (%)', corto: 'Empleo estable', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje entre trabajadores asalariados con contrato escrito y fondo de retiro AFORE sin pluriempleo, acotado por la formalidad oficial INEGI.' },
   { id: 'formalidad_pct', grupo: 'salario_empleo', nombre: 'Formalidad oficial INEGI (%)', corto: 'Formalidad INEGI', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Tasa oficial de formalidad laboral del INEGI que incluye subordinados con prestaciones y empleo independiente formal.' },
   { id: 'tasa_desempleo', grupo: 'salario_empleo', nombre: 'Tasa de desempleo abierto (%)', corto: 'Desempleo abierto', unidad: '%', mejorAlto: false, pasoInterpretacion: 1, descripcion: 'Porcentaje de la PEA universitaria activa que se encuentra desocupada buscando trabajo.' },
-  { id: 'saturacion_pct', grupo: 'salario_empleo', nombre: 'Índice de saturación ANUIES (%)', corto: 'Saturación ANUIES', unidad: '%', mejorAlto: false, pasoInterpretacion: 20, descripcion: 'Presión de egresados frente a las plazas laborales disponibles (tasa de reemplazo 3.0% + expansión).' },
+  { id: 'saturacion_pct', grupo: 'salario_empleo', nombre: 'Índice de saturación ANUIES (%)', corto: 'Saturación ANUIES', unidad: '%', mejorAlto: false, pasoInterpretacion: 20, permiteLog: true, descripcion: 'Presión de egresados frente a las plazas laborales disponibles (tasa de reemplazo 3.0% + expansión).' },
   { id: 'tasa_admision_pct', grupo: 'salario_empleo', nombre: 'Tasa de admisión ANUIES (%)', corto: 'Admisión ANUIES', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de aspirantes aceptados respecto al total de solicitudes en anuarios ANUIES.' },
   { id: 'tasa_titulacion_pct', grupo: 'salario_empleo', nombre: 'Tasa de titulación ANUIES (%)', corto: 'Titulación ANUIES', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje de titulados respecto al total de egresados anuales en anuarios ANUIES.' },
-  { id: 'riesgo_ia_score', grupo: 'salario_empleo', nombre: 'Riesgo frente a IA en México (%)', corto: 'Riesgo IA', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, descripcion: 'Puntaje de exposición algorítmica calibrado sobre 7 factores laborales en México.' },
+  { id: 'riesgo_ia_score', grupo: 'salario_empleo', nombre: 'Riesgo frente a IA en México (%)', corto: 'Riesgo IA', unidad: '%', mejorAlto: false, pasoInterpretacion: 10, permiteLog: false, descripcion: 'Puntaje de exposición algorítmica calibrado sobre 7 factores laborales en México.' },
   { id: 'blindaje_ia_pct', grupo: 'salario_empleo', nombre: 'Protección frente a IA (%)', corto: 'Protección IA', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Complemento (100 menos riesgo frente a IA) evaluado sobre 7 factores del mercado laboral en México.' },
   { id: 'pct_contrato', grupo: 'condiciones_trabajo', nombre: 'Cobertura de contrato escrito (%)', corto: 'Contrato escrito', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje entre trabajadores asalariados que cuentan con contrato escrito estable.' },
   { id: 'pct_aguinaldo', grupo: 'condiciones_trabajo', nombre: 'Cobertura de aguinaldo de ley (%)', corto: 'Aguinaldo', unidad: '%', mejorAlto: true, pasoInterpretacion: 10, descripcion: 'Porcentaje entre trabajadores asalariados que reciben aguinaldo anual conforme a la ley.' },
@@ -135,7 +144,8 @@ const CATALOGO_VARIABLES_CRUDAS: VariableCrudaMeta[] = [
   { id: 'pct_pluriempleo', grupo: 'barreras_sociedad', nombre: 'Tasa de pluriempleo / segundo trabajo (%)', corto: 'Pluriempleo', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que requiere tener dos o más empleos simultáneos.' },
   { id: 'pct_desarraigo', grupo: 'barreras_sociedad', nombre: 'Migración laboral fuera del estado (%)', corto: 'Migración laboral', unidad: '%', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Porcentaje que tuvo que emigrar de su entidad federativa para poder ejercer.' },
   { id: 'hrs_hogar', grupo: 'barreras_sociedad', nombre: 'Trabajo doméstico no remunerado (hrs/sem)', corto: 'Hrs. hogar', unidad: 'hrs', mejorAlto: false, pasoInterpretacion: 5, descripcion: 'Horas semanales dedicadas a labores domésticas y de cuidado no remuneradas.' },
-  { id: 'indice_carga_oculta', grupo: 'barreras_sociedad', nombre: `Índice de carga de gastos ${ANIO_ESTUDIO_COSTOS} (0–100)`, corto: 'Carga de gastos', unidad: 'pts', mejorAlto: false, pasoInterpretacion: 10, descripcion: `Intensidad de gastos operativos fuera de colegiatura (equipo, instrumental, software y prácticas) en México (${ANIO_ESTUDIO_COSTOS}).` }
+  { id: 'indice_carga_oculta', grupo: 'barreras_sociedad', nombre: `Índice de carga de gastos ${ANIO_ESTUDIO_COSTOS} (0–100)`, corto: 'Carga de gastos', unidad: 'pts', mejorAlto: false, pasoInterpretacion: 10, permiteLog: false, descripcion: `Intensidad de gastos operativos fuera de colegiatura (equipo, instrumental, software y prácticas) en México (${ANIO_ESTUDIO_COSTOS}).` },
+  { id: 'costo_operativo_estandar_mxn', grupo: 'barreras_sociedad', nombre: `Gastos ocultos estándar (MXN, ${ANIO_ESTUDIO_COSTOS})`, corto: 'Gastos ocultos', unidad: 'MXN', unidadEje: 'MXN totales', mejorAlto: false, pasoInterpretacion: 25000, permiteLog: true, descripcion: `Monto medio estimado de gastos operativos fuera de colegiatura y titulación en escenario estándar en México (${ANIO_ESTUDIO_COSTOS}).` }
 ];
 
 const PRESETS_CORRELACION = [
@@ -147,6 +157,15 @@ const PRESETS_CORRELACION = [
   { label: 'Saturación vs. desempleo', x: 'saturacion_pct', y: 'tasa_desempleo' },
   { label: 'Desde casa vs. salario', x: 'pct_home_office', y: 'sueldo_mensual' }
 ];
+
+const PRESETS_PARETO = [
+  { label: 'Gastos ocultos vs. Salario', x: 'costo_operativo_estandar_mxn', y: 'sueldo_mensual', defaultLogX: true },
+  { label: 'Gastos ocultos vs. Calificación DataROI', x: 'costo_operativo_estandar_mxn', y: 'score_dataroi', defaultLogX: true },
+  { label: 'Riesgo IA vs. Salario', x: 'riesgo_ia_score', y: 'sueldo_mensual', defaultLogX: false },
+  { label: 'Saturación vs. Salario', x: 'saturacion_pct', y: 'sueldo_mensual', defaultLogX: false },
+  { label: 'Contactos vs. Salario', x: 'pct_nepotismo', y: 'sueldo_mensual', defaultLogX: false },
+  { label: 'Desempleo vs. Salario', x: 'tasa_desempleo', y: 'sueldo_mensual', defaultLogX: false }
+] as const;
 
 const formatoMoneda = (valor: number) =>
   new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(valor || 0);
@@ -192,16 +211,28 @@ function formatearValorVariable(val: number | null | undefined, unidad: Variable
 function formatearTickEje(val: number, unidad: VariableCrudaMeta['unidad']): string {
   if (!Number.isFinite(val)) return '';
   if (unidad === 'MXN') {
-    if (Math.abs(val) >= 1000) {
+    const abs = Math.abs(val);
+    if (abs >= 1_000_000) {
+      const m = val / 1_000_000;
+      return `$${Number.isInteger(m) ? m : Number(m.toFixed(1))}M`;
+    }
+    if (abs >= 1000) {
       const k = val / 1000;
-      return `$${Number.isInteger(k) ? k : k.toFixed(1)}k`;
+      return `$${Number.isInteger(k) ? k : Number(k.toFixed(1))}k`;
     }
     return `$${Math.round(val)}`;
   }
   if (unidad === 'estrato') return val.toFixed(1);
   if (unidad === 'hrs') return `${Math.round(val)}h`;
   if (unidad === 'pts') return `${Math.round(val)}`;
-  if (unidad === 'personas') return `${Math.round(val / 1000)}k`;
+  if (unidad === 'personas') {
+    const abs = Math.abs(val);
+    if (abs >= 1_000_000) {
+      const m = val / 1_000_000;
+      return `${Number.isInteger(m) ? m : Number(m.toFixed(1))}M`;
+    }
+    return `${Math.round(val / 1000)}k`;
+  }
   return `${Math.round(val)}%`;
 }
 
@@ -313,6 +344,12 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
   const [ordenDesc, setOrdenDesc] = useState<boolean>(true);
   const [mostrarTodasTabla, setMostrarTodasTabla] = useState<boolean>(false);
 
+  const [modoEstudio, setModoEstudio] = useState<'ols' | 'pareto'>('ols');
+  const [escalaXPareto, setEscalaXPareto] = useState<'linear' | 'log'>('log');
+  const [filtroListaPareto, setFiltroListaPareto] = useState<'frontera' | 'top15'>('top15');
+  const [carreraHoverParetoCve, setCarreraHoverParetoCve] = useState<string | null>(null);
+  const ejesOlsPreviosRef = useRef<{ x: string; y: string }>({ x: 'indice_privilegio', y: 'sueldo_mensual' });
+
   const [ejeXId, setEjeXId] = useState<string>('indice_privilegio');
   const [ejeYId, setEjeYId] = useState<string>('sueldo_mensual');
   const [ayudaEjeAbierta, setAyudaEjeAbierta] = useState<'x' | 'y' | null>(null);
@@ -410,30 +447,65 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
     void cargarCelda(regionActiva, gen);
   };
 
+  const cambiarModoEstudio = (nuevoModo: 'ols' | 'pareto') => {
+    if (nuevoModo === modoEstudio) return;
+    setFiltroCuadrante('todos');
+    setCarreraTocadaCve(null);
+    setCarreraHoverParetoCve(null);
+    if (nuevoModo === 'pareto') {
+      ejesOlsPreviosRef.current = { x: ejeXId, y: ejeYId };
+      setModoEstudio('pareto');
+      setEjeXId('costo_operativo_estandar_mxn');
+      setEjeYId('sueldo_mensual');
+      setEscalaXPareto('log');
+      setFiltroListaPareto('top15');
+    } else {
+      setModoEstudio('ols');
+      setEjeXId(ejesOlsPreviosRef.current.x);
+      setEjeYId(ejesOlsPreviosRef.current.y);
+      setEscalaXPareto('linear');
+    }
+  };
+
   const cambiarEjeX = (id: string) => {
     setEjeXId(id);
     setFiltroCuadrante('todos');
     setCarreraTocadaCve(null);
+    setCarreraHoverParetoCve(null);
+    if (modoEstudio === 'pareto') {
+      setEscalaXPareto(id === 'costo_operativo_estandar_mxn' ? 'log' : 'linear');
+    }
   };
 
   const cambiarEjeY = (id: string) => {
     setEjeYId(id);
     setFiltroCuadrante('todos');
     setCarreraTocadaCve(null);
+    setCarreraHoverParetoCve(null);
   };
 
   const intercambiarEjes = () => {
-    setEjeXId(ejeYId);
-    setEjeYId(ejeXId);
+    const nextX = ejeYId;
+    const nextY = ejeXId;
+    setEjeXId(nextX);
+    setEjeYId(nextY);
     setFiltroCuadrante('todos');
     setCarreraTocadaCve(null);
+    setCarreraHoverParetoCve(null);
+    if (modoEstudio === 'pareto') {
+      setEscalaXPareto(nextX === 'costo_operativo_estandar_mxn' ? 'log' : 'linear');
+    }
   };
 
-  const aplicarPreset = (x: string, y: string) => {
+  const aplicarPreset = (x: string, y: string, defaultLogX?: boolean) => {
     setEjeXId(x);
     setEjeYId(y);
     setFiltroCuadrante('todos');
     setCarreraTocadaCve(null);
+    setCarreraHoverParetoCve(null);
+    if (modoEstudio === 'pareto') {
+      setEscalaXPareto(defaultLogX ? 'log' : 'linear');
+    }
   };
 
   const handleToggleComparar = (cve: string) => {
@@ -505,6 +577,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
   }, [filasPlanoValidasXY, ejeXId, ejeYId, mediaXActual, mediaYActual]);
 
   const filasPlanoVisibles = useMemo(() => {
+    if (modoEstudio === 'pareto') return filasPlanoValidasXY;
     return filasPlanoValidasXY.filter(f => {
       if (filtroCuadrante === 'todos') return true;
       const vx = Number(f[ejeXId]);
@@ -515,11 +588,54 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
       if (filtroCuadrante === 'q4_inf_der') return vx >= mediaXActual && vy < mediaYActual;
       return true;
     });
-  }, [filasPlanoValidasXY, filtroCuadrante, ejeXId, ejeYId, mediaXActual, mediaYActual]);
+  }, [modoEstudio, filasPlanoValidasXY, filtroCuadrante, ejeXId, ejeYId, mediaXActual, mediaYActual]);
+
+  const elegibilidadLogX = useMemo(() => {
+    const valoresX = filasPlanoValidasXY.map(f => Number(f[ejeXId]));
+    return evaluarElegibilidadEscalaLog(valoresX, Boolean(metaEjeX.permiteLog));
+  }, [filasPlanoValidasXY, ejeXId, metaEjeX.permiteLog]);
+
+  const escalaXActiva: 'linear' | 'log' =
+    modoEstudio === 'pareto' && elegibilidadLogX.elegible && escalaXPareto === 'log'
+      ? 'log'
+      : 'linear';
+
+  const resultadoPareto = useMemo(() => {
+    const entradas = filasPlanoValidasXY.map(f => ({
+      cve: f.cve_carrera,
+      x: Number(f[ejeXId]),
+      y: Number(f[ejeYId]),
+      fila: f
+    }));
+    return calcularFronteraPareto(entradas, {
+      mejorAltoX: metaEjeX.mejorAlto,
+      mejorAltoY: metaEjeY.mejorAlto
+    });
+  }, [filasPlanoValidasXY, ejeXId, ejeYId, metaEjeX.mejorAlto, metaEjeY.mejorAlto]);
+
+  const polilineaParetoFilas = useMemo(
+    () => resultadoPareto.polilinea.map(p => p.fila),
+    [resultadoPareto.polilinea]
+  );
+
+  const filasListaPareto = useMemo(() => {
+    const ordenadas = [...filasPlanoValidasXY].sort((a, b) => {
+      const ya = Number(a[ejeYId]);
+      const yb = Number(b[ejeYId]);
+      if (ya !== yb) return metaEjeY.mejorAlto ? yb - ya : ya - yb;
+      const xa = Number(a[ejeXId]);
+      const xb = Number(b[ejeXId]);
+      return metaEjeX.mejorAlto ? xb - xa : xa - xb;
+    });
+    if (filtroListaPareto === 'frontera') {
+      return ordenadas.filter(f => resultadoPareto.cvesFrontera.has(f.cve_carrera));
+    }
+    return ordenadas.slice(0, 15);
+  }, [filasPlanoValidasXY, ejeXId, ejeYId, metaEjeX.mejorAlto, metaEjeY.mejorAlto, filtroListaPareto, resultadoPareto.cvesFrontera]);
 
   const filasTablaBase = useMemo(() => {
-    return filtroCuadrante === 'todos' ? filasUniversoPlano : filasPlanoVisibles;
-  }, [filtroCuadrante, filasUniversoPlano, filasPlanoVisibles]);
+    return modoEstudio === 'pareto' || filtroCuadrante === 'todos' ? filasUniversoPlano : filasPlanoVisibles;
+  }, [modoEstudio, filtroCuadrante, filasUniversoPlano, filasPlanoVisibles]);
 
   const filasTablaFiltradasYOrdenadas = useMemo(() => {
     const filtradas = filasTablaBase.filter(f =>
@@ -569,22 +685,29 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
     const xs = filasPlanoVisibles.map(f => Number(f[ejeXId] || 0));
     const ys = filasPlanoVisibles.map(f => Number(f[ejeYId] || 0));
 
-    const minX = Math.min(...xs, mediaXActual);
-    const maxX = Math.max(...xs, mediaXActual);
-    const minY = Math.min(...ys, mediaYActual);
-    const maxY = Math.max(...ys, mediaYActual);
-
-    const spanX = Math.max(0.2, maxX - minX);
+    const minY = modoEstudio === 'pareto' ? Math.min(...ys) : Math.min(...ys, mediaYActual);
+    const maxY = modoEstudio === 'pareto' ? Math.max(...ys) : Math.max(...ys, mediaYActual);
     const spanY = Math.max(0.2, maxY - minY);
-
-    const permiteNegX = Boolean(metaEjeX.permiteNegativos || VARIABLES_CON_NEGATIVOS.has(ejeXId));
     const permiteNegY = Boolean(metaEjeY.permiteNegativos || VARIABLES_CON_NEGATIVOS.has(ejeYId));
-
-    const minXConPad = permiteNegX ? minX - spanX * 0.08 : Math.max(0, minX - spanX * 0.08);
     const minYConPad = permiteNegY ? minY - spanY * 0.1 : Math.max(0, minY - spanY * 0.1);
-
-    const resX = calcularTicksLimpios(minXConPad, maxX + spanX * 0.08, metaEjeX.unidad, permiteNegX);
     const resY = calcularTicksLimpios(minYConPad, maxY + spanY * 0.1, metaEjeY.unidad, permiteNegY);
+
+    if (escalaXActiva === 'log') {
+      const resXLog = calcularDominioYTicksLog(xs, metaEjeX.unidad);
+      return {
+        dominioX: resXLog.dominio,
+        dominioY: resY.dominio,
+        ticksX: resXLog.ticks,
+        ticksY: resY.ticks
+      };
+    }
+
+    const minX = modoEstudio === 'pareto' ? Math.min(...xs) : Math.min(...xs, mediaXActual);
+    const maxX = modoEstudio === 'pareto' ? Math.max(...xs) : Math.max(...xs, mediaXActual);
+    const spanX = Math.max(0.2, maxX - minX);
+    const permiteNegX = Boolean(metaEjeX.permiteNegativos || VARIABLES_CON_NEGATIVOS.has(ejeXId));
+    const minXConPad = permiteNegX ? minX - spanX * 0.08 : Math.max(0, minX - spanX * 0.08);
+    const resX = calcularTicksLimpios(minXConPad, maxX + spanX * 0.08, metaEjeX.unidad, permiteNegX);
 
     return {
       dominioX: resX.dominio,
@@ -592,7 +715,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
       ticksX: resX.ticks,
       ticksY: resY.ticks
     };
-  }, [filasPlanoVisibles, ejeXId, ejeYId, mediaXActual, mediaYActual, metaEjeX.unidad, metaEjeY.unidad, metaEjeX.permiteNegativos, metaEjeY.permiteNegativos]);
+  }, [filasPlanoVisibles, ejeXId, ejeYId, mediaXActual, mediaYActual, metaEjeX.unidad, metaEjeY.unidad, metaEjeX.permiteNegativos, metaEjeY.permiteNegativos, modoEstudio, escalaXActiva]);
 
   const mapaEtiquetasPlano = useMemo(() => {
     const mapa = new Map<string, { dx: number; dy: number; anchor: 'middle' | 'start' | 'end'; texto: string; destacada: boolean }>();
@@ -682,6 +805,8 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
       if ((idX === 'sueldo_mensual' && idY === 'sueldo_joven_22_29') || (idX === 'sueldo_joven_22_29' && idY === 'sueldo_mensual')) return true;
       if ((idX === 'prima_prepa_pct' && idY === 'sueldo_joven_22_29') || (idX === 'sueldo_joven_22_29' && idY === 'prima_prepa_pct')) return true;
       if ((idX === 'blindaje_ia_pct' && idY === 'riesgo_ia_score') || (idX === 'riesgo_ia_score' && idY === 'blindaje_ia_pct')) return true;
+      if ((idX === 'costo_operativo_estandar_mxn' && idY === 'indice_carga_oculta') || (idX === 'indice_carga_oculta' && idY === 'costo_operativo_estandar_mxn')) return true;
+      if (idX === 'score_dataroi' && idY !== 'score_dataroi') return true;
       const compsCalidadOit = new Set(['pct_contrato', 'pct_aguinaldo', 'pct_afore', 'pct_pluriempleo']);
       if (idY === 'calidad_oit_pct' && compsCalidadOit.has(idX)) return true;
       if (idX === 'calidad_oit_pct' && compsCalidadOit.has(idY)) return true;
@@ -879,7 +1004,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
               onClick={exportarBaseCrudaExcel}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-white font-black text-xs transition-colors cursor-pointer shadow-xs"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" /> Excel (29 variables)
+              <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" /> Excel ({CATALOGO_VARIABLES_CRUDAS.length} variables)
             </button>
             <button
               onClick={exportarBaseCrudaCSV}
@@ -1056,38 +1181,87 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
       {/* MÓDULO 1: ESTUDIO BIVARIADO COMPACTO */}
       <div className="bg-gradient-to-b from-white via-white to-slate-50/70 rounded-3xl p-4 md:p-5 border border-slate-200/90 shadow-xs space-y-3">
         
-        {/* Nivel 1A: Título + presets temáticos */}
-        <div className="flex flex-col gap-2 pb-2.5 border-b border-slate-100">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+        {/* Nivel 1A: Switch OLS | Pareto + título + presets temáticos */}
+        <div className="flex flex-col gap-2.5 pb-2.5 border-b border-slate-100">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base md:text-lg font-black text-slate-900">
-                Estudio bivariado y cuadrantes
+                {modoEstudio === 'pareto' ? 'Frontera eficiente (Pareto)' : 'Estudio bivariado y cuadrantes'}
               </h2>
-              <MicroAyuda termino="ols" />
+              <MicroAyuda termino={modoEstudio === 'pareto' ? 'pareto' : 'ols'} />
+              <span className="text-[11px] font-semibold text-slate-500">
+                {regionLabelCorto} · {filasPlanoValidasXY.length} carreras
+              </span>
             </div>
-            <span className="text-[11px] font-semibold text-slate-500">
-              Compara dos variables en {regionLabelCorto} ({filasPlanoValidasXY.length} carreras)
-            </span>
+
+            <div
+              role="group"
+              aria-label="Modo de análisis del estudio bivariado"
+              className="inline-flex self-start md:self-center bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0"
+            >
+              <button
+                type="button"
+                aria-pressed={modoEstudio === 'ols'}
+                onClick={() => cambiarModoEstudio('ols')}
+                className={`px-3 py-1.5 min-h-[32px] rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  modoEstudio === 'ols'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                }`}
+              >
+                Correlación (OLS)
+              </button>
+              <button
+                type="button"
+                aria-pressed={modoEstudio === 'pareto'}
+                onClick={() => cambiarModoEstudio('pareto')}
+                className={`px-3 py-1.5 min-h-[32px] rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  modoEstudio === 'pareto'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                }`}
+              >
+                Frontera eficiente (Pareto)
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {PRESETS_CORRELACION.map((pr, idx) => {
-              const activo = ejeXId === pr.x && ejeYId === pr.y;
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => aplicarPreset(pr.x, pr.y)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors active:scale-95 cursor-pointer ${
-                    activo
-                      ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-400 hover:bg-white'
-                  }`}
-                >
-                  {pr.label}
-                </button>
-              );
-            })}
+            {modoEstudio === 'pareto'
+              ? PRESETS_PARETO.map((pr, idx) => {
+                  const activo = ejeXId === pr.x && ejeYId === pr.y;
+                  return (
+                    <button
+                      key={`pareto-${idx}`}
+                      type="button"
+                      onClick={() => aplicarPreset(pr.x, pr.y, pr.defaultLogX)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors active:scale-95 cursor-pointer ${
+                        activo
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-400 hover:bg-white'
+                      }`}
+                    >
+                      {pr.label}
+                    </button>
+                  );
+                })
+              : PRESETS_CORRELACION.map((pr, idx) => {
+                  const activo = ejeXId === pr.x && ejeYId === pr.y;
+                  return (
+                    <button
+                      key={`ols-${idx}`}
+                      type="button"
+                      onClick={() => aplicarPreset(pr.x, pr.y)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors active:scale-95 cursor-pointer ${
+                        activo
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-400 hover:bg-white'
+                      }`}
+                    >
+                      {pr.label}
+                    </button>
+                  );
+                })}
           </div>
         </div>
 
@@ -1205,6 +1379,31 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                 <div className="h-4 w-40 bg-slate-700 rounded" />
                 <div className="h-3 w-full bg-slate-800 rounded" />
               </div>
+            ) : modoEstudio === 'pareto' ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                  <div className="flex flex-wrap items-baseline gap-1.5 min-w-0 tabular-nums">
+                    <strong className="text-base sm:text-lg font-black text-sky-300 leading-none">
+                      {resultadoPareto.enFrontera} de {resultadoPareto.total} carreras
+                    </strong>
+                    <span className="text-[11px] font-bold text-slate-200">
+                      en la frontera eficiente
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[10.5px] font-bold text-slate-200 whitespace-nowrap">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700">
+                      {metaEjeX.mejorAlto ? '↑ Mayor X' : '↓ Menor X'}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700">
+                      {metaEjeY.mejorAlto ? '↑ Mayor Y' : '↓ Menor Y'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-slate-200 font-semibold pt-1.5 mt-1.5 border-t border-slate-800 leading-snug">
+                  <span>Ninguna otra las supera en ambos ejes al mismo tiempo.</span>
+                </div>
+              </>
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
@@ -1239,8 +1438,53 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
           
           <div className="lg:col-span-8 flex flex-col justify-between bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs min-w-0 overflow-hidden">
             
-            {/* Nivel 2: Filtros de cuadrantes en español llano + resaltador de carrera */}
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2.5 border-b border-slate-100 text-[11px]">
+            {/* Nivel 2: Filtros de cuadrantes (OLS) o escala condicional Lineal | Log (Pareto) + resaltador */}
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2.5 border-b border-slate-100 text-[11px] min-h-[46px]">
+              {modoEstudio === 'pareto' ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 font-bold">
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block" aria-hidden="true" />
+                    <span>
+                      Frontera: {resultadoPareto.enFrontera} de {resultadoPareto.total}
+                    </span>
+                  </span>
+
+                  {elegibilidadLogX.elegible && (
+                    <div
+                      data-pareto-scale-toggle="true"
+                      role="group"
+                      aria-label="Escala del eje horizontal"
+                      className="inline-flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200"
+                    >
+                      <span className="pl-2 pr-1 text-[10.5px] font-bold text-slate-600">Escala:</span>
+                      <button
+                        type="button"
+                        aria-pressed={escalaXActiva === 'linear'}
+                        onClick={() => setEscalaXPareto('linear')}
+                        className={`px-2 py-1 min-h-[26px] rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                          escalaXActiva === 'linear'
+                            ? 'bg-slate-900 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Lineal
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={escalaXActiva === 'log'}
+                        onClick={() => setEscalaXPareto('log')}
+                        className={`px-2 py-1 min-h-[26px] rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                          escalaXActiva === 'log'
+                            ? 'bg-blue-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Log
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
               <div className="flex flex-wrap items-center gap-1">
                 <Filter className="w-3.5 h-3.5 text-blue-600 mr-0.5 shrink-0" aria-hidden="true" />
                 {([
@@ -1295,6 +1539,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                   );
                 })}
               </div>
+              )}
 
               <div className="flex items-center gap-1 bg-slate-50 px-2 py-0.5 rounded-xl border border-slate-200 max-w-full">
                 <Crosshair className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
@@ -1328,8 +1573,8 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                   filasPlanoVisibles={filasPlanoVisibles}
                   ejeXId={ejeXId}
                   ejeYId={ejeYId}
-                  metaEjeX={{ id: metaEjeX.id, corto: metaEjeX.corto, unidad: metaEjeX.unidad }}
-                  metaEjeY={{ id: metaEjeY.id, corto: metaEjeY.corto, unidad: metaEjeY.unidad }}
+                  metaEjeX={{ id: metaEjeX.id, corto: metaEjeX.corto, unidad: metaEjeX.unidad, unidadEje: metaEjeX.unidadEje }}
+                  metaEjeY={{ id: metaEjeY.id, corto: metaEjeY.corto, unidad: metaEjeY.unidad, unidadEje: metaEjeY.unidadEje }}
                   dominioX={dominioX}
                   ticksX={ticksX}
                   dominioY={dominioY}
@@ -1340,6 +1585,11 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
                   mapaEtiquetasPlano={mapaEtiquetasPlano}
                   carreraTocadaCve={carreraTocadaCve}
                   carreraDestacadaCve={carreraDestacadaCve}
+                  carreraHoverCve={modoEstudio === 'pareto' ? carreraHoverParetoCve : null}
+                  modoEstudio={modoEstudio}
+                  escalaX={escalaXActiva}
+                  cvesFronteraPareto={resultadoPareto.cvesFrontera}
+                  polilineaPareto={polilineaParetoFilas}
                   onToggleCarreraTocada={(cve) => setCarreraTocadaCve(prev => (prev === cve ? null : cve))}
                   formatearTick={formatearTickEje}
                   formatearValor={formatearValorVariable}
@@ -1397,36 +1647,196 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
             )}
 
             <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
-                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="#047857" /></svg>
-                  Grado A
-                </span>
-                <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
-                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="#D97706" /></svg>
-                  Grado B
-                </span>
-                <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
-                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><polygon points="5,0.8 9.2,5 5,9.2 0.8,5" fill="#E11D48" /></svg>
-                  Grado C
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-3 h-3 rounded-full border-2 border-slate-500 inline-block" aria-hidden="true" /> Tamaño = PEA
-                </span>
-              </div>
-              <span className="font-semibold text-slate-700">
-                <span className="inline-block w-4 border-t-2 border-dashed border-slate-900 align-middle mr-1" aria-hidden="true" />
-                Recta de tendencia OLS
-              </span>
+              {modoEstudio === 'pareto' ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-blue-800">
+                      <span className="w-3 h-3 rounded-full bg-blue-600 border-2 border-white ring-1 ring-blue-300 inline-block" aria-hidden="true" />
+                      En frontera eficiente
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
+                      <span className="w-2.5 h-2.5 rounded-full bg-slate-400/60 inline-block" aria-hidden="true" />
+                      Dominada
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-3 h-3 rounded-full border-2 border-slate-500 inline-block" aria-hidden="true" /> Tamaño = PEA
+                    </span>
+                  </div>
+                  <span className="font-semibold text-slate-700">
+                    <span className="inline-block w-4 border-t-2 border-blue-600 align-middle mr-1" aria-hidden="true" />
+                    Frontera de Pareto
+                  </span>
+                </>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
+                      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="#047857" /></svg>
+                      Grado A
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
+                      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="#D97706" /></svg>
+                      Grado B
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
+                      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><polygon points="5,0.8 9.2,5 5,9.2 0.8,5" fill="#E11D48" /></svg>
+                      Grado C
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-3 h-3 rounded-full border-2 border-slate-500 inline-block" aria-hidden="true" /> Tamaño = PEA
+                    </span>
+                  </div>
+                  <span className="font-semibold text-slate-700">
+                    <span className="inline-block w-4 border-t-2 border-dashed border-slate-900 align-middle mr-1" aria-hidden="true" />
+                    Recta de tendencia OLS
+                  </span>
+                </>
+              )}
             </div>
 
             <p className="mt-2 px-3 py-1.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] font-semibold text-amber-900">
-              Correlación entre promedios de carrera ≠ causalidad individual (evita falacia ecológica).
+              {modoEstudio === 'pareto'
+                ? 'La frontera compara promedios por carrera y muestra compromisos entre dos ejes; no garantiza resultados individuales ni causalidad.'
+                : 'Correlación entre promedios de carrera ≠ causalidad individual (evita falacia ecológica).'}
             </p>
           </div>
 
-          {/* PANEL DERECHO: GRÁFICO TORNADO DIVERGENTE (-1 ← 0 → +1) */}
-          <div className="lg:col-span-4 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col justify-between min-h-[280px] min-w-0">
+          {/* PANEL DERECHO: EN FRONTERA Y TOP 15 (PARETO) o TORNADO DIVERGENTE (OLS) */}
+          {modoEstudio === 'pareto' ? (
+            <div className="lg:col-span-4 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col justify-between min-h-[280px] lg:min-h-[552px] min-w-0">
+              <div className="flex flex-col min-h-0 flex-1">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-[11px] font-black text-blue-800">
+                    En frontera y Top 15
+                  </span>
+                  <span className="text-[10.5px] font-bold text-slate-500 whitespace-nowrap">
+                    Hover = iluminar
+                  </span>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Filtrar lista lateral de Pareto"
+                  className="inline-flex self-start bg-white p-0.5 rounded-xl border border-slate-200 mb-2.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={filtroListaPareto === 'frontera'}
+                    onClick={() => setFiltroListaPareto('frontera')}
+                    className={`px-2.5 py-1 min-h-[28px] rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      filtroListaPareto === 'frontera'
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {`Solo frontera (${resultadoPareto.enFrontera})`}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={filtroListaPareto === 'top15'}
+                    onClick={() => setFiltroListaPareto('top15')}
+                    className={`px-2.5 py-1 min-h-[28px] rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      filtroListaPareto === 'top15'
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Top 15
+                  </button>
+                </div>
+
+                <div className="space-y-1.5 h-[400px] overflow-y-auto pr-0.5">
+                  {filasListaPareto.map((f, idx) => {
+                    const enFrontera = resultadoPareto.cvesFrontera.has(f.cve_carrera);
+                    const esSeleccionada = (carreraTocadaCve || carreraDestacadaCve) === f.cve_carrera;
+                    const esHover = carreraHoverParetoCve === f.cve_carrera;
+                    const idxVersus = cvesVersus.indexOf(f.cve_carrera);
+                    const enComparador = idxVersus !== -1;
+                    const topeComp = !enComparador && cvesVersus.length >= 3;
+                    const slotEstilo = enComparador ? COLORES_SLOTS_VERSUS[idxVersus] || COLORES_SLOTS_VERSUS[0] : null;
+                    const valY = typeof f[ejeYId] === 'number' ? Number(f[ejeYId]) : null;
+                    const valX = typeof f[ejeXId] === 'number' ? Number(f[ejeXId]) : null;
+
+                    return (
+                      <div
+                        key={f.cve_carrera}
+                        onMouseEnter={() => setCarreraHoverParetoCve(f.cve_carrera)}
+                        onMouseLeave={() => setCarreraHoverParetoCve(prev => (prev === f.cve_carrera ? null : prev))}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition-colors ${
+                          esSeleccionada || esHover
+                            ? 'bg-blue-50/90 border-blue-500 ring-1 ring-blue-400/25'
+                            : 'bg-white border-slate-200/80 hover:border-blue-300'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onFocus={() => setCarreraHoverParetoCve(f.cve_carrera)}
+                          onBlur={() => setCarreraHoverParetoCve(prev => (prev === f.cve_carrera ? null : prev))}
+                          onClick={() => setCarreraTocadaCve(prev => (prev === f.cve_carrera ? null : f.cve_carrera))}
+                          className="flex-1 min-w-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-md"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[10.5px] font-black text-slate-500 tabular-nums shrink-0">
+                              #{idx + 1}
+                            </span>
+                            <span className="text-[11.5px] font-black text-slate-900 truncate">
+                              {f.nombre_carrera}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10.5px] tabular-nums">
+                            {enFrontera && (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 border border-blue-200 text-[9.5px] font-black leading-none">
+                                En frontera
+                              </span>
+                            )}
+                            <span className="font-extrabold text-emerald-800">
+                              {formatearValorVariable(valY, metaEjeY.unidad)}
+                            </span>
+                            <span className="text-slate-500">·</span>
+                            <span className="font-semibold text-slate-700">
+                              {formatearValorVariable(valX, metaEjeX.unidad)}
+                            </span>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={topeComp}
+                          title={
+                            topeComp
+                              ? 'Mesa Versus llena (3/3)'
+                              : enComparador
+                                ? 'Quitar de Versus'
+                                : 'Agregar a Versus'
+                          }
+                          onClick={() => handleToggleComparar(f.cve_carrera)}
+                          className={`px-2 py-1 min-h-[28px] rounded-lg text-[10px] font-black border transition-colors shrink-0 whitespace-nowrap ${
+                            enComparador && slotEstilo
+                              ? `${slotEstilo.btnClass} cursor-pointer`
+                              : topeComp
+                                ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                                : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-700 cursor-pointer'
+                          }`}
+                        >
+                          {enComparador ? `${slotEstilo?.simbolo || '●'} #${idxVersus + 1}` : '+ Comparar'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-3 pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-slate-600 tabular-nums">
+                <span>
+                  Versus activo: <strong>{cvesVersus.length}/3</strong>
+                </span>
+                <span className="font-semibold text-slate-500">
+                  {`Orden: ${metaEjeY.corto} (${metaEjeY.mejorAlto ? 'desc.' : 'asc.'})`}
+                </span>
+              </div>
+            </div>
+          ) : (
+          <div className="lg:col-span-4 bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 flex flex-col justify-between min-h-[280px] lg:min-h-[552px] min-w-0">
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-[11px] font-black text-blue-800 flex items-center gap-1">
@@ -1584,6 +1994,7 @@ export default function LaboratorioClient({ initialData, versionCorte }: Laborat
               <span className="font-semibold text-slate-500">← Inversa · Directa →</span>
             </div>
           </div>
+          )}
 
         </div>
       </div>

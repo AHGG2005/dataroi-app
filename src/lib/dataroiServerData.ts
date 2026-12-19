@@ -46,6 +46,14 @@ import {
   type ResultadoScoreDataROI
 } from '@/lib/excelReportGenerator';
 import type { CarreraDirectorioItem } from '@/components/DirectorioClient';
+import {
+  calcularRiesgoIaStatsNacional,
+  type ConteoRegimenesIA,
+  type RiesgoIaDistribucionItem,
+  type RiesgoIaNacionalStats
+} from '@/lib/riesgoIaBeeswarm';
+
+export type { ConteoRegimenesIA, RiesgoIaDistribucionItem, RiesgoIaNacionalStats };
 
 const COLS_SATELITES_CULTURA = [
   'cve_carrera',
@@ -171,6 +179,7 @@ export interface RangosDinamicosSatelites {
 }
 
 export type LugaresRankingCarreraCell = {
+  scoreDataROI?: string;
   calidadOIT: string;
   formalidad: string;
   pct_pyme: string;
@@ -192,6 +201,11 @@ export type LugaresRankingCarreraCell = {
   pct_medio_tiempo: string;
   riesgo_ia_score: string;
 };
+
+export interface RankingScoreCell {
+  posicion: number;
+  total: number;
+}
 
 export interface DescubridorPerfilCelda {
   sueldo: number;
@@ -288,6 +302,7 @@ export interface LaboratorioFilaItem {
   pct_desarraigo: number;
   hrs_hogar: number;
   indice_carga_oculta: number | null;
+  costo_operativo_estandar_mxn: number | null;
 }
 
 export interface CarreraDetallePayload {
@@ -304,6 +319,8 @@ export interface CarreraDetallePayload {
   mediasMercadoPorRegionPorSexo: Record<CodigoGenero, Record<RegionClave, MediaMercadoRegionItem>>;
   rangosDinamicosSatelites: RangosDinamicosSatelites;
   lugaresRankingPorRegSexo: Record<string, LugaresRankingCarreraCell>;
+  rankingScorePorRegSexo?: Record<string, RankingScoreCell>;
+  riesgoIaNacionalStats?: RiesgoIaNacionalStats;
   nubeMovilidadPorRegSexo?: Record<string, Array<[number, number]>>;
 }
 
@@ -1506,7 +1523,68 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
       Number(r.sexo ?? 0) === 0 &&
       esCeldaSateliteValida(r, 'nacional', 0)
   );
+
+  // Índice de series para ranking de Score DataROI y estadísticas nacionales de Riesgo IA (0 consultas extra)
+  const cvesCatalogoSet = new Set(carreras.map(c => padCve(c.cve_carrera)));
+  const mapaSeriesRanking: Record<string, PrediccionRoiRow[]> = {};
+  todasPredicciones.forEach(r => {
+    const k = `${padCve(r.cve_carrera)}_${normalizarRegion(r.cve_ent)}_${Number(r.sexo ?? 0)}`;
+    if (!mapaSeriesRanking[k]) mapaSeriesRanking[k] = [];
+    mapaSeriesRanking[k].push(r);
+  });
+
+  const obtenerSerieRanking = (cve: string, regTarget: RegionClave, sxTarget: CodigoGenero): PrediccionRoiRow[] => {
+    const dir = mapaSeriesRanking[`${cve}_${regTarget}_${sxTarget}`];
+    if (dir && dir.length > 0) return dir;
+    if (sxTarget === 0) {
+      const comb = [
+        ...(mapaSeriesRanking[`${cve}_${regTarget}_1`] || []),
+        ...(mapaSeriesRanking[`${cve}_${regTarget}_2`] || [])
+      ];
+      if (comb.length > 0) return comb;
+    }
+    return [];
+  };
+
+  const satsCertificadasNac = loteNacional0.filter(r => {
+    const cve = padCve(r.cve_carrera);
+    if (!cvesCatalogoSet.has(cve)) return false;
+    const ser = obtenerSerieRanking(cve, 'nacional', 0);
+    return ser.length > 0 && calcularSueldoConsolidadoCelda(ser, ventanas) > 0;
+  });
+  const loteCertificadasNac = satsCertificadasNac.length > 0 ? satsCertificadasNac : loteNacional0;
+  const cvesCertificadasNacSet = new Set(loteCertificadasNac.map(r => padCve(r.cve_carrera)));
+
+  const satCarreraNac0 = buscarSatCarrera('nacional', 0);
+  const riesgoActualNac = Math.round(numSeguro(satCarreraNac0?.riesgo_ia_score, 40));
+  const mapaCarrerasByCve = new Map<string, DimCarreraRow>();
+  carreras.forEach(c => {
+    mapaCarrerasByCve.set(padCve(c.cve_carrera), c);
+  });
+  const mapaCostosByCve = new Map<string, CostoOcultoCarreraRow>();
+  todosCostosOcultos.forEach(co => {
+    mapaCostosByCve.set(padCve(co.cve_carrera), co);
+  });
+  const riesgoIaNacionalStats: RiesgoIaNacionalStats = calcularRiesgoIaStatsNacional({
+    cveActiva: cvePad,
+    riesgoActualNac,
+    certificadas: loteCertificadasNac.map(r => {
+      const cveItem = padCve(r.cve_carrera);
+      const car = mapaCarrerasByCve.get(cveItem);
+      const costoItem = mapaCostosByCve.get(cveItem);
+      return {
+        cve: cveItem,
+        nombre:
+          car?.nombre_ejecutivo ||
+          formatearNombreCarreraEjecutivo(cveItem, car?.nombre_carrera || cveItem),
+        riesgo: numSeguro(r.riesgo_ia_score, 40),
+        rawTipo: costoItem?.tipo_exposicion_ia ?? r.tipo_exposicion_ia ?? null
+      };
+    })
+  });
+
   const lugaresRankingPorRegSexo: Record<string, LugaresRankingCarreraCell> = {};
+  const rankingScorePorRegSexo: Record<string, RankingScoreCell> = {};
   const nubeMovilidadPorRegSexo: Record<string, Array<[number, number]>> = {};
 
   REGIONES_ORDEN.forEach(reg => {
@@ -1520,6 +1598,81 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
           esCeldaSateliteValida(r, reg, sx)
       );
       const loteRanking = cohortRegSx.length > 5 ? cohortRegSx : loteNacional0;
+
+      const benchCtx = benchmarksSatPorRegSexo[`${reg}_${sx}`] || BENCHMARK_VACIO;
+      const prepaSueldoCtx =
+        benchmarksPrepa[reg]?.sueldo_prepa[sx] ||
+        benchmarksPrepa[reg]?.sueldo_prepa[0] ||
+        PREPA_FALLBACK_EMERGENCIA.sueldo_prepa[sx];
+      const mediaMercadoCtx = mediasMercadoPorRegionPorSexo[sx]?.[reg] || mediasMercadoPorRegionPorSexo[0]?.nacional;
+
+      const cohortScoreBase = cohortRegSx.filter(r => cvesCertificadasNacSet.has(padCve(r.cve_carrera)));
+      const loteScore = cohortScoreBase.length > 0 ? cohortScoreBase : loteCertificadasNac;
+      const puntajesCelda: Array<{ cve: string; score: number; sueldo: number }> = [];
+
+      loteScore.forEach(s => {
+        const cveS = padCve(s.cve_carrera);
+        const serNacSx = obtenerSerieRanking(cveS, 'nacional', sx);
+        const sueldoNacRef = calcularSueldoConsolidadoCelda(
+          serNacSx.length > 0 ? serNacSx : obtenerSerieRanking(cveS, 'nacional', 0),
+          ventanas
+        );
+        const serCelda = obtenerSerieRanking(cveS, reg, sx);
+        const serUsar =
+          reg !== 'nacional' && serCelda.filter(r => numSeguro(r.sueldo_promedio_mensual, 0) > 0).length < 3
+            ? serNacSx.length > 0
+              ? serNacSx
+              : obtenerSerieRanking(cveS, 'nacional', 0)
+            : serCelda;
+        const sueldoS = calcularSueldoConsolidadoCelda(serUsar, ventanas, sueldoNacRef);
+        if (sueldoS <= 0) return;
+
+        const fEmpS = serUsar.filter(r => ventanas.aniosEmpleo.includes(Number(r.anio)) && numSeguro(r.poblacion_activa_total, 0) > 0);
+        const loteEmpS = fEmpS.length > 0 ? fEmpS : serUsar.filter(r => numSeguro(r.poblacion_activa_total, 0) > 0);
+        const peaS = loteEmpS.reduce((a, r) => a + numSeguro(r.poblacion_activa_total, 0), 0);
+        const desS = loteEmpS.reduce((a, r) => a + numSeguro(r.desempleados_reales, 0), 0);
+        const desempS = peaS > 0 ? Number(Math.max(0, (desS / peaS) * 100).toFixed(1)) : (mediaMercadoCtx?.desempleoMedio ?? 3.2);
+
+        const fUltS = serUsar.find(r => Number(r.anio) === ventanas.anioMax) || serUsar[serUsar.length - 1];
+        const satRawS = numSeguro(fUltS?.indice_saturacion_pct, 0);
+        const satS = satRawS > 5 ? Math.round(satRawS) : Math.round(mediaMercadoCtx?.saturacionMedia ?? 92);
+        const tendS = clasificarTendenciaRealDinamica(serUsar, ventanas);
+
+        const indS = calcularIndicadoresSatelite({
+          sat: s,
+          sueldoMensual: sueldoS,
+          sueldoPrepa: prepaSueldoCtx,
+          mediaEstratoContexto: benchCtx.indice_privilegio,
+          mediaNepotismoContexto: benchCtx.pct_nepotismo
+        });
+        const evalS = calcularScoreDataROIUniversal({
+          Prima_vs_Prepa_Pct: indS.primaPrepaPct,
+          Desempleo_Abierto_Pct: desempS,
+          Saturacion_ANUIES_Pct: satS,
+          Empleo_Calidad_OIT_Pct: indS.calidadOitPct,
+          Formalidad_Total_Pct: indS.formalidadTotalPct,
+          Meritocracia_Pct: indS.meritocraciaPct,
+          Blindaje_IA_Pct: indS.blindajeIAPct,
+          Cambio_Real_PostPandemia_Pct: tendS.cambioRealPct,
+          Tendencia_Codigo: tendS.codigo,
+          Empleo_Unico_Pct: indS.pctEmpleoUnico,
+          Arraigo_Local_Pct: indS.pctArraigoLocal
+        });
+        puntajesCelda.push({ cve: cveS, score: evalS.score, sueldo: sueldoS });
+      });
+
+      puntajesCelda.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return b.sueldo - a.sueldo;
+      });
+      const idxActualScore = puntajesCelda.findIndex(item => item.cve === cvePad);
+      const rankScoreCell: RankingScoreCell | null =
+        idxActualScore !== -1
+          ? { posicion: idxActualScore + 1, total: puntajesCelda.length }
+          : rankingScorePorRegSexo['nacional_0'] || null;
+      if (rankScoreCell) {
+        rankingScorePorRegSexo[`${reg}_${sx}`] = rankScoreCell;
+      }
 
       nubeMovilidadPorRegSexo[`${reg}_${sx}`] = loteRanking
         .map(r => {
@@ -1538,7 +1691,6 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
         return `#${mejores + 1} de ${valores.length}`;
       };
 
-      const benchCtx = benchmarksSatPorRegSexo[`${reg}_${sx}`] || BENCHMARK_VACIO;
       const indAct = calcularIndicadoresSatelite({
         sat: satAct,
         sueldoMensual: 0,
@@ -1577,6 +1729,7 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
       const hrsAct = sx === 1 ? hrsH : sx === 2 ? hrsM : Number(((hrsH + hrsM) / 2).toFixed(1));
 
       lugaresRankingPorRegSexo[`${reg}_${sx}`] = {
+        ...(rankScoreCell ? { scoreDataROI: `#${rankScoreCell.posicion} de ${rankScoreCell.total}` } : {}),
         calidadOIT: calcLugar(
           r => {
             const c = numSeguro(r.pct_contrato, 0);
@@ -1653,6 +1806,8 @@ export async function getCarreraDetalleCacheado(cveNormalizada: string): Promise
     mediasMercadoPorRegionPorSexo,
     rangosDinamicosSatelites,
     lugaresRankingPorRegSexo,
+    rankingScorePorRegSexo,
+    riesgoIaNacionalStats,
     nubeMovilidadPorRegSexo
   };
 }
@@ -1686,7 +1841,10 @@ const VARIABLES_MEDIAS_LAB: { id: keyof LaboratorioFilaItem; decimales: number }
   { id: 'pct_pluriempleo', decimales: 2 },
   { id: 'pct_desarraigo', decimales: 2 },
   { id: 'hrs_hogar', decimales: 2 },
-  { id: 'indice_carga_oculta', decimales: 1 }
+  { id: 'indice_carga_oculta', decimales: 1 },
+  { id: 'costo_operativo_estandar_mxn', decimales: 0 },
+  { id: 'score_dataroi', decimales: 1 },
+  { id: 'pea_activa', decimales: 0 }
 ];
 
 export async function getLaboratorioDatasetCacheado(
@@ -1996,7 +2154,8 @@ export async function getLaboratorioDatasetCacheado(
       indice_carga_oculta:
         costoOc?.indice_carga_oculta != null && Number.isFinite(Number(costoOc.indice_carga_oculta))
           ? Math.round(Number(costoOc.indice_carga_oculta))
-          : null
+          : null,
+      costo_operativo_estandar_mxn: costoOc ? calcularCostoOcultoROI(costoOc, 'estandar').montoActivo : null
     });
   });
 

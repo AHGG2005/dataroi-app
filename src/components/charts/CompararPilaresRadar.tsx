@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import {
   PILARES_DATAROI_DEF,
@@ -173,6 +173,7 @@ export default function CompararPilaresRadar({
   const [modoVista, setModoVista] = useState<ModoVistaRadar>('superpuestos');
   const [cveFoco, setCveFoco] = useState<string | null>(null);
   const [ocultasCves, setOcultasCves] = useState<string[]>([]);
+  const radarUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   const cvesActualesSet = useMemo(
     () => new Set(perfilesComparados.map(p => p.cve)),
@@ -599,7 +600,7 @@ export default function CompararPilaresRadar({
 
           {valoresPromedio && (
             <span className="inline-flex items-center gap-1.5 text-slate-700 px-2 py-1 text-[11px] font-bold">
-              <span className="w-4 border-t-2 border-dashed border-slate-700 inline-block shrink-0" aria-hidden="true" />
+              <span className="w-4 border-t-2 border-dashed border-slate-500 inline-block shrink-0" aria-hidden="true" />
               <span>{etiquetaPromedio}</span>
             </span>
           )}
@@ -626,13 +627,37 @@ export default function CompararPilaresRadar({
               aria-label={`Radar comparativo de 6 pilares DataROI (${perfilesParaRadar.map(p => p.nombreCorto).join(', ')}) frente al ${etiquetaPromedio.toLowerCase()}`}
               className="w-full max-w-[460px] h-auto block"
             >
-              {/* Anillos hexagonales guía */}
+              <defs>
+                {perfilesParaRadar.map(p => (
+                  <radialGradient
+                    key={`grad-sup-${p.cve}`}
+                    id={`cmp-sup-${radarUid}-${p.cve}`}
+                    gradientUnits="userSpaceOnUse"
+                    cx={cx}
+                    cy={cy}
+                    r={R}
+                  >
+                    <stop offset="0%" stopColor={p.paleta.hex} stopOpacity={0.05} />
+                    <stop offset="55%" stopColor={p.paleta.hex} stopOpacity={0.20} />
+                    <stop offset="100%" stopColor={p.paleta.hex} stopOpacity={0.44} />
+                  </radialGradient>
+                ))}
+              </defs>
+
+              {/* Base hexagonal sólida + 4 anillos de contorno concéntricos (25, 50, 75, 100) */}
+              <polygon
+                data-radar-base="100"
+                points={construirPuntosPoligono(cx, cy, R, [100, 100, 100, 100, 100, 100])}
+                fill="#F8FAFC"
+                stroke="none"
+              />
               {ANILLOS_GUIA.map(nivel => (
                 <polygon
                   key={nivel}
+                  data-radar-ring={nivel}
                   points={construirPuntosPoligono(cx, cy, R, [nivel, nivel, nivel, nivel, nivel, nivel])}
-                  fill={nivel === 100 ? '#F8FAFC' : 'none'}
-                  stroke={nivel === 100 ? '#CBD5E1' : '#E2E8F0'}
+                  fill="none"
+                  stroke={nivel === 100 || nivel === 50 ? '#CBD5E1' : '#DCE4EE'}
                   strokeWidth={nivel === 100 ? 1.2 : 1}
                 />
               ))}
@@ -653,41 +678,25 @@ export default function CompararPilaresRadar({
                 );
               })}
 
-              {/* Referencias discretas 50 y 100 */}
-              {([50, 100] as const).map(nivel => {
-                const yEsc = Number((cy - (nivel / 100) * R).toFixed(1));
-                return (
-                  <text
-                    key={`esc-${nivel}`}
-                    x={cx + 4}
-                    y={yEsc + 3}
-                    fontSize="8.5"
-                    fontWeight="700"
-                    fill="#94A3B8"
-                  >
-                    {nivel}
-                  </text>
-                );
-              })}
-
               {/* Contorno punteado del promedio contextual */}
               {valoresPromedio && (
                 <polygon
                   points={construirPuntosPoligono(cx, cy, R, valoresPromedio)}
-                  fill="#64748B"
+                  fill="#94A3B8"
                   fillOpacity={0.07}
-                  stroke="#334155"
-                  strokeWidth={1.7}
+                  stroke="#64748B"
+                  strokeWidth={1.5}
                   strokeDasharray="4 3"
                   strokeLinejoin="round"
                 />
               )}
 
-              {/* Polígonos y vértices de carreras (enfocada siempre al frente) */}
+              {/* Polígonos y vértices de carreras (enfocada siempre al frente con gradiente radial invertido) */}
               {perfilesParaRadar.map(p => {
                 const vals = obtenerValoresPilares(p.pilares);
                 const esFoco = cveFocoEfectiva === p.cve;
                 const atenuada = Boolean(cveFocoEfectiva) && !esFoco;
+                const usarGradienteRadial = esFoco || perfilesParaRadar.length === 1;
 
                 return (
                   <g
@@ -697,8 +706,8 @@ export default function CompararPilaresRadar({
                   >
                     <polygon
                       points={construirPuntosPoligono(cx, cy, R, vals)}
-                      fill={p.paleta.hex}
-                      fillOpacity={esFoco ? 0.22 : 0.09}
+                      fill={`url(#cmp-sup-${radarUid}-${p.cve})`}
+                      fillOpacity={usarGradienteRadial ? 1 : 0.48}
                       stroke={p.paleta.hex}
                       strokeWidth={esFoco ? 2.8 : 2.2}
                       strokeLinejoin="round"
@@ -823,13 +832,34 @@ export default function CompararPilaresRadar({
                       aria-label={`Radar de 6 pilares para ${p.nombreCorto} frente al ${etiquetaPromedio.toLowerCase()}`}
                       className="w-full max-w-[340px] mx-auto h-auto block"
                     >
+                      <defs>
+                        <radialGradient
+                          id={`cmp-sep-${radarUid}-${p.cve}`}
+                          gradientUnits="userSpaceOnUse"
+                          cx={mcx}
+                          cy={mcy}
+                          r={mR}
+                        >
+                          <stop offset="0%" stopColor={p.paleta.hex} stopOpacity={0.05} />
+                          <stop offset="55%" stopColor={p.paleta.hex} stopOpacity={0.20} />
+                          <stop offset="100%" stopColor={p.paleta.hex} stopOpacity={0.44} />
+                        </radialGradient>
+                      </defs>
+
+                      <polygon
+                        data-radar-base="100"
+                        points={construirPuntosPoligono(mcx, mcy, mR, [100, 100, 100, 100, 100, 100])}
+                        fill="#FFFFFF"
+                        stroke="none"
+                      />
                       {ANILLOS_GUIA.map(nivel => (
                         <polygon
                           key={nivel}
+                          data-radar-ring={nivel}
                           points={construirPuntosPoligono(mcx, mcy, mR, [nivel, nivel, nivel, nivel, nivel, nivel])}
-                          fill={nivel === 100 ? '#FFFFFF' : 'none'}
-                          stroke={nivel === 100 ? '#CBD5E1' : '#E2E8F0'}
-                          strokeWidth={nivel === 100 ? 1.1 : 0.9}
+                          fill="none"
+                          stroke={nivel === 100 || nivel === 50 ? '#CBD5E1' : '#DCE4EE'}
+                          strokeWidth={nivel === 100 ? 1.2 : 1}
                         />
                       ))}
 
@@ -851,10 +881,10 @@ export default function CompararPilaresRadar({
                       {valoresPromedio && (
                         <polygon
                           points={construirPuntosPoligono(mcx, mcy, mR, valoresPromedio)}
-                          fill="#64748B"
+                          fill="#94A3B8"
                           fillOpacity={0.07}
-                          stroke="#334155"
-                          strokeWidth={1.5}
+                          stroke="#64748B"
+                          strokeWidth={1.4}
                           strokeDasharray="4 3"
                           strokeLinejoin="round"
                         />
@@ -862,8 +892,8 @@ export default function CompararPilaresRadar({
 
                       <polygon
                         points={construirPuntosPoligono(mcx, mcy, mR, vals)}
-                        fill={p.paleta.hex}
-                        fillOpacity={esFoco ? 0.22 : 0.14}
+                        fill={`url(#cmp-sep-${radarUid}-${p.cve})`}
+                        fillOpacity={1}
                         stroke={p.paleta.hex}
                         strokeWidth={esFoco ? 2.8 : 2.2}
                         strokeLinejoin="round"

@@ -316,16 +316,22 @@ export function construirHojasFichaCarrera(params: ParamsExportacionFicha) {
         `+${formatoMoneda(sLic - sPre)}/mes (${prima >= 0 ? `+${prima}%` : `${prima}%`} vs. Prepa) · En mercado: ${(pt.pea || ctx.peaTotal).toLocaleString('es-MX')}`
       ];
     }),
-    ...ctx.diagnosticoEjecutivo.topPros.map((pro, idx) => [
-      { v: `Lo que juega a favor #${idx + 1}`, s: 'winner' as const },
+    ...(ctx.diagnosticoEjecutivo.topPros.length > 0
+      ? ctx.diagnosticoEjecutivo.topPros
+      : [ctx.diagnosticoEjecutivo.notaSinPros]
+    ).map((pro, idx) => [
+      { v: ctx.diagnosticoEjecutivo.topPros.length > 0 ? `Lo que juega a favor #${idx + 1}` : 'Lo que juega a favor', s: 'winner' as const },
       'Ventaja en esta celda',
-      `${ctx.regionCortoUI} (${ctx.etiquetaGeneroActual})`,
+      `${ctx.diagnosticoEjecutivo.ambito.etiquetaCorta} (${ctx.etiquetaGeneroActual})`,
       pro
     ]),
-    ...ctx.diagnosticoEjecutivo.topContras.map((con, idx) => [
-      { v: `Riesgo #${idx + 1}`, s: 'warning' as const },
+    ...(ctx.diagnosticoEjecutivo.topContras.length > 0
+      ? ctx.diagnosticoEjecutivo.topContras
+      : [ctx.diagnosticoEjecutivo.notaSinContras]
+    ).map((con, idx) => [
+      { v: ctx.diagnosticoEjecutivo.topContras.length > 0 ? `Riesgo #${idx + 1}` : 'Riesgos a considerar', s: 'warning' as const },
       'Factor de Riesgo a Considerar',
-      `${ctx.regionCortoUI} (${ctx.etiquetaGeneroActual})`,
+      `${ctx.diagnosticoEjecutivo.ambito.etiquetaCorta} (${ctx.etiquetaGeneroActual})`,
       con
     ])
   ];
@@ -335,10 +341,12 @@ export function construirHojasFichaCarrera(params: ParamsExportacionFicha) {
 
 export function construirPayloadPDFCarrera(params: ParamsExportacionFicha): ReporteCarreraPDFPayload {
   const {
-    ctx, cve_carrera, metaPipeline, ventanas, regionActiva, modoGenero,
+    ctx, cve_carrera, metaPipeline, ventanas, regionActiva, codigoSexo, modoGenero,
     costoOculto, sateliteActual, benchContextual, rangosDinamicosSatelites,
-    semestresROI, statsMercado, corteSlug
+    lugaresRankingPorRegSexo, semestresROI, statsMercado, corteSlug
   } = params;
+
+  const lugarScoreRegion = lugaresRankingPorRegSexo[`${regionActiva}_${codigoSexo}`]?.scoreDataROI;
 
   return {
     cve_carrera,
@@ -351,6 +359,7 @@ export function construirPayloadPDFCarrera(params: ParamsExportacionFicha): Repo
     riesgoIA: ctx.riesgoIA,
     scoreDataROI: ctx.scoreEnteroActual,
     etiquetaScoreDataROI: `Grado ${ctx.semaforoScoreActual.grado} · ${ctx.semaforoScoreActual.etiqueta}`,
+    lugarScoreRegion,
     rangoAniosTexto: ventanas.rangoTexto,
     etiquetaPesosBase: metaPipeline.etiqueta_pesos_base,
     esCorteParcial: metaPipeline.ultimo_trimestre > 0 && metaPipeline.ultimo_trimestre < 4,
@@ -427,8 +436,14 @@ export function construirPayloadPDFCarrera(params: ParamsExportacionFicha): Repo
     semaforoROI: ctx.semaforoROI.etiqueta,
     gananciaNeta10Anios: ctx.gananciaNeta10Anios,
     supuestoROICorto: `Inv. Bolsillo (${semestresROI} sem): ${formatoMoneda(ctx.inversionDirectaBolsillo)} | Neto 10a: ${formatoMoneda(ctx.gananciaNeta10Anios)}`,
-    topPros: ctx.diagnosticoEjecutivo.topPros,
-    topContras: ctx.diagnosticoEjecutivo.topContras,
+    topPros:
+      ctx.diagnosticoEjecutivo.topPros.length > 0
+        ? ctx.diagnosticoEjecutivo.topPros
+        : [ctx.diagnosticoEjecutivo.notaSinPros],
+    topContras:
+      ctx.diagnosticoEjecutivo.topContras.length > 0
+        ? ctx.diagnosticoEjecutivo.topContras
+        : [ctx.diagnosticoEjecutivo.notaSinContras],
     serieAnual: ctx.serieReal,
     tendenciaEtiqueta: statsMercado?.tendenciaEtiqueta || 'Estable',
     datosRadar: ctx.datosPilaresLollipop,

@@ -226,7 +226,7 @@ export interface CostosEscenarioROI {
   privada_elite: { colegiatura_mensual: number; titulacion: number };
 }
 
-export const DATAROI_VERSION_ACTUAL = 'v1.1.7';
+export const DATAROI_VERSION_ACTUAL = 'v1.1.8';
 export const ANIO_ESTUDIO_COSTOS = 2026;
 export const FECHA_REVISION_IA = 'diciembre de 2026';
 

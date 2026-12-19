@@ -10,13 +10,15 @@ interface PropsBarraComposicionROI {
   costoTitulacion: number;
   costoOperativo: number;
   esSupervivencia: boolean;
+  esExcluido?: boolean;
 }
 
 export function BarraComposicionInversionROI({
   costoColegiatura,
   costoTitulacion,
   costoOperativo,
-  esSupervivencia
+  esSupervivencia,
+  esExcluido = false
 }: PropsBarraComposicionROI) {
   const total = Math.max(0, costoColegiatura + costoTitulacion + costoOperativo);
   const tramos = [
@@ -38,11 +40,15 @@ export function BarraComposicionInversionROI({
     },
     {
       id: 'operativo',
-      nombre: esSupervivencia ? 'Gasto operativo (superv.)' : 'Gasto operativo',
+      nombre: esExcluido
+        ? 'Gasto operativo (excluido)'
+        : esSupervivencia
+          ? 'Gasto operativo (superv.)'
+          : 'Gasto operativo',
       monto: costoOperativo,
       pct: total > 0 ? Math.round((costoOperativo / total) * 100) : 0,
-      barClass: esSupervivencia ? 'bg-emerald-700' : 'bg-amber-700',
-      dotClass: esSupervivencia ? 'bg-emerald-700' : 'bg-amber-700'
+      barClass: esExcluido ? 'bg-slate-400' : esSupervivencia ? 'bg-emerald-700' : 'bg-amber-700',
+      dotClass: esExcluido ? 'bg-slate-400' : esSupervivencia ? 'bg-emerald-700' : 'bg-amber-700'
     }
   ];
 

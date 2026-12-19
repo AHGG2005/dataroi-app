@@ -14,6 +14,10 @@ import {
 } from 'recharts';
 import { obtenerSemaforoScoreDataROI } from '@/lib/excelReportGenerator';
 import type { LaboratorioFilaItem } from '@/lib/dataroiServerData';
+import {
+  construirEtiquetasParetoDistintivas,
+  truncarNombreCallout
+} from '@/lib/paretoFrontier';
 
 export type UnidadEjeLab = 'MXN' | '%' | 'estrato' | 'hrs' | 'personas' | 'pts';
 
@@ -21,6 +25,7 @@ export interface MetaEjeScatter {
   id: string;
   corto: string;
   unidad: UnidadEjeLab;
+  unidadEje?: string;
 }
 
 export interface EtiquetaPlanoItem {
@@ -48,12 +53,15 @@ interface CalloutResuelto {
   rDot: number;
 }
 
-interface PerifericaResuelta {
+interface CalloutParetoResuelto {
   cve: string;
   texto: string;
-  dx: number;
-  dy: number;
-  anchor: 'start' | 'end' | 'middle';
+  pillOffsetX: number;
+  pillOffsetY: number;
+  pillW: number;
+  pillH: number;
+  rDot: number;
+  esFoco: boolean;
 }
 
 function cajasIntersectan(a: CajaRect, b: CajaRect, margen = 0): boolean {
@@ -108,6 +116,12 @@ function cajaCercaDeSegmento(
   y2: number,
   margen = 7
 ): boolean {
+  if (
+    (x1 >= box.left - margen && x1 <= box.right + margen && y1 >= box.top - margen && y1 <= box.bottom + margen) ||
+    (x2 >= box.left - margen && x2 <= box.right + margen && y2 >= box.top - margen && y2 <= box.bottom + margen)
+  ) {
+    return true;
+  }
   const cx = (box.left + box.right) / 2;
   const cy = (box.top + box.bottom) / 2;
   const puntos: [number, number][] = [
@@ -130,6 +144,31 @@ function cajaCercaDeSegmento(
     segmentosIntersectan(box.left, box.top, box.left, box.bottom, x1, y1, x2, y2) ||
     segmentosIntersectan(box.right, box.top, box.right, box.bottom, x1, y1, x2, y2)
   );
+}
+
+function calcularLineaGuiaCallout(
+  px: number,
+  py: number,
+  rDot: number,
+  pillX: number,
+  pillY: number,
+  pillW: number,
+  pillH: number,
+  margenInicio = 3,
+  umbralVisible = 6
+) {
+  const anchorX = Math.max(pillX + 6, Math.min(pillX + pillW - 6, px));
+  const anchorY = Math.max(pillY + 4, Math.min(pillY + pillH - 4, py));
+  const vdx = anchorX - px;
+  const vdy = anchorY - py;
+  const vLen = Math.hypot(vdx, vdy) || 1;
+  return {
+    startX: px + (vdx / vLen) * (rDot + margenInicio),
+    startY: py + (vdy / vLen) * (rDot + margenInicio),
+    anchorX,
+    anchorY,
+    visible: vLen > rDot + umbralVisible
+  };
 }
 
 function calcularCajaEtiqueta(
@@ -155,23 +194,17 @@ function calcularCajaEtiqueta(
   };
 }
 
-function truncarNombreCallout(texto: string, maxLen = 34): string {
-  const limpio = String(texto || '').trim();
-  if (limpio.length <= maxLen) return limpio;
-  const palabras = limpio.split(/\s+/);
-  let acc = '';
-  for (const pal of palabras) {
-    const sig = acc ? `${acc} ${pal}` : pal;
-    if (sig.length > maxLen - 1) break;
-    acc = sig;
-  }
-  if (!acc) return `${palabras[0].slice(0, maxLen - 1)}…`;
-  acc = acc.replace(/\s+(?:y|e|o|u|de|del|la|las|el|los|en|con|para|por|a)$/i, '');
-  acc = acc.replace(/[,;:\-–]+$/, '').trim();
-  return `${acc}…`;
+interface PerifericaResuelta {
+  cve: string;
+  texto: string;
+  dx: number;
+  dy: number;
+  anchor: 'start' | 'end' | 'middle';
 }
 
-function unidadCortaEje(unidad: UnidadEjeLab): string {
+function unidadCortaEje(meta: MetaEjeScatter): string {
+  if (meta.unidadEje) return meta.unidadEje;
+  const unidad = meta.unidad;
   if (unidad === 'MXN') return 'MXN/mes';
   if (unidad === '%') return '%';
   if (unidad === 'estrato') return 'escala 1–4';
@@ -251,6 +284,11 @@ interface LaboratorioScatterChartProps {
   mapaEtiquetasPlano: Map<string, EtiquetaPlanoItem>;
   carreraTocadaCve: string | null;
   carreraDestacadaCve: string;
+  carreraHoverCve?: string | null;
+  modoEstudio?: 'ols' | 'pareto';
+  escalaX?: 'linear' | 'log';
+  cvesFronteraPareto?: Set<string>;
+  polilineaPareto?: LaboratorioFilaItem[];
   onToggleCarreraTocada: (cve: string) => void;
   formatearTick: (val: number, unidad: UnidadEjeLab) => string;
   formatearValor: (val: number | null | undefined, unidad: UnidadEjeLab) => string;
@@ -278,6 +316,11 @@ export default function LaboratorioScatterChart({
   mapaEtiquetasPlano,
   carreraTocadaCve,
   carreraDestacadaCve,
+  carreraHoverCve = null,
+  modoEstudio = 'ols',
+  escalaX = 'linear',
+  cvesFronteraPareto,
+  polilineaPareto = [],
   onToggleCarreraTocada,
   formatearTick,
   formatearValor
@@ -298,7 +341,9 @@ export default function LaboratorioScatterChart({
     return () => ro.disconnect();
   }, []);
 
-  const claveFoco = carreraTocadaCve || carreraDestacadaCve;
+  const esPareto = modoEstudio === 'pareto';
+  const claveFoco = carreraHoverCve || carreraTocadaCve || carreraDestacadaCve;
+  const usaLogX = escalaX === 'log' && dominioX[0] > 0 && dominioX[1] > dominioX[0];
 
   const plotBounds = useMemo(() => {
     const plotLeft = CHART_MARGIN.left + Y_AXIS_WIDTH + X_AXIS_PAD_LEFT;
@@ -308,12 +353,14 @@ export default function LaboratorioScatterChart({
     return { plotLeft, plotRight, plotTop, plotBottom };
   }, [boxSize]);
 
-  const { calloutDestacado, etiquetasPerifericas, filasCapaSuperior } = useMemo(() => {
+  const { calloutDestacado, etiquetasPerifericas, calloutsPareto, filasCapaSuperior } = useMemo(() => {
     const perifericas = new Map<string, PerifericaResuelta>();
+    const paretoMap = new Map<string, CalloutParetoResuelto>();
     if (filasPlanoVisibles.length === 0) {
       return {
         calloutDestacado: null as CalloutResuelto | null,
         etiquetasPerifericas: perifericas,
+        calloutsPareto: paretoMap,
         filasCapaSuperior: [] as LaboratorioFilaItem[]
       };
     }
@@ -323,7 +370,16 @@ export default function LaboratorioScatterChart({
     const plotH = plotBottom - plotTop;
     const spanX = Math.max(0.0001, dominioX[1] - dominioX[0]);
     const spanY = Math.max(0.0001, dominioY[1] - dominioY[0]);
-    const toPxX = (v: number) => plotLeft + ((v - dominioX[0]) / spanX) * plotW;
+    const logMinX = usaLogX ? Math.log10(dominioX[0]) : 0;
+    const logSpanX = usaLogX ? Math.max(0.0001, Math.log10(dominioX[1]) - logMinX) : 1;
+
+    const toPxX = (v: number) => {
+      if (usaLogX) {
+        const safe = Math.max(dominioX[0], v);
+        return plotLeft + ((Math.log10(safe) - logMinX) / logSpanX) * plotW;
+      }
+      return plotLeft + ((v - dominioX[0]) / spanX) * plotW;
+    };
     const toPxY = (v: number) => plotBottom - ((v - dominioY[0]) / spanY) * plotH;
 
     const peas = filasPlanoVisibles.map(f => Number(f.pea_activa || 90));
@@ -336,7 +392,17 @@ export default function LaboratorioScatterChart({
       const pea = Number(f.pea_activa || 90);
       const normZ = maxPea > minPea ? 55 + ((pea - minPea) / (maxPea - minPea)) * (300 - 55) : 140;
       const rDot = Math.max(4.5, Math.min(10, Math.sqrt(normZ / Math.PI)));
-      const radioFinal = f.cve_carrera === claveFoco ? Math.max(8, rDot + 2) : rDot;
+      const enFrontera = Boolean(esPareto && cvesFronteraPareto?.has(f.cve_carrera));
+      const esFoco = f.cve_carrera === claveFoco;
+      const radioFinal = esPareto
+        ? esFoco
+          ? Math.max(7.2, Math.min(9.5, rDot + 1.5))
+          : enFrontera
+            ? Math.max(5.8, Math.min(8.2, rDot))
+            : Math.max(4.0, Math.min(7.5, rDot * 0.85))
+        : esFoco
+          ? Math.max(8, rDot + 2)
+          : rDot;
       const px = toPxX(vx);
       const py = toPxY(vy);
       return {
@@ -345,6 +411,7 @@ export default function LaboratorioScatterChart({
         px,
         py,
         rDot: radioFinal,
+        enFrontera,
         box: {
           left: px - radioFinal - 2,
           top: py - radioFinal - 2,
@@ -355,6 +422,262 @@ export default function LaboratorioScatterChart({
     });
 
     const puntoMap = new Map(puntosPx.map(p => [p.cve, p]));
+
+    // MODO PARETO: etiquetas anticolisión únicamente para carreras en la frontera (+ hover/foco)
+    if (esPareto) {
+      const fronteraOrdenada = polilineaPareto
+        .map(f => puntoMap.get(f.cve_carrera))
+        .filter((pt): pt is NonNullable<typeof pt> => Boolean(pt));
+
+      const segmentosFrontera: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+      for (let i = 0; i < fronteraOrdenada.length - 1; i++) {
+        segmentosFrontera.push({
+          x1: fronteraOrdenada[i].px,
+          y1: fronteraOrdenada[i].py,
+          x2: fronteraOrdenada[i + 1].px,
+          y2: fronteraOrdenada[i + 1].py
+        });
+      }
+
+      const ptFoco = claveFoco ? puntoMap.get(claveFoco) : undefined;
+      const esAngosto = boxSize.w < 480;
+      const maxLen = esAngosto ? 16 : 22;
+      const fontSize = esAngosto ? 8.4 : 9.6;
+      const pillH = esAngosto ? 17 : 20;
+
+      const cajasOcupadas: CajaRect[] = [];
+      const lineasGuiaOcupadas: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+      const cajasNodosFrontera = fronteraOrdenada.map(p => ({ cve: p.cve, box: p.box, px: p.px, py: p.py }));
+
+      // Orden de prioridad: foco primero, luego extremos de la frontera, luego el resto alternando
+      const ordenPrioridad: Array<{ pt: (typeof puntosPx)[number]; idxFrontera: number; esFoco: boolean }> = [];
+      const agregados = new Set<string>();
+      const pushSiNuevo = (pt: (typeof puntosPx)[number] | undefined, idxFrontera: number, esFoco: boolean) => {
+        if (!pt || agregados.has(pt.cve)) return;
+        agregados.add(pt.cve);
+        ordenPrioridad.push({ pt, idxFrontera, esFoco });
+      };
+
+      if (ptFoco) {
+        const idxF = fronteraOrdenada.findIndex(p => p.cve === ptFoco.cve);
+        pushSiNuevo(ptFoco, idxF >= 0 ? idxF : 0, true);
+      }
+      if (fronteraOrdenada.length > 0) {
+        pushSiNuevo(fronteraOrdenada[0], 0, false);
+        pushSiNuevo(fronteraOrdenada[fronteraOrdenada.length - 1], fronteraOrdenada.length - 1, false);
+      }
+      for (let i = 1; i < fronteraOrdenada.length - 1; i++) {
+        pushSiNuevo(fronteraOrdenada[i], i, false);
+      }
+
+      const etiquetasParetoMap = construirEtiquetasParetoDistintivas(
+        ordenPrioridad.map(({ pt, esFoco }) => ({
+          cve: pt.cve,
+          nombre: pt.fila.nombre_carrera,
+          maxLen: esFoco && !esAngosto ? 28 : maxLen
+        }))
+      );
+
+      const radios = esAngosto ? [20, 30, 42, 56, 72, 90] : [24, 38, 54, 74, 96, 120];
+      const margenCaja = esAngosto ? 6 : 5;
+      const margenGuia = esAngosto ? 5 : 4;
+
+      ordenPrioridad.forEach(({ pt, idxFrontera, esFoco }) => {
+        const texto = etiquetasParetoMap.get(pt.cve) || truncarNombreCallout(pt.fila.nombre_carrera, esFoco && !esAngosto ? 28 : maxLen);
+        const pillW = Math.min(
+          plotW - 8,
+          Math.max(
+            esAngosto ? 52 : 68,
+            Math.round(texto.length * (fontSize * (esAngosto ? 0.57 : 0.59)) + (esFoco ? (esAngosto ? 14 : 16) : (esAngosto ? 10 : 12)))
+          )
+        );
+        const prefiereArriba = idxFrontera % 2 === 0;
+
+        let mejorPuntaje = Number.POSITIVE_INFINITY;
+        let mejorCx = pt.px;
+        let mejorCy = pt.py + (prefiereArriba ? -28 : 28);
+        let mejorCaja: CajaRect | null = null;
+        let mejorGuia: ReturnType<typeof calcularLineaGuiaCallout> | null = null;
+
+        const minCx = plotLeft + 4 + pillW / 2;
+        const maxCx = plotRight - 4 - pillW / 2;
+        const minCy = plotTop + 4 + pillH / 2;
+        const maxCy = plotBottom - 4 - pillH / 2;
+
+        const candidatosPos: Array<{ cx: number; cy: number }> = [];
+        const vistosPos = new Set<string>();
+        const pushCandidato = (rawCx: number, rawCy: number) => {
+          const clampedCx = Math.max(minCx, Math.min(maxCx, rawCx));
+          const clampedCy = Math.max(minCy, Math.min(maxCy, rawCy));
+          const key = `${Math.round(clampedCx / 2)}_${Math.round(clampedCy / 2)}`;
+          if (vistosPos.has(key)) return;
+          vistosPos.add(key);
+          candidatosPos.push({ cx: clampedCx, cy: clampedCy });
+        };
+
+        for (const radio of radios) {
+          for (let i = 0; i < 16; i++) {
+            const ang = (i * Math.PI * 2) / 16 + (prefiereArriba ? -Math.PI / 2 : Math.PI / 2);
+            pushCandidato(
+              pt.px + Math.cos(ang) * (radio + pillW * 0.28),
+              pt.py + Math.sin(ang) * (radio + pillH * 0.22)
+            );
+          }
+        }
+        const dxsExtra = [0, -pillW * 0.4, pillW * 0.4, -pillW * 0.75, pillW * 0.75];
+        const dysExtra = [-24, 24, -40, 40, -58, 58];
+        for (const dx of dxsExtra) {
+          for (const dy of dysExtra) {
+            pushCandidato(pt.px + dx, pt.py + dy);
+          }
+        }
+
+        for (const { cx: clampedCx, cy: clampedCy } of candidatosPos) {
+          const pillX = clampedCx - pillW / 2;
+          const pillY = clampedCy - pillH / 2;
+          const caja: CajaRect = {
+            left: pillX,
+            top: pillY,
+            right: pillX + pillW,
+            bottom: pillY + pillH
+          };
+
+          // 1) Rechazo estricto de solape entre etiquetas (0 solapes garantizados)
+          if (cajasOcupadas.some(c => cajasIntersectan(caja, c, margenCaja))) {
+            continue;
+          }
+
+          // 2) Rechazo estricto si la nueva etiqueta cruza una línea guía ya colocada
+          if (lineasGuiaOcupadas.some(g => cajaCercaDeSegmento(caja, g.x1, g.y1, g.x2, g.y2, margenGuia))) {
+            continue;
+          }
+
+          const guia = calcularLineaGuiaCallout(pt.px, pt.py, pt.rDot, pillX, pillY, pillW, pillH);
+
+          // 3) Rechazo estricto si la línea guía propia atraviesa otra etiqueta existente
+          if (guia.visible && cajasOcupadas.some(c => cajaCercaDeSegmento(c, guia.startX, guia.startY, guia.anchorX, guia.anchorY, margenGuia))) {
+            continue;
+          }
+
+          // 4) Rechazo estricto si la línea guía propia cruza otra línea guía existente
+          if (guia.visible && lineasGuiaOcupadas.some(g => segmentosIntersectan(guia.startX, guia.startY, guia.anchorX, guia.anchorY, g.x1, g.y1, g.x2, g.y2))) {
+            continue;
+          }
+
+          let costo = 0;
+
+          // Penalizar cubrir el propio punto
+          if (cajasIntersectan(caja, pt.box, 5)) {
+            costo += 400;
+          }
+
+          // Penalizar cubrir cualquier otro nodo de la frontera o cruzarlo con la guía
+          for (const nodo of cajasNodosFrontera) {
+            if (nodo.cve === pt.cve) continue;
+            if (cajasIntersectan(caja, nodo.box, 4)) {
+              costo += 260;
+            }
+            if (guia.visible && cajaCercaDeSegmento(nodo.box, guia.startX, guia.startY, guia.anchorX, guia.anchorY, 3)) {
+              costo += 220;
+            }
+            if (!paretoMap.has(nodo.cve) && Math.abs(clampedCx - nodo.px) < pillW / 2 + 6 && Math.abs(clampedCy - nodo.py) < 52) {
+              costo += 45;
+            }
+          }
+
+          // Penalizar cruzar segmentos de la polilínea azul
+          for (const seg of segmentosFrontera) {
+            if (cajaCercaDeSegmento(caja, seg.x1, seg.y1, seg.x2, seg.y2, 6)) {
+              costo += 95;
+            }
+            if (guia.visible && segmentosIntersectan(guia.startX, guia.startY, guia.anchorX, guia.anchorY, seg.x1, seg.y1, seg.x2, seg.y2)) {
+              costo += 65;
+            }
+          }
+
+          // Preferir dirección alternada arriba/abajo
+          const esArriba = clampedCy < pt.py;
+          if (esArriba !== prefiereArriba) {
+            costo += 10;
+          }
+
+          // Preferir cercanía
+          const dist = Math.hypot(clampedCx - pt.px, clampedCy - pt.py);
+          costo += dist * 0.16;
+
+          if (costo < mejorPuntaje) {
+            mejorPuntaje = costo;
+            mejorCx = clampedCx;
+            mejorCy = clampedCy;
+            mejorCaja = caja;
+            mejorGuia = guia;
+          }
+        }
+
+        if (mejorCaja) {
+          cajasOcupadas.push(mejorCaja);
+          if (mejorGuia?.visible) {
+            lineasGuiaOcupadas.push({
+              x1: mejorGuia.startX,
+              y1: mejorGuia.startY,
+              x2: mejorGuia.anchorX,
+              y2: mejorGuia.anchorY
+            });
+          }
+          paretoMap.set(pt.cve, {
+            cve: pt.cve,
+            texto,
+            pillOffsetX: Number((mejorCx - pt.px).toFixed(1)),
+            pillOffsetY: Number((mejorCy - pt.py).toFixed(1)),
+            pillW,
+            pillH,
+            rDot: pt.rDot,
+            esFoco
+          });
+        } else if (esFoco) {
+          const fallbackCx = Math.max(minCx, Math.min(maxCx, pt.px));
+          const fallbackCy = Math.max(minCy, Math.min(maxCy, pt.py - 28));
+          const fbPillX = fallbackCx - pillW / 2;
+          const fbPillY = fallbackCy - pillH / 2;
+          const fbGuia = calcularLineaGuiaCallout(pt.px, pt.py, pt.rDot, fbPillX, fbPillY, pillW, pillH);
+          cajasOcupadas.push({ left: fbPillX, top: fbPillY, right: fbPillX + pillW, bottom: fbPillY + pillH });
+          if (fbGuia.visible) {
+            lineasGuiaOcupadas.push({
+              x1: fbGuia.startX,
+              y1: fbGuia.startY,
+              x2: fbGuia.anchorX,
+              y2: fbGuia.anchorY
+            });
+          }
+          paretoMap.set(pt.cve, {
+            cve: pt.cve,
+            texto,
+            pillOffsetX: Number((fallbackCx - pt.px).toFixed(1)),
+            pillOffsetY: Number((fallbackCy - pt.py).toFixed(1)),
+            pillW,
+            pillH,
+            rDot: pt.rDot,
+            esFoco: true
+          });
+        }
+      });
+
+      const capaPareto: LaboratorioFilaItem[] = [];
+      fronteraOrdenada.forEach(p => {
+        if (p.cve !== claveFoco) capaPareto.push(p.fila);
+      });
+      if (ptFoco) {
+        capaPareto.push(ptFoco.fila);
+      }
+
+      return {
+        calloutDestacado: null as CalloutResuelto | null,
+        etiquetasPerifericas: perifericas,
+        calloutsPareto: paretoMap,
+        filasCapaSuperior: capaPareto
+      };
+    }
+
     const olsSeg =
       puntosLineaOLS.length === 2
         ? {
@@ -514,6 +837,7 @@ export default function LaboratorioScatterChart({
     return {
       calloutDestacado: callout,
       etiquetasPerifericas: perifericas,
+      calloutsPareto: paretoMap,
       filasCapaSuperior: capaSuperior
     };
   }, [
@@ -528,7 +852,11 @@ export default function LaboratorioScatterChart({
     mediaXActual,
     mediaYActual,
     mapaEtiquetasPlano,
-    claveFoco
+    claveFoco,
+    esPareto,
+    usaLogX,
+    cvesFronteraPareto,
+    polilineaPareto
   ]);
 
   const mediaXLabel = `Media X: ${formatearTick(mediaXActual, metaEjeX.unidad)}`;
@@ -541,7 +869,7 @@ export default function LaboratorioScatterChart({
         <span className="inline-flex items-center gap-1 text-emerald-800">
           <span aria-hidden="true">↑</span>
           <span>
-            {metaEjeY.corto} ({unidadCortaEje(metaEjeY.unidad)})
+            {metaEjeY.corto} ({unidadCortaEje(metaEjeY)})
           </span>
         </span>
         <span className="text-[10.5px] font-bold text-slate-500 hidden sm:inline">
@@ -552,12 +880,14 @@ export default function LaboratorioScatterChart({
       {/* Plano SVG Recharts */}
       <div ref={containerRef} className="w-full flex-1 min-h-0 min-w-0">
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-          <ScatterChart margin={CHART_MARGIN}>
+          <ScatterChart key={`scatter-${modoEstudio}-${escalaX}`} margin={CHART_MARGIN}>
             <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
             <XAxis
               type="number"
               dataKey={ejeXId}
               name={metaEjeX.corto}
+              scale={usaLogX ? 'log' : 'auto'}
+              allowDataOverflow={usaLogX}
               domain={dominioX}
               ticks={ticksX}
               height={X_AXIS_HEIGHT}
@@ -581,7 +911,7 @@ export default function LaboratorioScatterChart({
             />
             <ZAxis type="number" dataKey="pea_activa" range={[55, 300]} name="Personas en el mercado laboral" />
 
-            {Number.isFinite(mediaXActual) && (
+            {!esPareto && Number.isFinite(mediaXActual) && (
               <ReferenceLine
                 x={mediaXActual}
                 stroke="#64748B"
@@ -613,7 +943,7 @@ export default function LaboratorioScatterChart({
                 }}
               />
             )}
-            {Number.isFinite(mediaYActual) && (
+            {!esPareto && Number.isFinite(mediaYActual) && (
               <ReferenceLine
                 y={mediaYActual}
                 stroke="#64748B"
@@ -660,9 +990,21 @@ export default function LaboratorioScatterChart({
                     <div className="bg-slate-900/95 backdrop-blur-md text-white p-3.5 rounded-2xl border border-slate-700 shadow-2xl text-xs min-w-[235px]">
                       <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-700">
                         <span className="font-mono text-[10px] text-slate-400">Clave: {d.cve_carrera}</span>
-                        <span className="font-black text-emerald-400 tabular-nums">
-                          Calif.: {d.score_dataroi}/100 (Grado {sem.grado})
-                        </span>
+                        {esPareto ? (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+                              cvesFronteraPareto?.has(d.cve_carrera)
+                                ? 'bg-blue-500/25 text-blue-200 border border-blue-400/45'
+                                : 'bg-slate-700/80 text-slate-300 border border-slate-600'
+                            }`}
+                          >
+                            {cvesFronteraPareto?.has(d.cve_carrera) ? 'En frontera eficiente' : 'Dominada'}
+                          </span>
+                        ) : (
+                          <span className="font-black text-emerald-400 tabular-nums">
+                            Calif.: {d.score_dataroi}/100 (Grado {sem.grado})
+                          </span>
+                        )}
                       </div>
                       <p className="font-black text-sm text-white mb-2 leading-snug">{d.nombre_carrera}</p>
                       <div className="space-y-1 tabular-nums">
@@ -688,12 +1030,24 @@ export default function LaboratorioScatterChart({
               }}
             />
 
-            {/* Capa 1: Recta de tendencia OLS */}
-            {puntosLineaOLS.length === 2 && (
+            {/* Capa 1: Recta de tendencia OLS (modo OLS) o polilínea azul de frontera (modo Pareto) */}
+            {!esPareto && puntosLineaOLS.length === 2 && (
               <Scatter
                 name="Tendencia lineal OLS"
                 data={puntosLineaOLS}
                 line={{ stroke: '#0F172A', strokeWidth: 2, strokeDasharray: '6 4' }}
+                shape={() => <g />}
+                legendType="none"
+                tooltipType="none"
+                isAnimationActive={false}
+              />
+            )}
+            {esPareto && polilineaPareto.length >= 2 && (
+              <Scatter
+                name="Frontera eficiente de Pareto"
+                data={polilineaPareto}
+                line={{ stroke: '#2563EB', strokeWidth: 2.4, strokeLinejoin: 'round', strokeLinecap: 'round' }}
+                lineType="joint"
                 shape={() => <g />}
                 legendType="none"
                 tooltipType="none"
@@ -718,11 +1072,12 @@ export default function LaboratorioScatterChart({
                 }
                 const sem = obtenerSemaforoScoreDataROI(payload.score_dataroi);
                 const esDestacada = payload.cve_carrera === claveFoco;
+                const enFrontera = Boolean(esPareto && cvesFronteraPareto?.has(payload.cve_carrera));
                 const radioBase = Math.max(4.5, Math.min(10, Math.sqrt(Number(size || 90) / Math.PI)));
                 const atenuarOtros = Boolean(claveFoco) && !esDestacada;
 
-                if (esDestacada) {
-                  // La carrera destacada se pinta en la capa SVG superior dedicada
+                if (esDestacada || enFrontera) {
+                  // Los nodos en frontera y la carrera destacada se pintan en la capa SVG superior dedicada
                   return (
                     <circle
                       cx={cx}
@@ -732,6 +1087,23 @@ export default function LaboratorioScatterChart({
                       className="cursor-pointer"
                       onClick={() => onToggleCarreraTocada(payload.cve_carrera)}
                     />
+                  );
+                }
+
+                if (esPareto) {
+                  return (
+                    <g className="cursor-pointer" onClick={() => onToggleCarreraTocada(payload.cve_carrera)}>
+                      <circle
+                        data-scatter-dot={payload.cve_carrera}
+                        cx={cx}
+                        cy={cy}
+                        r={Math.max(4.0, Math.min(7.5, radioBase * 0.85))}
+                        fill="#94A3B8"
+                        fillOpacity={atenuarOtros ? 0.22 : 0.35}
+                        stroke="#FFFFFF"
+                        strokeWidth={1}
+                      />
+                    </g>
                   );
                 }
 
@@ -753,7 +1125,7 @@ export default function LaboratorioScatterChart({
               }}
             />
 
-            {/* Capa 3 (SVG SUPERIOR DEDICADA): etiquetas periféricas + punto destacado con línea guía y pill blanco */}
+            {/* Capa 3 (SVG SUPERIOR DEDICADA): nodos frontera / etiquetas periféricas + punto destacado */}
             {filasCapaSuperior.length > 0 && (
               <Scatter
                 name="Etiquetas y foco"
@@ -769,6 +1141,113 @@ export default function LaboratorioScatterChart({
                   };
                   if (!Number.isFinite(cx) || !Number.isFinite(cy) || !payload || cx === undefined || cy === undefined) {
                     return <g />;
+                  }
+
+                  if (esPareto) {
+                    const enFrontera = Boolean(cvesFronteraPareto?.has(payload.cve_carrera));
+                    const esFoco = payload.cve_carrera === claveFoco;
+                    const calloutPareto = calloutsPareto.get(payload.cve_carrera);
+                    const rDot = calloutPareto?.rDot ?? (esFoco ? 7.5 : 6);
+                    const fontSize = boxSize.w < 480 ? 8.4 : 9.6;
+
+                    const nodoSvg = (
+                      <g
+                        className="cursor-pointer"
+                        onClick={() => onToggleCarreraTocada(payload.cve_carrera)}
+                      >
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={esFoco ? rDot + 6 : rDot + 3.8}
+                          fill={enFrontera ? '#2563EB' : '#475569'}
+                          fillOpacity={esFoco ? 0.28 : 0.2}
+                          pointerEvents="none"
+                        />
+                        <circle
+                          data-scatter-dot={payload.cve_carrera}
+                          data-pareto-node={enFrontera ? 'frontier' : 'dominated'}
+                          cx={cx}
+                          cy={cy}
+                          r={rDot}
+                          fill={enFrontera ? (esFoco ? '#1D4ED8' : '#2563EB') : '#475569'}
+                          stroke="#FFFFFF"
+                          strokeWidth={2}
+                        />
+                      </g>
+                    );
+
+                    if (!calloutPareto) {
+                      return <g data-scatter-top-layer="pareto">{nodoSvg}</g>;
+                    }
+
+                    const { pillW, pillH, texto } = calloutPareto;
+                    const pillCx = Math.max(
+                      plotBounds.plotLeft + 4 + pillW / 2,
+                      Math.min(plotBounds.plotRight - 4 - pillW / 2, cx + calloutPareto.pillOffsetX)
+                    );
+                    const pillCy = Math.max(
+                      plotBounds.plotTop + 4 + pillH / 2,
+                      Math.min(plotBounds.plotBottom - 4 - pillH / 2, cy + calloutPareto.pillOffsetY)
+                    );
+                    const pillX = pillCx - pillW / 2;
+                    const pillY = pillCy - pillH / 2;
+
+                    const guia = calcularLineaGuiaCallout(cx, cy, rDot, pillX, pillY, pillW, pillH);
+
+                    return (
+                      <g data-scatter-top-layer="pareto">
+                        {guia.visible && (
+                          <>
+                            <line
+                              x1={guia.startX}
+                              y1={guia.startY}
+                              x2={guia.anchorX}
+                              y2={guia.anchorY}
+                              stroke="#FFFFFF"
+                              strokeWidth={3.2}
+                              strokeLinecap="round"
+                              pointerEvents="none"
+                            />
+                            <line
+                              data-pareto-leader={payload.cve_carrera}
+                              x1={guia.startX}
+                              y1={guia.startY}
+                              x2={guia.anchorX}
+                              y2={guia.anchorY}
+                              stroke={esFoco ? '#1D4ED8' : '#60A5FA'}
+                              strokeWidth={1.3}
+                              strokeLinecap="round"
+                              pointerEvents="none"
+                            />
+                          </>
+                        )}
+                        {nodoSvg}
+                        <g data-pareto-callout={payload.cve_carrera} pointerEvents="none">
+                          <rect
+                            x={pillX}
+                            y={pillY}
+                            width={pillW}
+                            height={pillH}
+                            rx={6}
+                            fill={esFoco ? '#DBEAFE' : '#FFFFFF'}
+                            fillOpacity={0.96}
+                            stroke={esFoco ? '#1D4ED8' : '#93C5FD'}
+                            strokeWidth={esFoco ? 1.6 : 1.1}
+                          />
+                          <text
+                            data-pareto-label={payload.cve_carrera}
+                            x={pillCx}
+                            y={pillCy + fontSize * 0.35}
+                            textAnchor="middle"
+                            fill={esFoco ? '#1E3A8A' : '#0F172A'}
+                            fontSize={fontSize}
+                            fontWeight={esFoco ? 800 : 700}
+                          >
+                            {texto}
+                          </text>
+                        </g>
+                      </g>
+                    );
                   }
 
                   const esDestacada = payload.cve_carrera === claveFoco && calloutDestacado?.cve === payload.cve_carrera;
@@ -924,7 +1403,8 @@ export default function LaboratorioScatterChart({
       {/* Título explícito del Eje X centrado debajo de los ticks */}
       <div className="flex items-center justify-center pt-0.5 text-[11px] font-extrabold text-blue-800">
         <span>
-          {metaEjeX.corto} ({unidadCortaEje(metaEjeX.unidad)}) <span aria-hidden="true">→</span>
+          {metaEjeX.corto} ({unidadCortaEje(metaEjeX)}
+          {usaLogX ? ' · escala log' : ''}) <span aria-hidden="true">→</span>
         </span>
       </div>
     </div>

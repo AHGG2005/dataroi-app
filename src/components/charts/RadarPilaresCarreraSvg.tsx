@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Compass } from 'lucide-react';
 import type { PilarLollipopItem } from '@/lib/carreraDiagnostico';
 
@@ -18,12 +18,13 @@ export default function RadarPilaresCarreraSvg({
   scoreGlobal
 }: PropsRadarPilaresCarreraSvg) {
   const [pilarActivoKey, setPilarActivoKey] = useState<string | null>(null);
+  const gradId = `radar-carrera-grad-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   const W = 400;
   const H = 304;
   const cx = 200;
-  const cy = 150;
-  const R = 82;
+  const cy = 152;
+  const R = 96;
 
   const puntoEnRadio = (idx: number, valor: number) => {
     const ang = -Math.PI / 2 + (idx * 2 * Math.PI) / 6;
@@ -57,22 +58,22 @@ export default function RadarPilaresCarreraSvg({
     // 0: arriba, 1: arriba-der, 2: abajo-der, 3: abajo, 4: abajo-izq, 5: arriba-izq
     switch (idx) {
       case 0:
-        return { x: cx, y: 31, anchor: 'middle' as const };
+        return { x: cx, y: 22, anchor: 'middle' as const };
       case 1:
-        return { x: cx + 84, y: 98, anchor: 'start' as const };
+        return { x: cx + 94, y: 97, anchor: 'start' as const };
       case 2:
-        return { x: cx + 84, y: 192, anchor: 'start' as const };
+        return { x: cx + 94, y: 196, anchor: 'start' as const };
       case 3:
-        return { x: cx, y: 259, anchor: 'middle' as const };
+        return { x: cx, y: 270, anchor: 'middle' as const };
       case 4:
-        return { x: cx - 84, y: 192, anchor: 'end' as const };
+        return { x: cx - 94, y: 196, anchor: 'end' as const };
       default:
-        return { x: cx - 84, y: 98, anchor: 'end' as const };
+        return { x: cx - 94, y: 97, anchor: 'end' as const };
     }
   };
 
   const descripcionAria = datos
-    .map(d => `${d.nombreCorto}: ${d.Carrera} de 100 (media ${d['Media Contextual']}, diferencia ${d.diff >= 0 ? `+${d.diff}` : d.diff})`)
+    .map(d => `${d.nombreCorto}: ${d.Carrera} de 100 (promedio ${d['Media Contextual']}, diferencia ${d.diff >= 0 ? `+${d.diff}` : d.diff})`)
     .join('; ');
 
   return (
@@ -83,7 +84,7 @@ export default function RadarPilaresCarreraSvg({
           <span>Desempeño en 6 pilares (0–100)</span>
         </h2>
         <p className="text-xs text-slate-600">
-          Perfil de la carrera frente al contorno punteado de la media en {regionCorto}.
+          Perfil de la carrera frente al contorno punteado del promedio en {regionCorto}.
         </p>
       </div>
 
@@ -94,13 +95,34 @@ export default function RadarPilaresCarreraSvg({
           aria-label={`Radar de 6 pilares DataROI en ${regionCorto}: ${descripcionAria}. Calificación global ${scoreGlobal} de 100.`}
           className="w-full max-w-full h-auto block"
         >
-          {/* Anillos hexagonales guía */}
+          <defs>
+            <radialGradient
+              id={gradId}
+              gradientUnits="userSpaceOnUse"
+              cx={cx}
+              cy={cy}
+              r={R}
+            >
+              <stop offset="0%" stopColor="#2563EB" stopOpacity={0.05} />
+              <stop offset="55%" stopColor="#2563EB" stopOpacity={0.20} />
+              <stop offset="100%" stopColor="#2563EB" stopOpacity={0.44} />
+            </radialGradient>
+          </defs>
+
+          {/* Base hexagonal sólida + 4 anillos de contorno concéntricos (25, 50, 75, 100) */}
+          <polygon
+            data-radar-base="100"
+            points={construirPoligono([100, 100, 100, 100, 100, 100])}
+            fill="#F8FAFC"
+            stroke="none"
+          />
           {ANILLOS_GUIA.map(nivel => (
             <polygon
               key={nivel}
+              data-radar-ring={nivel}
               points={construirPoligono([nivel, nivel, nivel, nivel, nivel, nivel])}
-              fill={nivel === 100 ? '#F8FAFC' : 'none'}
-              stroke={nivel === 100 ? '#CBD5E1' : '#E2E8F0'}
+              fill="none"
+              stroke={nivel === 100 || nivel === 50 ? '#CBD5E1' : '#DCE4EE'}
               strokeWidth={nivel === 100 ? 1.2 : 1}
             />
           ))}
@@ -118,53 +140,29 @@ export default function RadarPilaresCarreraSvg({
             />
           ))}
 
-          {/* Marcas numéricas discretas de escala en el eje superior */}
-          {([50, 100] as const).map(nivel => {
-            const yEsc = Number((cy - (nivel / 100) * R).toFixed(1));
-            return (
-              <text
-                key={`esc-${nivel}`}
-                x={cx + 4}
-                y={yEsc + 3}
-                fontSize="8.5"
-                fontWeight="700"
-                fill="#94A3B8"
-              >
-                {nivel}
-              </text>
-            );
-          })}
-
-          {/* Contorno punteado de media contextual */}
+          {/* Contorno punteado del promedio contextual (pizarra medio) */}
           <polygon
             points={polyMedia}
             fill="#94A3B8"
-            fillOpacity={0.11}
-            stroke="#334155"
-            strokeWidth={1.7}
+            fillOpacity={0.08}
+            stroke="#64748B"
+            strokeWidth={1.5}
             strokeDasharray="4 3"
             strokeLinejoin="round"
           />
 
-          {/* Polígono de la carrera */}
+          {/* Polígono de la carrera con gradiente radial invertido */}
           <polygon
             points={polyCarrera}
-            fill="#2563EB"
-            fillOpacity={0.2}
+            fill={`url(#${gradId})`}
             stroke="#1D4ED8"
             strokeWidth={2.3}
             strokeLinejoin="round"
           />
 
-          {/* Vértices accesibles (forma + color) y etiquetas limpias */}
+          {/* Vértices uniformes azul cobalto con halo blanco y etiquetas limpias */}
           {puntosCarrera.map((item, idx) => {
             const esActivo = pilarActivoKey === item.key;
-            const estado =
-              item.diff >= 3
-                ? { fill: '#059669', texto: '#047857', forma: 'circle' as const }
-                : item.diff <= -3
-                  ? { fill: '#D97706', texto: '#B45309', forma: 'diamond' as const }
-                  : { fill: '#2563EB', texto: '#1D4ED8', forma: 'square' as const };
             const posLbl = obtenerPosicionEtiqueta(idx);
 
             return (
@@ -174,48 +172,26 @@ export default function RadarPilaresCarreraSvg({
                 onMouseLeave={() => setPilarActivoKey(null)}
                 className="cursor-pointer"
               >
-                <title>{`${item.label} (${item.pesoPct}%): ${item.Carrera}/100 vs. media ${item['Media Contextual']}/100 (${item.diff >= 0 ? `+${item.diff}` : item.diff})`}</title>
+                <title>{`${item.label} (${item.pesoPct}%): ${item.Carrera}/100 vs. promedio ${item['Media Contextual']}/100 (${item.diff >= 0 ? `+${item.diff}` : item.diff})`}</title>
 
                 {esActivo && (
-                  <circle cx={item.pt.x} cy={item.pt.y} r={9.5} fill={estado.fill} fillOpacity={0.2} />
+                  <circle cx={item.pt.x} cy={item.pt.y} r={9.5} fill="#2563EB" fillOpacity={0.2} />
                 )}
 
-                {estado.forma === 'circle' && (
-                  <circle
-                    cx={item.pt.x}
-                    cy={item.pt.y}
-                    r={esActivo ? 5.8 : 4.8}
-                    fill={estado.fill}
-                    stroke="#FFFFFF"
-                    strokeWidth={1.7}
-                  />
-                )}
-                {estado.forma === 'diamond' && (
-                  <polygon
-                    points={`${item.pt.x},${item.pt.y - (esActivo ? 6.5 : 5.5)} ${item.pt.x + (esActivo ? 6.5 : 5.5)},${item.pt.y} ${item.pt.x},${item.pt.y + (esActivo ? 6.5 : 5.5)} ${item.pt.x - (esActivo ? 6.5 : 5.5)},${item.pt.y}`}
-                    fill={estado.fill}
-                    stroke="#FFFFFF"
-                    strokeWidth={1.5}
-                  />
-                )}
-                {estado.forma === 'square' && (
-                  <rect
-                    x={item.pt.x - (esActivo ? 5 : 4.2)}
-                    y={item.pt.y - (esActivo ? 5 : 4.2)}
-                    width={esActivo ? 10 : 8.4}
-                    height={esActivo ? 10 : 8.4}
-                    rx={1.5}
-                    fill={estado.fill}
-                    stroke="#FFFFFF"
-                    strokeWidth={1.5}
-                  />
-                )}
+                <circle
+                  cx={item.pt.x}
+                  cy={item.pt.y}
+                  r={esActivo ? 5.6 : 4.5}
+                  fill="#2563EB"
+                  stroke="#FFFFFF"
+                  strokeWidth={2}
+                />
 
                 <text
                   x={posLbl.x}
                   y={posLbl.y}
                   textAnchor={posLbl.anchor}
-                  fontSize="11"
+                  fontSize="10.5"
                   fontWeight={esActivo ? '800' : '700'}
                   fill={esActivo ? '#0F172A' : '#334155'}
                 >
@@ -223,15 +199,15 @@ export default function RadarPilaresCarreraSvg({
                 </text>
                 <text
                   x={posLbl.x}
-                  y={posLbl.y + 14}
+                  y={posLbl.y + 13.5}
                   textAnchor={posLbl.anchor}
-                  fontSize="10.5"
+                  fontSize="10"
                   fontWeight="800"
-                  fill={estado.texto}
+                  fill="#1D4ED8"
                 >
                   {item.Carrera}
                   <tspan fontWeight="600" fill="#64748B">
-                    {` · med. ${item['Media Contextual']}`}
+                    {` · prom. ${item['Media Contextual']}`}
                   </tspan>
                 </text>
               </g>
@@ -240,39 +216,33 @@ export default function RadarPilaresCarreraSvg({
         </svg>
       </div>
 
-      {/* Tira compacta 2x3 de deltas (lectura tabular accesible para daltonismo) */}
+      {/* Tira compacta 2x3 de tarjetas blancas con mini-badge semántico a la derecha */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-1.5">
         {datos.map(d => {
           const esActivo = pilarActivoKey === d.key;
           const esAlto = d.diff >= 3;
           const esBajo = d.diff <= -3;
+
+          const cardClass = esActivo
+            ? 'bg-blue-50/70 border-blue-400'
+            : 'bg-white border-slate-200/80 hover:border-blue-300';
+
           const badgeClass = esAlto
-            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            ? 'bg-emerald-50 text-emerald-800 border-emerald-200/90'
             : esBajo
-              ? 'bg-amber-50 text-amber-900 border-amber-200'
-              : 'bg-blue-50 text-blue-800 border-blue-200';
-          const simbolo = esAlto ? '●' : esBajo ? '◆' : '■';
-          const simboloColor = esAlto ? 'text-emerald-600' : esBajo ? 'text-amber-600' : 'text-blue-600';
+              ? 'bg-amber-50 text-amber-900 border-amber-200/90'
+              : 'bg-slate-100 text-slate-700 border-slate-200/90';
 
           return (
             <div
               key={d.key}
               onMouseEnter={() => setPilarActivoKey(d.key)}
               onMouseLeave={() => setPilarActivoKey(null)}
-              title={`${d.label} (${d.pesoPct}%): ${d.Carrera}/100 frente a media ${d['Media Contextual']}/100`}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] flex items-center justify-between gap-1.5 transition-colors ${
-                esActivo
-                  ? 'bg-blue-50/70 border-blue-400'
-                  : 'bg-white border-slate-200/80'
-              }`}
+              title={`${d.label} (${d.pesoPct}%): ${d.Carrera}/100 frente al promedio ${d['Media Contextual']}/100`}
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] flex items-center justify-between gap-1.5 transition-colors cursor-default ${cardClass}`}
             >
-              <span className="inline-flex items-center gap-1 min-w-0">
-                <span className={`text-[10px] leading-none shrink-0 ${simboloColor}`} aria-hidden="true">
-                  {simbolo}
-                </span>
-                <span className="font-bold text-slate-800 truncate">{d.nombreCorto}</span>
-              </span>
-              <span className={`font-black px-1.5 py-0.5 rounded border text-[10.5px] shrink-0 tabular-nums ${badgeClass}`}>
+              <span className="font-bold text-slate-800 truncate min-w-0">{d.nombreCorto}</span>
+              <span className={`px-1.5 py-0.5 rounded-md border font-black text-[10.5px] leading-none shrink-0 tabular-nums ${badgeClass}`}>
                 {d.diff > 0 ? `+${d.diff}` : d.diff}
               </span>
             </div>
@@ -287,8 +257,8 @@ export default function RadarPilaresCarreraSvg({
             Carrera
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3.5 border-t-2 border-dashed border-slate-700 inline-block" aria-hidden="true" />
-            Media ({regionCorto})
+            <span className="w-3.5 border-t-2 border-dashed border-slate-500 inline-block" aria-hidden="true" />
+            Promedio ({regionCorto})
           </span>
         </div>
         <span className="font-black text-slate-900 tabular-nums">Global: {scoreGlobal}/100</span>

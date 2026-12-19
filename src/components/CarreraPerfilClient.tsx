@@ -43,6 +43,7 @@ import {
   obtenerMediasMercadoPorRegion,
   resolverSatelitesCarrera,
   construirUrlRetornoDescubridor,
+  type ModoGastoOperativoROI,
   type TipoUniversidadROI,
   type NivelTrabajoEstudio,
   type SeccionFichaId
@@ -56,7 +57,7 @@ import EmbudoAnuiesChart from '@/components/charts/EmbudoAnuiesChart';
 import RadarPilaresCarreraSvg from '@/components/charts/RadarPilaresCarreraSvg';
 import BarraAccionesReporte from '@/components/carrera/BarraAccionesReporte';
 import SimuladorRoiSection from '@/components/carrera/SimuladorRoiSection';
-import CostosOcultosIaSection from '@/components/carrera/CostosOcultosIaSection';
+import RiesgoIaSection from '@/components/carrera/RiesgoIaSection';
 import ProgresionEdadSection from '@/components/carrera/ProgresionEdadSection';
 import TermometrosRegionalesCard from '@/components/carrera/TermometrosRegionalesCard';
 import CalidadEmpleadoresCard from '@/components/carrera/CalidadEmpleadoresCard';
@@ -64,6 +65,7 @@ import PrestacionesBarrerasSection from '@/components/carrera/PrestacionesBarrer
 import {
   ArrowLeft,
   ArrowRight,
+  Microscope,
   ShieldAlert,
   ShieldCheck,
   Scale,
@@ -100,7 +102,7 @@ function CarreraQuerySync({
     col?: number;
     tit?: number;
     trab?: NivelTrabajoEstudio;
-    gasto?: 'estandar' | 'supervivencia';
+    gasto?: ModoGastoOperativoROI;
     tasa?: number;
     abrirZona30A?: boolean;
     tab?: SeccionFichaId | 'todas';
@@ -221,7 +223,7 @@ interface FichaUiState {
   colegiaturaMensualROI: number;
   costoTitulacionROI: number;
   nivelTrabajoEstudio: NivelTrabajoEstudio;
-  modoGastoOculto: 'estandar' | 'supervivencia';
+  modoGastoOculto: ModoGastoOperativoROI;
   tabActiva: SeccionFichaId | 'todas';
 }
 
@@ -235,7 +237,7 @@ type QuerySyncPayload = {
   col?: number;
   tit?: number;
   trab?: NivelTrabajoEstudio;
-  gasto?: 'estandar' | 'supervivencia';
+  gasto?: ModoGastoOperativoROI;
   tasa?: number;
   abrirZona30A?: boolean;
   tab?: SeccionFichaId | 'todas';
@@ -251,7 +253,7 @@ type FichaUiAction =
   | { type: 'TOGGLE_ZONA_30A' }
   | { type: 'SET_COSTO_GAM'; campo: 'col' | 'sem' | 'tit' | 'tasa'; valor: number }
   | { type: 'SET_TRABAJO'; nivel: NivelTrabajoEstudio }
-  | { type: 'SET_MODO_GASTO'; modo: 'estandar' | 'supervivencia' }
+  | { type: 'SET_MODO_GASTO'; modo: ModoGastoOperativoROI }
   | { type: 'SET_TAB'; tab: SeccionFichaId | 'todas' };
 
 function fichaUiReducer(state: FichaUiState, action: FichaUiAction): FichaUiState {
@@ -502,8 +504,8 @@ export default function CarreraPerfilClient({
       } else {
         url.searchParams.delete('trab');
       }
-      if (modoGastoOculto === 'supervivencia') {
-        url.searchParams.set('gasto', 'supervivencia');
+      if (modoGastoOculto === 'supervivencia' || modoGastoOculto === 'ninguno') {
+        url.searchParams.set('gasto', modoGastoOculto);
       } else {
         url.searchParams.delete('gasto');
       }
@@ -667,9 +669,24 @@ export default function CarreraPerfilClient({
     exportarFichaCarreraPDF(exportParams);
   };
 
-  const rAnillo = 25;
+  const rAnillo = 23;
   const circAnillo = 2 * Math.PI * rAnillo;
   const offsetAnillo = circAnillo - (Math.max(0, Math.min(100, ctx.scoreEnteroActual)) / 100) * circAnillo;
+
+  const rankingScoreActivo =
+    payloadData.rankingScorePorRegSexo?.[`${regionActiva}_${codigoSexo}`] ||
+    payloadData.rankingScorePorRegSexo?.['nacional_0'] ||
+    null;
+  const textoRankingActivo = rankingScoreActivo
+    ? `#${rankingScoreActivo.posicion} de ${rankingScoreActivo.total}`
+    : null;
+  const riesgoIAEntero = Math.round(ctx.riesgoIA);
+  const colorGradoHero =
+    ctx.semaforoScoreActual.grado === 'A'
+      ? '#34D399'
+      : ctx.semaforoScoreActual.grado === 'B'
+        ? '#FBBF24'
+        : '#FB7185';
 
   const idxVersusActual = cvesVersus.indexOf(cve_carrera);
   const estaEnVersus = idxVersusActual !== -1;
@@ -722,95 +739,138 @@ export default function CarreraPerfilClient({
         onExportarPDF={descargarPDFEjecutivoCarrera}
       />
 
-      {/* HERO DE 2 PISOS: CINTA EJECUTIVA OSCURA */}
-      <div className={`print-avoid-break bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white rounded-3xl border border-slate-800 border-t-4 ${ctx.semaforoScoreActual.topBorderClass || 'border-t-emerald-500'} shadow-lg p-4 sm:p-6 md:p-7 space-y-4 sm:space-y-5`}>
-        {/* Piso 1 (ancho completo) */}
-        <div className="space-y-3">
+      {/* HERO DE 2 PISOS: CABECERA EDITORIAL LIMPIA + 4 TARJETAS KPI IGUALES */}
+      <header className={`print-avoid-break bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white rounded-3xl border border-slate-800 border-t-4 ${ctx.semaforoScoreActual.topBorderClass || 'border-t-emerald-500'} shadow-lg p-4 sm:p-6 md:p-7 space-y-4 sm:space-y-5`}>
+        {/* Piso 1 (solo identidad, ancho completo) */}
+        <div className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-slate-800/95 text-slate-100 border border-slate-600/80 font-mono">
-              CVE: {cve_carrera}
+              Clave {cve_carrera}
             </span>
-            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-blue-500/20 text-blue-200 border border-blue-400/40">
-              Corte {metaPipeline.etiqueta_corte}
+            {ctx.esStem && (
+              <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-indigo-500/25 text-indigo-200 border border-indigo-400/45 inline-flex items-center gap-1">
+                <Microscope className="w-3 h-3" aria-hidden="true" />
+                STEM
+              </span>
+            )}
+            <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border tabular-nums ${ctx.equipoBadge.claseDark}`}>
+              {ctx.equipoBadge.indice !== null
+                ? `Equipo: ${ctx.equipoBadge.etiqueta} · ${ctx.equipoBadge.indice}/100`
+                : `Equipo: ${ctx.equipoBadge.etiqueta}`}
             </span>
-            <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1 ${
-              ctx.riesgoIA <= 40
-                ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50'
-                : ctx.riesgoIA <= 65
-                  ? 'bg-amber-500/25 text-amber-200 border-amber-400/50'
-                  : 'bg-rose-500/25 text-rose-200 border-rose-400/50'
-            }`}>
-              {ctx.riesgoIA <= 40 ? <ShieldCheck className="w-3 h-3" aria-hidden="true" /> : <ShieldAlert className="w-3 h-3" aria-hidden="true" />}
-              Protección frente a IA: {100 - ctx.riesgoIA}% (riesgo {ctx.riesgoIA}%)
+            <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border inline-flex items-center gap-1 tabular-nums ${ctx.riesgoIAClasif.badgeDarkClass}`}>
+              {riesgoIAEntero <= 40 ? <ShieldCheck className="w-3 h-3" aria-hidden="true" /> : <ShieldAlert className="w-3 h-3" aria-hidden="true" />}
+              Riesgo IA: {riesgoIAEntero}/100 · {ctx.riesgoIAClasif.corto}
             </span>
           </div>
 
-          <div className="flex flex-col md:flex-row md:items-center print:flex-row print:items-center justify-between gap-4">
-            <div className="min-w-0 flex-1">
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight leading-snug text-pretty">
-                {ctx.nombreEjecutivoCarrera}
-              </h1>
+          <h1
+            title={ctx.tieneSubtituloOficial ? `Catálogo CMPE INEGI: ${carreraInfo.nombre_carrera}` : undefined}
+            className="text-2xl sm:text-3xl md:text-[2rem] font-black text-white tracking-tight leading-tight text-pretty"
+          >
+            {ctx.nombreEjecutivoCarrera}
+          </h1>
 
-              {ctx.tieneSubtituloOficial && (
-                <p className="text-[11px] font-medium text-slate-300 mt-1 leading-snug">
-                  Catálogo CMPE INEGI: {carreraInfo.nombre_carrera}
-                </p>
-              )}
-            </div>
-
-            <div
-              role="img"
-              aria-label={`Calificación DataROI en ${ctx.regionCortoUI}: ${ctx.scoreEnteroActual} de 100 puntos, Grado ${ctx.semaforoScoreActual.grado}, ${ctx.semaforoScoreActual.etiqueta}`}
-              title={`Calificación DataROI (0–100) en ${ctx.regionCortoUI} (${ctx.etiquetaGeneroActual}): ${ctx.scoreEnteroActual}`}
-              className="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 ring-1 ring-white/10 flex items-center gap-3 shrink-0 shadow-md self-start md:self-center"
-            >
-              <div className="relative w-16 h-16 flex items-center justify-center shrink-0">
-                <svg className="w-16 h-16 -rotate-90" viewBox="0 0 62 62" aria-hidden="true">
-                  <circle cx="31" cy="31" r={rAnillo} fill="rgba(15, 23, 42, 0.75)" stroke="rgba(148, 163, 184, 0.22)" strokeWidth="5.2" />
-                  <circle
-                    cx="31"
-                    cy="31"
-                    r={rAnillo}
-                    fill="none"
-                    stroke={ctx.semaforoScoreActual.colorHex}
-                    strokeWidth="5.2"
-                    strokeLinecap="round"
-                    strokeDasharray={circAnillo}
-                    strokeDashoffset={offsetAnillo}
-                    className="transition-[stroke-dashoffset] duration-700 ease-out"
-                  />
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center leading-none">
-                  <span className="text-2xl font-black text-white tracking-tight tabular-nums">{ctx.scoreEnteroActual}</span>
-                </div>
-              </div>
-              <div className="pr-1">
-                <span className="block text-[11px] font-black text-slate-300 leading-none">
-                  Calificación DataROI (0–100)
-                </span>
-                <span
-                  className="block text-xs font-black mt-1.5 leading-none"
-                  style={{ color: ctx.semaforoScoreActual.grado === 'A' ? '#34D399' : ctx.semaforoScoreActual.grado === 'B' ? '#FBBF24' : '#FB7185' }}
-                >
-                  {ctx.semaforoScoreActual.etiqueta}
-                </span>
-                <span className="block text-[11px] font-bold text-slate-200 mt-1 leading-none">
-                  Grado {ctx.semaforoScoreActual.grado} · {ctx.regionCortoUI}
-                </span>
-              </div>
-            </div>
-          </div>
+          <p className="text-xs sm:text-[13px] font-medium text-slate-300 leading-snug">
+            {textoRankingActivo ? (
+              <>
+                <strong className="text-slate-100 font-extrabold tabular-nums">{textoRankingActivo}</strong> en {ctx.regionCortoUI} · {ctx.etiquetaGeneroActual}
+              </>
+            ) : (
+              <>
+                {ctx.regionCortoUI} · {ctx.etiquetaGeneroActual}
+              </>
+            )}
+            {ctx.campoAmplioCMPE && (
+              <>
+                {' '}· <span className="text-slate-300">{ctx.campoAmplioCMPE}</span>
+              </>
+            )}
+          </p>
         </div>
 
-        {/* Piso 2 (3 tarjetas equilibradas) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-4">
-          <div className="bg-slate-800/85 border border-slate-700/90 ring-1 ring-white/10 rounded-2xl p-4 flex flex-col justify-between">
+        {/* Piso 2 (cuadrícula exacta de 4 tarjetas KPI iguales) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 print:grid-cols-2 gap-3.5 sm:gap-4">
+          {/* Tarjeta #1 — Calificación DataROI (0–100) */}
+          <div className="bg-slate-800/85 border border-slate-700/90 ring-1 ring-white/10 rounded-2xl p-4 flex flex-col justify-between min-w-0">
+            <div>
+              <span className="text-[11px] font-bold text-slate-300 block mb-2">
+                Calificación DataROI (0–100)
+              </span>
+              <div
+                role="img"
+                aria-label={`Calificación DataROI en ${ctx.regionCortoUI}: ${ctx.scoreEnteroActual} de 100 puntos, Grado ${ctx.semaforoScoreActual.grado}, ${ctx.semaforoScoreActual.etiqueta}`}
+                className="flex items-center gap-3"
+              >
+                <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
+                  <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
+                    <circle cx="28" cy="28" r={rAnillo} fill="rgba(15, 23, 42, 0.75)" stroke="rgba(148, 163, 184, 0.24)" strokeWidth="4.8" />
+                    <circle
+                      cx="28"
+                      cy="28"
+                      r={rAnillo}
+                      fill="none"
+                      stroke={ctx.semaforoScoreActual.colorHex}
+                      strokeWidth="4.8"
+                      strokeLinecap="round"
+                      strokeDasharray={circAnillo}
+                      strokeDashoffset={offsetAnillo}
+                      className="transition-[stroke-dashoffset] duration-700 ease-out"
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center leading-none">
+                    <span className="text-xl font-black text-white tracking-tight tabular-nums">{ctx.scoreEnteroActual}</span>
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <span
+                    className="block text-sm font-black leading-tight"
+                    style={{ color: colorGradoHero }}
+                  >
+                    Grado {ctx.semaforoScoreActual.grado} · {ctx.semaforoScoreActual.etiqueta}
+                  </span>
+                  <span className="block text-[11px] text-slate-300 mt-1 truncate">
+                    {ctx.regionCortoUI} · {ctx.etiquetaGeneroActual}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-3 mt-3 border-t border-slate-700/80 text-xs space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-slate-300">Posición en {ctx.regionCortoUI}:</span>
+                <strong className="text-white font-black tabular-nums">
+                  {textoRankingActivo || 'Certificada'}
+                </strong>
+              </div>
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-slate-400">Evaluación integral:</span>
+                <span className="text-slate-200 font-semibold">6 pilares</span>
+              </div>
+              <div className="pt-1.5 border-t border-slate-700/60">
+                <button
+                  type="button"
+                  onClick={irASeccionPilares}
+                  className="no-print w-full inline-flex items-center justify-between gap-1 text-[11px] font-extrabold text-sky-300 hover:text-sky-200 transition-colors cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                >
+                  <span>Ver 6 pilares</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+                <span className="hidden print:block text-[11px] font-semibold text-slate-300">
+                  Desglose en pestaña Salario y pilares
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Tarjeta #2 — Salario mensual promedio */}
+          <div className="bg-slate-800/85 border border-slate-700/90 ring-1 ring-white/10 rounded-2xl p-4 flex flex-col justify-between min-w-0">
             <div>
               <span className="text-[11px] font-bold text-slate-300 block mb-1">
                 Salario mensual promedio
               </span>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl xl:text-3xl font-black text-white tabular-nums">
+                <span className="text-2xl xl:text-[1.75rem] font-black text-white tabular-nums">
                   {statsMercado ? formatoMoneda(statsMercado.sueldoActivo) : formatoMoneda(ctx.sueldoParaRadar)}
                 </span>
                 <span className="text-xs font-bold text-slate-400">/mes</span>
@@ -818,9 +878,9 @@ export default function CarreraPerfilClient({
             </div>
 
             <div className="pt-3 mt-3 border-t border-slate-700/80 space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-300 font-medium">vs. Prepa ({formatoMonedaCorta(ctx.sueldoPrepaParaROI)}):</span>
-                <span className={`font-black px-2 py-0.5 rounded-md border ${
+              <div className="flex items-center justify-between text-xs gap-2">
+                <span className="text-slate-300 font-medium truncate">vs. Prepa ({formatoMonedaCorta(ctx.sueldoPrepaParaROI)}):</span>
+                <span className={`font-black px-2 py-0.5 rounded-md border shrink-0 tabular-nums ${
                   primaEntero >= 0
                     ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/45'
                     : 'bg-rose-500/25 text-rose-200 border-rose-400/45'
@@ -828,8 +888,9 @@ export default function CarreraPerfilClient({
                   {primaEntero >= 0 ? `+${primaEntero}%` : `${primaEntero}%`}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300">
-                Bono anual: <strong className="text-emerald-300 font-bold">
+              <p className="text-[11px] text-slate-300 tabular-nums">
+                Bono anual:{' '}
+                <strong className={ctx.bonoAnualROI >= 0 ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
                   {ctx.bonoAnualROI >= 0 ? `+${formatoMoneda(ctx.bonoAnualROI)}/año` : `${formatoMoneda(ctx.bonoAnualROI)}/año`}
                 </strong>
               </p>
@@ -845,12 +906,13 @@ export default function CarreraPerfilClient({
             </div>
           </div>
 
-          <div className="bg-slate-800/85 border border-slate-700/90 ring-1 ring-white/10 rounded-2xl p-4 flex flex-col justify-between">
+          {/* Tarjeta #3 — Empleo estable */}
+          <div className="bg-slate-800/85 border border-slate-700/90 ring-1 ring-white/10 rounded-2xl p-4 flex flex-col justify-between min-w-0">
             <div>
               <span className="text-[11px] font-bold text-slate-300 block mb-1">
                 Empleo estable
               </span>
-              <span className="text-2xl xl:text-3xl font-black text-sky-400 tabular-nums">
+              <span className="text-2xl xl:text-[1.75rem] font-black text-sky-400 tabular-nums">
                 {ctx.tasaEmpleoCalidadPct.toFixed(1)}%
               </span>
               <span className="text-[11px] text-slate-300 block mt-0.5">
@@ -859,14 +921,14 @@ export default function CarreraPerfilClient({
             </div>
 
             <div className="pt-3 mt-3 border-t border-slate-700/80 text-xs space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="flex items-center justify-between text-[11px] gap-2">
                 <span className="text-slate-300">Formalidad oficial INEGI:</span>
-                <strong className="text-white font-black tabular-nums">{ctx.tasaFormalidadPct.toFixed(1)}%</strong>
+                <strong className="text-white font-black tabular-nums shrink-0">{ctx.tasaFormalidadPct.toFixed(1)}%</strong>
               </div>
               {ctx.diffCalidadVsPrepa !== null && (
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-300">vs. Prepa ({ctx.calidadEstablePrepa!.toFixed(1)}%):</span>
-                  <span className={`font-black px-2 py-0.5 rounded-md border text-[11px] tabular-nums ${
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-300 text-[11px] truncate">vs. Prepa ({ctx.calidadEstablePrepa!.toFixed(1)}%):</span>
+                  <span className={`font-black px-2 py-0.5 rounded-md border text-[11px] tabular-nums shrink-0 ${
                     ctx.diffCalidadVsPrepa >= 0
                       ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/45'
                       : 'bg-rose-500/25 text-rose-200 border-rose-400/45'
@@ -875,22 +937,23 @@ export default function CarreraPerfilClient({
                   </span>
                 </div>
               )}
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="flex items-center justify-between text-[11px] gap-2">
                 <span className="text-slate-400">vs. media de carreras:</span>
-                <strong className={`tabular-nums ${ctx.diffCalidadVsMediaLic >= 0 ? 'text-sky-300 font-black' : 'text-amber-300 font-black'}`}>
+                <strong className={`tabular-nums shrink-0 ${ctx.diffCalidadVsMediaLic >= 0 ? 'text-sky-300 font-black' : 'text-amber-300 font-black'}`}>
                   {ctx.diffCalidadVsMediaLic >= 0 ? `+${ctx.diffCalidadVsMediaLic.toFixed(1)}` : ctx.diffCalidadVsMediaLic.toFixed(1)} pts
                 </strong>
               </div>
             </div>
           </div>
 
-          <div className="bg-slate-800/85 border border-slate-700/90 ring-1 ring-white/10 rounded-2xl p-4 flex flex-col justify-between">
+          {/* Tarjeta #4 — Índice de saturación (3 líneas al pie para empatar altura con Tarjetas 2 y 3) */}
+          <div className="bg-slate-800/85 border border-slate-700/90 ring-1 ring-white/10 rounded-2xl p-4 flex flex-col justify-between min-w-0">
             <div>
               <span className="text-[11px] font-bold text-slate-300 inline-flex items-center gap-1.5 mb-1">
                 Índice de saturación
                 <MicroAyuda termino="saturacion" tone="dark" />
               </span>
-              <span className="text-2xl xl:text-3xl font-black text-white block tabular-nums">
+              <span className="text-2xl xl:text-[1.75rem] font-black text-white block tabular-nums">
                 {`${ctx.saturacionSegura.toFixed(0)}%`}
               </span>
               <span className={`inline-block mt-1.5 text-[11px] font-bold px-2 py-0.5 rounded-md border ${ctx.diagSat.claseDark}`}>
@@ -899,21 +962,36 @@ export default function CarreraPerfilClient({
             </div>
 
             <div className="pt-3 mt-3 border-t border-slate-700/80 text-xs space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="flex items-center justify-between text-[11px] gap-2">
                 <span className="text-slate-300">Desempleo abierto:</span>
-                <strong className="text-white font-black tabular-nums">{ctx.desempleoSeguro.toFixed(1)}%</strong>
+                <strong className="text-white font-black tabular-nums shrink-0">{ctx.desempleoSeguro.toFixed(1)}%</strong>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400 inline-flex items-center gap-1">
-                  En el mercado laboral:
+              <div className="flex items-center justify-between text-[11px] gap-2">
+                <span className="text-slate-300 inline-flex items-center gap-1 min-w-0">
+                  <span className="truncate">En el mercado laboral:</span>
                   <MicroAyuda termino="pea" tone="dark" />
                 </span>
-                <strong className="font-black text-white tabular-nums">{ctx.peaTotal.toLocaleString('es-MX')}</strong>
+                <strong className="font-black text-white tabular-nums shrink-0">{ctx.peaTotal.toLocaleString('es-MX')}</strong>
               </div>
+              {ctx.desempleoPrepa !== null && ctx.diffDesempleoVsPrepa !== null ? (
+                <div className="flex items-center justify-between text-[11px] gap-2">
+                  <span className="text-slate-400 truncate">Desempleo vs. Prepa ({ctx.desempleoPrepa.toFixed(1)}%):</span>
+                  <strong className={`font-black tabular-nums shrink-0 ${ctx.diffDesempleoVsPrepa <= 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                    {ctx.diffDesempleoVsPrepa > 0 ? `+${ctx.diffDesempleoVsPrepa.toFixed(1)}` : ctx.diffDesempleoVsPrepa.toFixed(1)} pts
+                  </strong>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between text-[11px] gap-2">
+                  <span className="text-slate-400">Muestra ENOE:</span>
+                  <strong className="text-slate-200 font-black tabular-nums shrink-0">
+                    {ctx.nEncuestadosActivos.toLocaleString('es-MX')} enc.
+                  </strong>
+                </div>
+              )}
             </div>
           </div>
         </div>
-      </div>
+      </header>
 
       {/* BARRA DE CONTROL REGIONAL Y DE GÉNERO */}
       <div className="no-print bg-white px-4 sm:px-5 py-3 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
@@ -1073,20 +1151,20 @@ export default function CarreraPerfilClient({
           aria-labelledby="tab-ficha-resumen-roi"
           className="scroll-mt-32 print-show-all space-y-6"
         >
-          {/* 1A. Lo bueno y lo difícil + enlace directo al Radar de 6 pilares */}
-          <div className="print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs space-y-4">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          {/* 1A. Lo bueno y lo difícil */}
+          <div data-diagnostico-card="true" className="print-avoid-break bg-gradient-to-b from-white via-white to-slate-50/70 rounded-2xl p-6 border border-slate-200/90 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-start sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div>
                 <h2 className="text-base md:text-lg font-black text-slate-900 flex items-center gap-2">
                   <Scale className="w-5 h-5 text-blue-600" aria-hidden="true" />
                   Lo bueno y lo difícil de esta carrera
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Resumen comparado contra el promedio de otras licenciaturas en esta región y perfil.
+                  Comparado contra {ctx.diagnosticoEjecutivo.ambito.promedioTexto} · {ctx.etiquetaGeneroActual}
                 </p>
               </div>
               <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 shrink-0">
-                {ctx.totalHallazgos} hallazgos clave
+                {ctx.diagnosticoEjecutivo.ambito.badgeBase}
               </span>
             </div>
 
@@ -1096,14 +1174,20 @@ export default function CarreraPerfilClient({
                   <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
                   Lo que juega a favor
                 </h3>
-                <ul className="space-y-2 text-xs text-slate-700">
-                  {ctx.diagnosticoEjecutivo.topPros.map((pro, idx) => (
-                    <li key={idx} className="flex items-start gap-2 leading-snug">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" aria-hidden="true" />
-                      <span className="font-medium">{pro}</span>
-                    </li>
-                  ))}
-                </ul>
+                {ctx.diagnosticoEjecutivo.topPros.length > 0 ? (
+                  <ul className="space-y-2 text-xs text-slate-700">
+                    {ctx.diagnosticoEjecutivo.topPros.map((pro, idx) => (
+                      <li key={idx} className="flex items-start gap-2 leading-snug">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" aria-hidden="true" />
+                        <span className="font-medium">{pro}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-slate-600 font-medium leading-snug">
+                    {ctx.diagnosticoEjecutivo.notaSinPros}
+                  </p>
+                )}
               </div>
 
               <div className="bg-amber-50/50 border border-amber-200/80 rounded-xl p-4">
@@ -1111,35 +1195,21 @@ export default function CarreraPerfilClient({
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
                   Riesgos a considerar
                 </h3>
-                <ul className="space-y-2 text-xs text-slate-700">
-                  {ctx.diagnosticoEjecutivo.topContras.map((contra, idx) => (
-                    <li key={idx} className="flex items-start gap-2 leading-snug">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" aria-hidden="true" />
-                      <span className="font-medium">{contra}</span>
-                    </li>
-                  ))}
-                </ul>
+                {ctx.diagnosticoEjecutivo.topContras.length > 0 ? (
+                  <ul className="space-y-2 text-xs text-slate-700">
+                    {ctx.diagnosticoEjecutivo.topContras.map((contra, idx) => (
+                      <li key={idx} className="flex items-start gap-2 leading-snug">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" aria-hidden="true" />
+                        <span className="font-medium">{contra}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-slate-600 font-medium leading-snug">
+                    {ctx.diagnosticoEjecutivo.notaSinContras}
+                  </p>
+                )}
               </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-bold text-slate-700">
-                  Calificación integral DataROI: <strong className="font-black text-slate-950 tabular-nums">{ctx.scoreEnteroActual}/100</strong>
-                </span>
-                <span className={`font-black ${ctx.semaforoScoreActual.textClass}`}>
-                  Grado {ctx.semaforoScoreActual.grado} · {ctx.semaforoScoreActual.etiqueta}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={irASeccionPilares}
-                className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-black transition-colors cursor-pointer"
-              >
-                <span>Ver desglose en 6 pilares</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
             </div>
           </div>
 
@@ -1176,12 +1246,12 @@ export default function CarreraPerfilClient({
             onToggleZona30Anios={() => dispatchUi({ type: 'TOGGLE_ZONA_30A' })}
           />
 
-          <CostosOcultosIaSection
+          <RiesgoIaSection
             key={cve_carrera}
+            cve_carrera={cve_carrera}
             ctx={ctx}
             costoOculto={costoOculto}
-            modoGastoOculto={modoGastoOculto}
-            semestresDefaultCarrera={semestresDefaultCarrera}
+            riesgoIaNacionalStats={payloadData.riesgoIaNacionalStats}
           />
         </section>
       )}
@@ -1265,7 +1335,7 @@ export default function CarreraPerfilClient({
       <footer className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-[11px] text-slate-600 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <strong className="text-slate-700 font-extrabold">Nota metodológica {metaPipeline.version || DATAROI_VERSION_ACTUAL} ({metaPipeline.etiqueta_corte}):</strong>{' '}
-          Muestra ENOE del INEGI para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre ({ventanas.cierreTexto}, corte {metaPipeline.etiqueta_corte}) junto con la mediana P50 y cuartiles P25–P75. <strong>Formalidad oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo estable</strong> y <strong>cobertura contractual</strong> miden prestaciones patronales entre trabajadores asalariados. Las <strong>Canastas básicas</strong> usan la línea de pobreza urbana INEGI, el <strong>Embudo universitario</strong> proviene de ANUIES, el índice de <strong>Riesgo frente a IA en México</strong> evalúa 7 factores laborales nacionales (evaluación normativa y tecnológica actualizada a {FECHA_REVISION_IA}) y los <strong>gastos reales durante la carrera en México ({ANIO_ESTUDIO_COSTOS})</strong> reflejan precios y tarifas vigentes.
+          Muestra ENOE del INEGI para personas con licenciatura terminada, jornada regular de al menos 24 horas semanales y piso salarial depurado de $2,500 MXN constantes ({metaPipeline.etiqueta_pesos_base}). El salario consolidado pondera los años de cierre ({ventanas.cierreTexto}, corte {metaPipeline.etiqueta_corte}) junto con la mediana P50 y cuartiles P25–P75. <strong>Formalidad oficial INEGI</strong> sigue el criterio oficial del instituto que incluye subordinados con prestaciones e independientes registrados. <strong>Empleo estable</strong> y <strong>cobertura contractual</strong> miden prestaciones patronales entre trabajadores asalariados. Las <strong>Canastas básicas</strong> usan la línea de pobreza urbana INEGI, el <strong>Embudo universitario</strong> proviene de ANUIES, el índice de <strong>Riesgo frente a IA en México</strong> evalúa 7 factores laborales nacionales (evaluación normativa y tecnológica actualizada a {FECHA_REVISION_IA}) y el <strong>gasto operativo estimado ({ANIO_ESTUDIO_COSTOS})</strong> refleja precios y tarifas vigentes en México.
         </div>
         <Link href="/metodologia" className="shrink-0 font-black text-blue-700 hover:text-blue-900 hover:underline whitespace-nowrap">
           Leer metodología completa

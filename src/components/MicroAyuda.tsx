@@ -25,6 +25,10 @@ export const GLOSARIO_MICRO_AYUDA = {
     titulo: 'Tendencia promedio (regresión lineal)',
     texto: 'Línea que resume cuánto sube o baja el indicador vertical en promedio por cada cambio en el indicador horizontal.'
   },
+  pareto: {
+    titulo: 'Frontera eficiente (Pareto)',
+    texto: 'Reúne las carreras que ninguna otra supera al mismo tiempo en ambos ejes. Para mejorar una métrica sobre esta línea hay que ceder en la otra.'
+  },
   r2: {
     titulo: 'Qué tanto explica la tendencia (R²)',
     texto: 'Porcentaje de las diferencias entre carreras que coincide con la línea de tendencia. Entre más alto, más consistente es el patrón.'
@@ -95,12 +99,14 @@ export type TerminoMicroAyuda = keyof typeof GLOSARIO_MICRO_AYUDA;
 
 export default function MicroAyuda({
   termino,
+  detalleExtra,
   className = '',
   tone = 'light',
   placement = 'bottom',
   align = 'center'
 }: {
   termino: TerminoMicroAyuda;
+  detalleExtra?: string;
   className?: string;
   tone?: 'light' | 'dark';
   placement?: 'bottom' | 'top';
@@ -256,6 +262,11 @@ export default function MicroAyuda({
             <span className="block text-[11.5px] font-normal text-slate-100 leading-snug">
               {entry.texto}
             </span>
+            {detalleExtra && (
+              <span className="block mt-2 pt-2 border-t border-slate-700/80 text-[11px] font-semibold text-blue-200 leading-snug tabular-nums">
+                {detalleExtra}
+              </span>
+            )}
           </span>
         </>
       )}

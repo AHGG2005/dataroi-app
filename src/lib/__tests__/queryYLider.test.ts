@@ -38,6 +38,11 @@ describe('parsearQueryCarrera', () => {
     expect(resTasa.trab).toBe(0.5);
     expect(resTasa.tasa).toBe(7.0);
     expect(resTasa.abrirZona30A).toBe(true);
+
+    const sinGasto = new URLSearchParams('gasto=ninguno');
+    expect(parsearQueryCarrera(sinGasto, META_PIPELINE_FALLBACK.costos_roi, 9).gasto).toBe('ninguno');
+    const sinGastoAlias = new URLSearchParams('gasto=0');
+    expect(parsearQueryCarrera(sinGastoAlias, META_PIPELINE_FALLBACK.costos_roi, 9).gasto).toBe('ninguno');
   });
 });
 

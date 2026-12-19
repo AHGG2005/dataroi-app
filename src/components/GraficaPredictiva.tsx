@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useState, useMemo, useRef } from 'react';
 import {
   REGIONES_ORDEN,
   ESTADOS_POR_REGION,
@@ -78,7 +78,7 @@ const formatoMonedaCorta = (valor: number | string | null | undefined) => {
 
 const CustomTooltip = ({ active, payload, label, etiquetaPesos, esCorteParcial, ultimoAnio, mesesParcial }: CustomTooltipGraficaProps) => {
   const entradasCrudas = (payload || []).filter(
-    p => p.dataKey !== 'rangoPrima' && p.dataKey !== 'rangoDeficit'
+    p => p.dataKey !== 'rangoPrima' && p.dataKey !== 'rangoDeficit' && p.dataKey !== 'veloPrepa'
   );
   const itemLic =
     entradasCrudas.find(p => p.dataKey === 'licSolida' && p.value != null) ||
@@ -200,6 +200,12 @@ export default function GraficaPredictiva({
   versionCorte?: string;
   onStatsChange?: (stats: ResumenMercadoRegion) => void;
 }) {
+  const uidSvg = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const idGradPrima = `grad-lic-prima-${uidSvg}`;
+  const idGradDeficit = `grad-lic-deficit-${uidSvg}`;
+  const idGradPrepa = `grad-prepa-velo-${uidSvg}`;
+  const idSombraLic = `sombra-curva-lic-${uidSvg}`;
+
   const [rawDataApi, setRawDataApi] = useState<PrediccionRoiRow[]>([]);
   const [prepaMapLocal, setPrepaMapLocal] = useState<BenchmarksPrepaMap | null>(null);
   const [metaLocal, setMetaLocal] = useState<MetaPipelineInfo>(META_PIPELINE_FALLBACK);
@@ -461,12 +467,16 @@ export default function GraficaPredictiva({
       const prepaAnio = prepaActivaObj.historico[item.anio] ?? (prepaActivaObj.sueldo > 0 ? prepaActivaObj.sueldo : null);
 
       const rangoPrima =
-        sueldoAnio != null && prepaAnio != null && sueldoAnio >= prepaAnio
-          ? [prepaAnio, sueldoAnio]
+        sueldoAnio != null && prepaAnio != null
+          ? [prepaAnio, Math.max(sueldoAnio, prepaAnio)]
           : null;
       const rangoDeficit =
-        sueldoAnio != null && prepaAnio != null && sueldoAnio < prepaAnio
-          ? [sueldoAnio, prepaAnio]
+        sueldoAnio != null && prepaAnio != null
+          ? [Math.min(sueldoAnio, prepaAnio), prepaAnio]
+          : null;
+      const veloPrepa =
+        prepaAnio != null
+          ? [0, sueldoAnio != null ? Math.min(prepaAnio, sueldoAnio) : prepaAnio]
           : null;
 
       return {
@@ -475,6 +485,7 @@ export default function GraficaPredictiva({
         'Base Preparatoria': prepaAnio,
         rangoPrima,
         rangoDeficit,
+        veloPrepa,
         _pob: item.pobTotal,
         _des: item.desTotal,
         _sat: item.pobConSat > 0 ? item.satProd / item.pobConSat : saturacionNacionalBase
@@ -751,11 +762,19 @@ export default function GraficaPredictiva({
           >
             <ComposedChart data={chartData} margin={{ top: 26, right: 32, left: 2, bottom: 8 }}>
               <defs>
-                <linearGradient id="gradienteSalarioLic" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={idGradPrima} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#2563EB" stopOpacity={0.26} />
-                  <stop offset="100%" stopColor="#3B82F6" stopOpacity={0.08} />
+                  <stop offset="100%" stopColor="#3B82F6" stopOpacity={0.04} />
                 </linearGradient>
-                <filter id="sombraCurvaLic" x="-10%" y="-10%" width="120%" height="130%">
+                <linearGradient id={idGradDeficit} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#E11D48" stopOpacity={0.22} />
+                  <stop offset="100%" stopColor="#FB7185" stopOpacity={0.05} />
+                </linearGradient>
+                <linearGradient id={idGradPrepa} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#F59E0B" stopOpacity={0.08} />
+                  <stop offset="100%" stopColor="#F59E0B" stopOpacity={0} />
+                </linearGradient>
+                <filter id={idSombraLic} x="-10%" y="-10%" width="120%" height="130%">
                   <feDropShadow dx="0" dy="3" stdDeviation="3.5" floodColor="#2563EB" floodOpacity="0.20" />
                 </filter>
               </defs>
@@ -767,9 +786,8 @@ export default function GraficaPredictiva({
                   x1={penultimoAnioParcial}
                   x2={metaActiva.ultimo_anio}
                   fill="#F1F5F9"
-                  fillOpacity={0.85}
-                  stroke="#CBD5E1"
-                  strokeDasharray="3 3"
+                  fillOpacity={0.65}
+                  stroke="none"
                 />
               )}
 
@@ -813,8 +831,8 @@ export default function GraficaPredictiva({
                       <span>{nombreLineaActiva}</span>
                       {esCorteParcial && <span className="text-[11px] font-semibold text-slate-600">(punteado = parcial)</span>}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-amber-800">
-                      <span className="w-4 border-t-2 border-dashed border-amber-800 inline-block" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 text-amber-700">
+                      <span className="w-4 border-t-2 border-dashed border-amber-600 inline-block" aria-hidden="true" />
                       <span>Solo preparatoria (Real {ventanas.rangoTexto})</span>
                     </span>
                   </div>
@@ -823,9 +841,21 @@ export default function GraficaPredictiva({
 
               <Area
                 type="monotone"
+                dataKey="veloPrepa"
+                stroke="none"
+                fill={`url(#${idGradPrepa})`}
+                fillOpacity={1}
+                legendType="none"
+                tooltipType="none"
+                isAnimationActive={false}
+                connectNulls={false}
+              />
+
+              <Area
+                type="monotone"
                 dataKey="rangoPrima"
                 stroke="none"
-                fill="url(#gradienteSalarioLic)"
+                fill={`url(#${idGradPrima})`}
                 fillOpacity={1}
                 legendType="none"
                 tooltipType="none"
@@ -837,7 +867,7 @@ export default function GraficaPredictiva({
                 type="monotone"
                 dataKey="rangoDeficit"
                 stroke="none"
-                fill="rgba(225, 29, 72, 0.14)"
+                fill={`url(#${idGradDeficit})`}
                 fillOpacity={1}
                 legendType="none"
                 tooltipType="none"
@@ -850,7 +880,7 @@ export default function GraficaPredictiva({
                 dataKey="licSolida"
                 stroke="#2563EB"
                 strokeWidth={3.5}
-                filter="url(#sombraCurvaLic)"
+                filter={`url(#${idSombraLic})`}
                 dot={{ r: 4.5, strokeWidth: 2.2, stroke: '#2563EB', fill: '#FFFFFF' }}
                 activeDot={{ r: 7, stroke: '#FFFFFF', strokeWidth: 2.5, fill: '#2563EB' }}
                 name={nombreLineaActiva}
@@ -941,11 +971,11 @@ export default function GraficaPredictiva({
               <Line
                 type="monotone"
                 dataKey="Base Preparatoria"
-                stroke="#92400E"
+                stroke="#D97706"
                 strokeWidth={2.5}
                 strokeDasharray="6 4"
-                dot={{ r: 3.5, strokeWidth: 1.8, stroke: '#92400E', fill: '#FEF3C7' }}
-                activeDot={{ r: 5.5, stroke: '#FFFFFF', strokeWidth: 2, fill: '#92400E' }}
+                dot={{ r: 3.5, strokeWidth: 1.8, stroke: '#D97706', fill: '#FFFBEB' }}
+                activeDot={{ r: 5.5, stroke: '#FFFFFF', strokeWidth: 2, fill: '#D97706' }}
                 name={`Solo preparatoria (Real ${ventanas.rangoTexto})`}
                 isAnimationActive={false}
                 connectNulls={false}
@@ -968,9 +998,9 @@ export default function GraficaPredictiva({
                         x={xPos}
                         y={yPos}
                         textAnchor="end"
-                        fill="#92400E"
+                        fill="#D97706"
                         stroke="#FFFFFF"
-                        strokeWidth={3}
+                        strokeWidth={3.5}
                         paintOrder="stroke"
                         fontSize={10.5}
                         fontWeight={800}

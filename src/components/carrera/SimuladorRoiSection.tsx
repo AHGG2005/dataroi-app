@@ -18,6 +18,7 @@ import {
   formatearAniosROI,
   describirRecuperacionROI,
   type ContextoFichaCarrera,
+  type ModoGastoOperativoROI,
   type NivelTrabajoEstudio,
   type TipoUniversidadROI
 } from '@/lib/carreraDiagnostico';
@@ -38,8 +39,8 @@ interface SimuladorRoiSectionProps {
   onToggleGavetaPersonalizar: () => void;
   onSeleccionarTipoUni: (tipo: TipoUniversidadROI) => void;
   onResetROI: () => void;
-  modoGastoOculto: 'estandar' | 'supervivencia';
-  onChangeModoGastoOculto: (modo: 'estandar' | 'supervivencia') => void;
+  modoGastoOculto: ModoGastoOperativoROI;
+  onChangeModoGastoOculto: (modo: ModoGastoOperativoROI) => void;
   costoTitulacionROI: number;
   colegiaturaMensualROI: number;
   semestresROI: number;
@@ -136,9 +137,20 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
         ? 'Medio tiempo'
         : 'Tiempo completo';
 
+  const etiquetaGastoMeta =
+    modoGastoOculto === 'ninguno'
+      ? ' · Sin gasto operativo ($0)'
+      : modoGastoOculto === 'supervivencia'
+        ? ' · Gasto supervivencia'
+        : '';
+
   const lineaMetaEscenario = `${etiquetaUniMeta} · ${semestresROI} sem (${(semestresROI / 2).toFixed(1)} años) · ${
     colegiaturaMensualROI === 0 ? '$0/mes (beca 100%)' : `${formatoMoneda(colegiaturaMensualROI)}/mes`
-  } · Titulación ${formatoMoneda(costoTitulacionROI)} · ${etiquetaTrabajoMeta}`;
+  } · Titulación ${formatoMoneda(costoTitulacionROI)} · ${etiquetaTrabajoMeta}${etiquetaGastoMeta}`;
+
+  const detalleMicroAyudaGasto = costoOcultoCalc
+    ? `Estimación en esta carrera: Estándar ${formatoMonedaCorta(costoOcultoCalc.estMin)}–${formatoMonedaCorta(costoOcultoCalc.estMax)} · Supervivencia ${formatoMonedaCorta(costoOcultoCalc.supMin)}–${formatoMonedaCorta(costoOcultoCalc.supMax)}.`
+    : undefined;
 
   const tarjetasUniversidades = [
     { id: 'publica' as UniPreset, titulo: 'Univ. pública', esc: escenarioArqPublica },
@@ -283,14 +295,18 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5">
                   <span>Gasto operativo</span>
-                  <MicroAyuda termino="costos_ocultos" placement="bottom" align="left" />
+                  <MicroAyuda
+                    termino="costos_ocultos"
+                    detalleExtra={detalleMicroAyudaGasto}
+                    placement="bottom"
+                    align="left"
+                  />
                 </span>
-                <a
-                  href="#costos-ocultos-carrera"
-                  className="text-[11px] font-bold text-blue-700 hover:underline whitespace-nowrap"
-                >
-                  Ver desglose abajo ↓
-                </a>
+                <span className="text-[11px] font-semibold text-slate-600 tabular-nums whitespace-nowrap">
+                  {modoGastoOculto === 'ninguno'
+                    ? 'Excluido ($0)'
+                    : `Rango: ${formatoMonedaCorta(costoOcultoCalc.rangoMin)}–${formatoMonedaCorta(costoOcultoCalc.rangoMax)}`}
+                </span>
               </div>
 
               <div
@@ -328,14 +344,19 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
                 </button>
               </div>
 
+              {modoGastoOculto === 'ninguno' && (
+                <p className="text-[11px] text-slate-700 font-semibold leading-snug">
+                  Gasto operativo excluido ($0). Selecciona Estándar o Supervivencia para incluirlo de nuevo.
+                </p>
+              )}
               {modoGastoOculto === 'supervivencia' && costoOcultoCalc.ahorroPct > 0 && (
                 <p className="text-[11px] text-emerald-800 font-semibold leading-snug">
                   Ahorras {costoOcultoCalc.ahorroPct}% en equipo e insumos frente al gasto estándar.
                 </p>
               )}
-              {costoOcultoCalc.esParaguas && (
+              {modoGastoOculto !== 'ninguno' && costoOcultoCalc.esParaguas && (
                 <p className="text-[11px] text-amber-800 leading-snug">
-                  Categoría con varias especialidades; el cálculo toma la ruta más común. Revisa el rango completo abajo.
+                  Categoría con varias especialidades; el cálculo toma la ruta más común dentro del rango estimado.
                 </p>
               )}
             </div>
@@ -526,6 +547,55 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
                     />
                   </div>
                 </div>
+
+                <div className="pt-2.5 border-t border-slate-200/70 space-y-1.5">
+                  <div className="flex justify-between font-bold text-slate-700">
+                    <span>Gasto operativo en el cálculo:</span>
+                    <span className="text-blue-700 font-black tabular-nums">
+                      {modoGastoOculto === 'ninguno' ? '$0 (excluido)' : formatoMoneda(costoOperativoROI)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Incluir o excluir gasto operativo">
+                    <button
+                      type="button"
+                      aria-pressed={modoGastoOculto === 'ninguno'}
+                      onClick={() => onChangeModoGastoOculto('ninguno')}
+                      className={`px-2 py-1 min-h-[28px] rounded-md text-[10.5px] font-bold border transition-colors cursor-pointer tabular-nums ${
+                        modoGastoOculto === 'ninguno'
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-blue-400'
+                      }`}
+                    >
+                      Excluir ($0)
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={modoGastoOculto === 'estandar'}
+                      onClick={() => onChangeModoGastoOculto('estandar')}
+                      className={`px-2 py-1 min-h-[28px] rounded-md text-[10.5px] font-bold border transition-colors cursor-pointer tabular-nums ${
+                        modoGastoOculto === 'estandar'
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-blue-400'
+                      }`}
+                    >
+                      {costoOcultoCalc ? 'Estándar' : 'Incluir equipo'}
+                    </button>
+                    {costoOcultoCalc && (
+                      <button
+                        type="button"
+                        aria-pressed={modoGastoOculto === 'supervivencia'}
+                        onClick={() => onChangeModoGastoOculto('supervivencia')}
+                        className={`px-2 py-1 min-h-[28px] rounded-md text-[10.5px] font-bold border transition-colors cursor-pointer tabular-nums ${
+                          modoGastoOculto === 'supervivencia'
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400'
+                        }`}
+                      >
+                        Supervivencia
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -589,6 +659,7 @@ export default function SimuladorRoiSection(props: SimuladorRoiSectionProps) {
             costoTitulacion={costoTitulacionROI}
             costoOperativo={costoOperativoROI}
             esSupervivencia={modoGastoOculto === 'supervivencia'}
+            esExcluido={modoGastoOculto === 'ninguno'}
           />
 
           {/* Franja de Balance a 10 años (unificada con curva real de edad) */}
